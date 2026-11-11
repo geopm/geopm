@@ -25,6 +25,10 @@ with mock.patch('cffi.FFI.dlopen', return_value=mock.MagicMock()):
 class TestPlatformService(unittest.TestCase):
     def setUp(self):
         self._test_name = 'TestPlatformService'
+        # Listing names in geopmd would initialize Level Zero metrics and hold the GPUs open
+        signal_names_patcher = mock.patch('geopmdpy.pio.signal_names')
+        self._mock_signal_names = signal_names_patcher.start()
+        self.addCleanup(signal_names_patcher.stop)
         self._RUN_PATH = tempfile.TemporaryDirectory('{}_run'.format(self._test_name))
         os.chmod(self._RUN_PATH.name, 0o711)
         self._mock_active_sessions = mock.create_autospec(ActiveSessions)
@@ -50,6 +54,7 @@ class TestPlatformService(unittest.TestCase):
 
     def tearDown(self):
         self._RUN_PATH.cleanup()
+        self._mock_signal_names.assert_not_called()
 
     def test_close_already_closed(self):
         # We already have two independent components with the session.
