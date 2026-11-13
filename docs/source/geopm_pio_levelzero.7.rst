@@ -17,7 +17,7 @@ Since signals and controls are exposed via the Sysman API they will be impacted 
 Note on RAS Signals
 ^^^^^^^^^^^^^^^^^^^
 
-The Monitoring of RAS counters have a high overhead (0.5 seconds each to read). And so, reporting of any errors while monitoring these signals (for e.g., due to unsupported firmware) will be delayed until the user attempts to actually read any of these signals.
+The Monitoring of RAS counters have a high overhead (0.5 seconds each to read).  And so, reporting of any errors while monitoring these signals (for e.g., due to unsupported firmware) will be delayed until the user attempts to actually read any of these signals.  For example, some GPUs that use the xe kernel driver list the RAS signals, but reading them fails with ZE_RESULT_ERROR_UNSUPPORTED_FEATURE.
 
 Note on Metric Signals
 ^^^^^^^^^^^^^^^^^^^^^^
