@@ -20,8 +20,8 @@ Build-Depends: debhelper-compat (=13),
                unzip,
                zlib1g-dev
 Build-Depends-Arch:
-               libze1 [amd64],
-               libze-dev [amd64]
+               libze1 (>= 1.9.4) [amd64],
+               libze-dev (>= 1.9.4) [amd64]
 Standards-Version: 4.1.4
 Homepage: https://geopm.github.io
 Vcs-Git: https://github.com/geopm/geopm.git

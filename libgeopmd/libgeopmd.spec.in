@@ -69,9 +69,9 @@ BuildRequires:	protobuf-devel
 #    Enable level-zero with packages installed into a
 #    non-standard prefix.
 %if %{defined enable_level_zero}
-BuildRequires: level-zero
-BuildRequires: level-zero-devel
-Requires: level-zero >= 1.8.1
+BuildRequires: level-zero >= 1.9.4
+BuildRequires: level-zero-devel >= 1.9.4
+Requires: level-zero >= 1.9.4
 %endif
 %if %{defined with_level_zero}
 # Disable libze_loader as an explicit dependency for installing the RPM

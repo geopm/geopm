@@ -474,9 +474,15 @@ if test "x$enable_levelzero" = "x1" ; then
         AC_CHECK_LIB([ze_loader], [zeInit], [], [
             echo "missing libze_loader: LevelZero library is required, use --with-levelzero to specify location"
             exit -1])
+        AC_CHECK_FUNC([zesInit], [], [
+            echo "missing zesInit in libze_loader: LevelZero loader with Sysman 1.5 support is required, use --with-levelzero to specify location"
+            exit -1])
         AC_CHECK_HEADER([level_zero/ze_api.h], [], [
             echo "missing ze_api.h: LevelZero header is required, use --with-levelzero to specify location"
             exit -1])
+        AC_CHECK_DECL([zesInit], [], [
+            echo "missing zesInit in zes_api.h: LevelZero headers with Sysman 1.5 support are required, use --with-levelzero to specify location"
+            exit -1], [[#include <level_zero/zes_api.h>]])
     fi
     AC_LANG_POP([C++])
 fi
