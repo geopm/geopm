@@ -15,6 +15,9 @@
 #include <mutex>
 #include <atomic>
 #include <chrono>
+#include <cstring>
+
+#include <level_zero/loader/ze_loader.h>
 
 #include "geopm/Exception.hpp"
 #include "geopm/Helper.hpp"
@@ -28,6 +31,24 @@ namespace geopm
     {
         if (result < 0) {
             result = NAN;
+        }
+        return result;
+    }
+
+    // Valid only after zesInit, which records the loader component version
+    static zel_version_t loader_version(void)
+    {
+        zel_version_t result = {};
+        size_t num_component = 0;
+        if (zelLoaderGetVersions(&num_component, nullptr) == ZE_RESULT_SUCCESS) {
+            std::vector<zel_component_version_t> component(num_component);
+            if (zelLoaderGetVersions(&num_component, component.data()) == ZE_RESULT_SUCCESS) {
+                for (const auto &comp : component) {
+                    if (std::strncmp(comp.component_name, "loader", ZEL_COMPONENT_STRING_SIZE) == 0) {
+                        result = comp.component_lib_version;
+                    }
+                }
+            }
         }
         return result;
     }
@@ -583,6 +604,15 @@ namespace geopm
         m_is_metric_init = true;
 
         try {
+            // Loaders before 1.18 can invalidate Sysman handles in a zeInit after zesDriverGet
+            zel_version_t version = loader_version();
+            if (std::make_pair(version.major, version.minor) < std::make_pair(1, 18)) {
+                throw Exception("LevelZero::" + std::string(__func__) + ": LevelZero loader " +
+                                std::to_string(version.major) + "." +
+                                std::to_string(version.minor) + "." +
+                                std::to_string(version.patch) + " is older than 1.18.0",
+                                GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+            }
             check_ze_result(zeInit(ZE_INIT_FLAG_GPU_ONLY),
                             GEOPM_ERROR_RUNTIME, "LevelZero::" + std::string(__func__) +
                             ": LevelZero Driver failed to initialize.", __LINE__);

@@ -22,7 +22,7 @@ The Monitoring of RAS counters have a high overhead (0.5 seconds each to read). 
 Note on Metric Signals
 ^^^^^^^^^^^^^^^^^^^^^^
 
-The ``LEVELZERO::METRIC`` signals require the LevelZero core driver (zeInit()), which keeps the GPU device files open until the process exits.  GEOPM initializes metrics only when a process lists the signal names or pushes a metric signal for batch reads.  At that point it removes the metric signals that do not work on every GPU chip.  Until then, a metric signal name is accepted even if the GPUs do not support it.  Other requests, such as reading a signal or its description, do not initialize metrics, so the long-running GEOPM service (geopmd) does not stay attached to the GPUs.
+The ``LEVELZERO::METRIC`` signals require the LevelZero core driver (zeInit()), which keeps the GPU device files open until the process exits.  GEOPM initializes metrics only when a process lists the signal names or pushes a metric signal for batch reads.  At that point it removes the metric signals that do not work on every GPU chip.  Until then, a metric signal name is accepted even if the GPUs do not support it.  Other requests, such as reading a signal or its description, do not initialize metrics, so the long-running GEOPM service (geopmd) does not stay attached to the GPUs.  The metric signals require LevelZero loader version 1.18.0 or newer and are not available with older loaders.
 
 
 Signals
