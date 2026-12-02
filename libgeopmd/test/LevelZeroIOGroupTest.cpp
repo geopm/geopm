@@ -1169,6 +1169,42 @@ TEST_F(LevelZeroIOGroupTest, metric_check_on_demand)
     EXPECT_EQ(1u, levelzero_io.signal_names().count(metric_name));
 }
 
+TEST_F(LevelZeroIOGroupTest, performance_factor_single_chip)
+{
+    // With one chip per GPU, the performance factor signal must still share
+    // the control's GPU_CHIP domain so that SaveControl can read it back.
+    ON_CALL(*m_platform_topo, num_domain(GEOPM_DOMAIN_GPU_CHIP))
+        .WillByDefault(Return(m_num_gpu));
+    auto pool = std::make_shared<NiceMock<MockLevelZeroDevicePool> >();
+    ON_CALL(*pool, num_gpu(GEOPM_DOMAIN_GPU)).WillByDefault(Return(m_num_gpu));
+    ON_CALL(*pool, num_gpu(GEOPM_DOMAIN_GPU_CHIP)).WillByDefault(Return(m_num_gpu));
+    std::vector<double> mock_perf_factor = {25, 50, 75, 100};
+    for (int chip_idx = 0; chip_idx < m_num_gpu; ++chip_idx) {
+        ON_CALL(*pool, performance_factor(GEOPM_DOMAIN_GPU_CHIP, chip_idx,
+                                          MockLevelZero::M_DOMAIN_COMPUTE))
+            .WillByDefault(Return(mock_perf_factor.at(chip_idx)));
+    }
+
+    LevelZeroIOGroup levelzero_io(*m_platform_topo, *pool, nullptr);
+
+    const std::string control_name = "LEVELZERO::GPU_CORE_PERFORMANCE_FACTOR_CONTROL";
+    ASSERT_TRUE(levelzero_io.is_valid_control(control_name));
+    EXPECT_EQ(GEOPM_DOMAIN_GPU_CHIP, levelzero_io.signal_domain_type(control_name));
+    EXPECT_EQ(GEOPM_DOMAIN_GPU_CHIP, levelzero_io.control_domain_type(control_name));
+
+    // Once from SaveControl::restore() and once from restore_control().
+    for (int chip_idx = 0; chip_idx < m_num_gpu; ++chip_idx) {
+        EXPECT_CALL(*pool, performance_factor_control(GEOPM_DOMAIN_GPU_CHIP, chip_idx,
+                                                      MockLevelZero::M_DOMAIN_COMPUTE,
+                                                      testing::DoubleEq(mock_perf_factor.at(chip_idx))))
+            .Times(2);
+    }
+    geopm::SaveControlImp save_ctl(levelzero_io, *m_platform_topo);
+    save_ctl.restore(levelzero_io);
+    levelzero_io.save_control();
+    levelzero_io.restore_control();
+}
+
 TEST_F(LevelZeroIOGroupTest, save_restore_control)
 {
     SetUpDefaultExpectCalls();

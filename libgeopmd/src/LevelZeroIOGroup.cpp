@@ -629,7 +629,7 @@ namespace geopm
                               {M_NAME_PREFIX + "GPU_CORE_PERFORMANCE_FACTOR", {
                                   "Performance Factor of the GPU Compute Hardware Domain.\n"
                                   "Expresses a trade-off between energy provided to the GPU compute hardware and the supporting units",
-                                  m_native_domain,
+                                  GEOPM_DOMAIN_GPU_CHIP,
                                   M_UNITS_NONE,
                                   Agg::average,
                                   IOGroup::M_SIGNAL_BEHAVIOR_VARIABLE,
@@ -1725,7 +1725,7 @@ namespace geopm
                     // Currently only the levelzero compute domain control is supported.
                     // As new controls are added they should be included
                     m_perf_factor.at(domain_idx) =
-                        m_levelzero_device_pool.performance_factor(m_native_domain,
+                        m_levelzero_device_pool.performance_factor(GEOPM_DOMAIN_GPU_CHIP,
                                                                    domain_idx,
                                                                    geopm::LevelZero::M_DOMAIN_COMPUTE);
                 }
@@ -1768,7 +1768,7 @@ namespace geopm
                 try {
                     // Currently only the levelzero compute domain control is supported.
                     // As new controls are added they should be included
-                    m_levelzero_device_pool.performance_factor_control(m_native_domain,
+                    m_levelzero_device_pool.performance_factor_control(GEOPM_DOMAIN_GPU_CHIP,
                                             domain_idx,
                                             geopm::LevelZero::M_DOMAIN_COMPUTE,
                                             m_perf_factor.at(domain_idx));

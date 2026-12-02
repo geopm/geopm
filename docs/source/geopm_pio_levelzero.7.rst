@@ -122,7 +122,7 @@ Signals
     Performance Factor of the GPU Compute Hardware Domain. Expresses a trade-off between energy provided to the GPU compute hardware and the supporting units.  A value of 1 indicates a compute focused energy trade-off, a value of 0 indicates a memory focused energy trade-off.  Default value is 0.5
 
     *  **Aggregation**: average
-    *  **Domain**: gpu_chip for multi-chip systems or gpu for single chip per gpu systems
+    *  **Domain**: gpu_chip
     *  **Format**: double
     *  **Unit**: none
 
