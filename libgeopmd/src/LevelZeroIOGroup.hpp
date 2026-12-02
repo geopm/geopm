@@ -66,6 +66,8 @@ namespace geopm
             static std::unique_ptr<IOGroup> make_plugin(void);
         private:
             void init(void);
+            // Initialize metrics once and prune the metric signals that any GPU chip lacks
+            void check_metric_signals(void) const;
 
             void register_derivative_signals(void);
             void register_signal_alias(const std::string &alias_name,
@@ -119,7 +121,8 @@ namespace geopm
             bool m_is_batch_read;
             int m_native_domain;
 
-            std::map<std::string, signal_info> m_signal_available;
+            // Mutable so that check_metric_signals() can prune it from signal_names()
+            mutable std::map<std::string, signal_info> m_signal_available;
             std::map<std::string, control_info> m_control_available;
             std::vector<std::shared_ptr<Signal> > m_signal_pushed;
             std::vector<std::shared_ptr<control_s> > m_control_pushed;
@@ -135,6 +138,7 @@ namespace geopm
             std::shared_ptr<SaveControl> m_mock_save_ctl;
 
             bool m_is_perf_factor_enabled;
+            mutable bool m_is_metric_checked;
     };
 }
 #endif

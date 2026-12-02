@@ -42,6 +42,7 @@ class LevelZeroIOGroupTest : public :: testing :: Test
     protected:
         void SetUp();
         void SetUpDefaultExpectCalls();
+        void SetUpMetricCheckExpectCalls();
         void TearDown();
         void write_affinitization(const std::string &affinitization_str);
 
@@ -215,12 +216,6 @@ void LevelZeroIOGroupTest::SetUpDefaultExpectCalls()
                 power_limit_max(GEOPM_DOMAIN_GPU, 0, MockLevelZero::M_DOMAIN_ALL));
     EXPECT_CALL(*m_device_pool, // GPU_POWER_LIMIT_MIN_AVAIL
                 power_limit_min(GEOPM_DOMAIN_GPU, 0, MockLevelZero::M_DOMAIN_ALL));
-    EXPECT_CALL(*m_device_pool, // LEVELZERO::METRIC::XVE_ACTIVE
-                metric_sample(GEOPM_DOMAIN_GPU_CHIP, 0, "XVE_ACTIVE"));
-    EXPECT_CALL(*m_device_pool, // LEVELZERO::METRIC::XVE_STALL
-                metric_sample(GEOPM_DOMAIN_GPU_CHIP, 0, "XVE_STALL"));
-    EXPECT_CALL(*m_device_pool, // LEVELZERO::METRIC::NUM_REPORTS
-                metric_sample(GEOPM_DOMAIN_GPU_CHIP, 0, "NUM_REPORTS"));
 
     // Expectations for save_control() and control pruning code in the constructor
     for (int sub_idx = 1; sub_idx < m_num_gpu_subdevice; ++sub_idx) {
@@ -239,11 +234,18 @@ void LevelZeroIOGroupTest::SetUpDefaultExpectCalls()
                                       0, 0)).Times(3);
         EXPECT_CALL(*m_device_pool, // GPU_CORE_PERFORMANCE_FACTOR_CONTROL
                     performance_factor_control(GEOPM_DOMAIN_GPU_CHIP, sub_idx, MockLevelZero::M_DOMAIN_COMPUTE, 0)).Times(2);
+    }
+}
 
-        // Metric signals are now probed on every GPU chip, not just chip 0.
-        EXPECT_CALL(*m_device_pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, sub_idx, "XVE_ACTIVE"));
-        EXPECT_CALL(*m_device_pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, sub_idx, "XVE_STALL"));
-        EXPECT_CALL(*m_device_pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, sub_idx, "NUM_REPORTS"));
+void LevelZeroIOGroupTest::SetUpMetricCheckExpectCalls()
+{
+    // The first signal_names() or metric push probes every metric signal on every chip
+    EXPECT_CALL(*m_device_pool, metric_init());
+    for (int sub_idx = 0; sub_idx < m_num_gpu_subdevice; ++sub_idx) {
+        for (const auto &metric_name : {"XVE_ACTIVE", "XVE_STALL", "NUM_REPORTS"}) {
+            EXPECT_CALL(*m_device_pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, sub_idx, metric_name))
+                .RetiresOnSaturation();
+        }
     }
 }
 
@@ -254,6 +256,7 @@ void LevelZeroIOGroupTest::TearDown()
 TEST_F(LevelZeroIOGroupTest, valid_signals)
 {
     SetUpDefaultExpectCalls();
+    SetUpMetricCheckExpectCalls();
     LevelZeroIOGroup levelzero_io(*m_platform_topo, *m_device_pool, nullptr);
     for (const auto &sig : levelzero_io.signal_names()) {
         EXPECT_TRUE(levelzero_io.is_valid_signal(sig));
@@ -394,16 +397,20 @@ TEST_F(LevelZeroIOGroupTest, read_signal_and_batch)
         batch_idx.push_back(levelzero_io.push_signal("LEVELZERO::GPU_CORE_ENERGY", GEOPM_DOMAIN_GPU_CHIP, sub_idx));
     }
 
+    SetUpMetricCheckExpectCalls();
     for (int sub_idx = 0; sub_idx < m_num_gpu_subdevice; ++sub_idx) {
-        // On live systems we do not support read_signal of ZET signals.
-        EXPECT_CALL(*m_device_pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, sub_idx, "NUM_REPORTS")).WillOnce(Return(mock_zet_num_reports.at(sub_idx)));
         batch_idx.push_back(levelzero_io.push_signal("LEVELZERO::METRIC:NUM_REPORTS", GEOPM_DOMAIN_GPU_CHIP, sub_idx));
-        EXPECT_CALL(*m_device_pool, metric_read(GEOPM_DOMAIN_GPU_CHIP, sub_idx));
     }
 
     for (int sub_idx = 0; sub_idx < m_num_gpu_subdevice; ++sub_idx) {
-        EXPECT_CALL(*m_device_pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, sub_idx, "XVE_ACTIVE")).WillOnce(Return(mock_zet_active.at(sub_idx)));
         batch_idx.push_back(levelzero_io.push_signal("LEVELZERO::METRIC:XVE_ACTIVE", GEOPM_DOMAIN_GPU_CHIP, sub_idx));
+    }
+
+    for (int sub_idx = 0; sub_idx < m_num_gpu_subdevice; ++sub_idx) {
+        // On live systems we do not support read_signal of ZET signals.
+        EXPECT_CALL(*m_device_pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, sub_idx, "NUM_REPORTS")).WillOnce(Return(mock_zet_num_reports.at(sub_idx)));
+        EXPECT_CALL(*m_device_pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, sub_idx, "XVE_ACTIVE")).WillOnce(Return(mock_zet_active.at(sub_idx)));
+        EXPECT_CALL(*m_device_pool, metric_read(GEOPM_DOMAIN_GPU_CHIP, sub_idx));
     }
 
 
@@ -1063,12 +1070,6 @@ TEST_F(LevelZeroIOGroupTest, signal_and_control_trimming)
                 power_limit_max(GEOPM_DOMAIN_GPU, 0, MockLevelZero::M_DOMAIN_ALL));
     EXPECT_CALL(*m_device_pool, // GPU_POWER_LIMIT_MIN_AVAIL
                 power_limit_min(GEOPM_DOMAIN_GPU, 0, MockLevelZero::M_DOMAIN_ALL));
-    EXPECT_CALL(*m_device_pool, // LEVELZERO::METRIC::XVE_ACTIVE
-                metric_sample(GEOPM_DOMAIN_GPU_CHIP, 0, "XVE_ACTIVE"));
-    EXPECT_CALL(*m_device_pool, // LEVELZERO::METRIC::XVE_STALL
-                metric_sample(GEOPM_DOMAIN_GPU_CHIP, 0, "XVE_STALL"));
-    EXPECT_CALL(*m_device_pool, // LEVELZERO::METRIC::NUM_REPORTS
-                metric_sample(GEOPM_DOMAIN_GPU_CHIP, 0, "NUM_REPORTS"));
 
     // Expectations for save_control() and control pruning code in the constructor
     for (int sub_idx = 1; sub_idx < m_num_gpu_subdevice; ++sub_idx) {
@@ -1085,11 +1086,6 @@ TEST_F(LevelZeroIOGroupTest, signal_and_control_trimming)
 
         EXPECT_CALL(*m_device_pool, // GPU_CORE_PERFORMANCE_FACTOR_CONTROL
                     performance_factor_control(GEOPM_DOMAIN_GPU_CHIP, sub_idx, MockLevelZero::M_DOMAIN_COMPUTE, 0)).Times(2);
-
-        // Metric signals are now probed on every GPU chip, not just chip 0.
-        EXPECT_CALL(*m_device_pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, sub_idx, "XVE_ACTIVE"));
-        EXPECT_CALL(*m_device_pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, sub_idx, "XVE_STALL"));
-        EXPECT_CALL(*m_device_pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, sub_idx, "NUM_REPORTS"));
     }
 
     // The implementation of the pruning code only tests each control on a
@@ -1127,18 +1123,92 @@ TEST_F(LevelZeroIOGroupTest, metric_heterogeneous_support)
                                               GEOPM_ERROR_INVALID, __FILE__, __LINE__)));
 
     LevelZeroIOGroup levelzero_io(*m_platform_topo, *pool, nullptr);
+    // Metric support is unknown until signal_names() runs the check
+    EXPECT_TRUE(levelzero_io.is_valid_signal("LEVELZERO::METRIC:XVE_ACTIVE"));
+    auto names = levelzero_io.signal_names();
 
     // One unsupported chip disables the metric signals node-wide.
+    EXPECT_EQ(0u, names.count("LEVELZERO::METRIC:XVE_ACTIVE"));
     EXPECT_FALSE(levelzero_io.is_valid_signal("LEVELZERO::METRIC:XVE_ACTIVE"));
     EXPECT_FALSE(levelzero_io.is_valid_signal("LEVELZERO::METRIC:XVE_STALL"));
     EXPECT_FALSE(levelzero_io.is_valid_signal("LEVELZERO::METRIC:NUM_REPORTS"));
     // Non-metric signals remain available.
     EXPECT_TRUE(levelzero_io.is_valid_signal("LEVELZERO::GPU_UTILIZATION"));
+
+    // A metric push runs the same check, so it fails at push instead of read_batch()
+    LevelZeroIOGroup push_io(*m_platform_topo, *pool, nullptr);
+    GEOPM_EXPECT_THROW_MESSAGE(push_io.push_signal("LEVELZERO::METRIC:XVE_ACTIVE",
+                                                   GEOPM_DOMAIN_GPU_CHIP, 0),
+                               GEOPM_ERROR_INVALID, "not valid for LevelZeroIOGroup");
+}
+
+TEST_F(LevelZeroIOGroupTest, metric_check_on_demand)
+{
+    // Only signal_names() or a metric push may initialize Level Zero metrics,
+    // so that geopmd can describe and read signals without calling zeInit().
+    auto pool = std::make_shared<NiceMock<MockLevelZeroDevicePool> >();
+    ON_CALL(*pool, num_gpu(GEOPM_DOMAIN_GPU)).WillByDefault(Return(m_num_gpu));
+    ON_CALL(*pool, num_gpu(GEOPM_DOMAIN_GPU_CHIP)).WillByDefault(Return(m_num_gpu_subdevice));
+    EXPECT_CALL(*pool, metric_init()).Times(0);
+    EXPECT_CALL(*pool, metric_sample(_, _, _)).Times(0);
+
+    LevelZeroIOGroup levelzero_io(*m_platform_topo, *pool, nullptr);
+
+    const std::string metric_name = "LEVELZERO::METRIC:XVE_ACTIVE";
+    EXPECT_TRUE(levelzero_io.is_valid_signal(metric_name));
+    EXPECT_EQ(GEOPM_DOMAIN_GPU_CHIP, levelzero_io.signal_domain_type(metric_name));
+    EXPECT_FALSE(levelzero_io.signal_description(metric_name).empty());
+    EXPECT_TRUE(std::isnan(levelzero_io.read_signal(metric_name, GEOPM_DOMAIN_GPU_CHIP, 0)));
+    levelzero_io.push_signal("LEVELZERO::GPU_CORE_FREQUENCY_STATUS", GEOPM_DOMAIN_GPU_CHIP, 0);
+    testing::Mock::VerifyAndClearExpectations(pool.get());
+
+    // The check probes the 3 metric signals on every chip, once per IOGroup
+    EXPECT_CALL(*pool, metric_init()).Times(1);
+    EXPECT_CALL(*pool, metric_sample(GEOPM_DOMAIN_GPU_CHIP, _, _)).Times(3 * m_num_gpu_subdevice);
+    levelzero_io.push_signal(metric_name, GEOPM_DOMAIN_GPU_CHIP, 0);
+    EXPECT_EQ(1u, levelzero_io.signal_names().count(metric_name));
+}
+
+TEST_F(LevelZeroIOGroupTest, performance_factor_single_chip)
+{
+    // With one chip per GPU, the performance factor signal must still share
+    // the control's GPU_CHIP domain so that SaveControl can read it back.
+    ON_CALL(*m_platform_topo, num_domain(GEOPM_DOMAIN_GPU_CHIP))
+        .WillByDefault(Return(m_num_gpu));
+    auto pool = std::make_shared<NiceMock<MockLevelZeroDevicePool> >();
+    ON_CALL(*pool, num_gpu(GEOPM_DOMAIN_GPU)).WillByDefault(Return(m_num_gpu));
+    ON_CALL(*pool, num_gpu(GEOPM_DOMAIN_GPU_CHIP)).WillByDefault(Return(m_num_gpu));
+    std::vector<double> mock_perf_factor = {25, 50, 75, 100};
+    for (int chip_idx = 0; chip_idx < m_num_gpu; ++chip_idx) {
+        ON_CALL(*pool, performance_factor(GEOPM_DOMAIN_GPU_CHIP, chip_idx,
+                                          MockLevelZero::M_DOMAIN_COMPUTE))
+            .WillByDefault(Return(mock_perf_factor.at(chip_idx)));
+    }
+
+    LevelZeroIOGroup levelzero_io(*m_platform_topo, *pool, nullptr);
+
+    const std::string control_name = "LEVELZERO::GPU_CORE_PERFORMANCE_FACTOR_CONTROL";
+    ASSERT_TRUE(levelzero_io.is_valid_control(control_name));
+    EXPECT_EQ(GEOPM_DOMAIN_GPU_CHIP, levelzero_io.signal_domain_type(control_name));
+    EXPECT_EQ(GEOPM_DOMAIN_GPU_CHIP, levelzero_io.control_domain_type(control_name));
+
+    // Once from SaveControl::restore() and once from restore_control().
+    for (int chip_idx = 0; chip_idx < m_num_gpu; ++chip_idx) {
+        EXPECT_CALL(*pool, performance_factor_control(GEOPM_DOMAIN_GPU_CHIP, chip_idx,
+                                                      MockLevelZero::M_DOMAIN_COMPUTE,
+                                                      testing::DoubleEq(mock_perf_factor.at(chip_idx))))
+            .Times(2);
+    }
+    geopm::SaveControlImp save_ctl(levelzero_io, *m_platform_topo);
+    save_ctl.restore(levelzero_io);
+    levelzero_io.save_control();
+    levelzero_io.restore_control();
 }
 
 TEST_F(LevelZeroIOGroupTest, save_restore_control)
 {
     SetUpDefaultExpectCalls();
+    SetUpMetricCheckExpectCalls();
     LevelZeroIOGroup levelzero_io(*m_platform_topo, *m_device_pool, m_mock_save_ctl);
 
     // Verify that all controls can be read as signals

@@ -10,14 +10,19 @@ interface to provide hardware signals and controls for Intel GPUs.
 Requirements
 ^^^^^^^^^^^^
 
-To use the GEOPM LevelZero signals and controls GEOPM must be compiled against the oneAPI LevelZero libraries and must be run on a system with discrete GPUs supported by LevelZero.  To compile against the oneAPI LevelZero libraries geopm must be configured using the --enable-levelzero flag.  The optional --with-levelzero flag may be used to indicate the path of the required libraries.  In addition the user must export ZES_ENABLE_SYSMAN=1 as specified by the Intel oneAPI Level Zero Sysman documentation.  See the Sysman specification for more info on related environment variables and their usage.
+To use the GEOPM LevelZero signals and controls GEOPM must be compiled against the oneAPI LevelZero libraries and must be run on a system with discrete GPUs supported by LevelZero.  To compile against the oneAPI LevelZero libraries geopm must be configured using the --enable-levelzero flag.  The optional --with-levelzero flag may be used to indicate the path of the required libraries.  GEOPM initializes Sysman with zesInit(), so ZES_ENABLE_SYSMAN must not be set to 1: that legacy Sysman initialization mode is not supported together with zesInit() as described in the `Level Zero Sysman Initialization <https://github.com/intel/compute-runtime/blob/master/programmers-guide/SYSMAN.md>`_ guide.  See the Sysman specification for more info on related environment variables and their usage.
 
 Since signals and controls are exposed via the Sysman API they will be impacted by Sysman environment variables.  Please review `oneAPI LevelZero Sysman Environment Variables <https://oneapi-src.github.io/level-zero-spec/level-zero/latest/sysman/PROG.html#environment-variables>`_ and `oneAPI LevelZero Core Programming Guide Environment Variables <https://oneapi-src.github.io/level-zero-spec/level-zero//latest/core/PROG.html#environment-variables>`_.
 
 Note on RAS Signals
 ^^^^^^^^^^^^^^^^^^^
 
-The Monitoring of RAS counters have a high overhead (0.5 seconds each to read). And so, reporting of any errors while monitoring these signals (for e.g., due to unsupported firmware) will be delayed until the user attempts to actually read any of these signals.
+The Monitoring of RAS counters have a high overhead (0.5 seconds each to read).  And so, reporting of any errors while monitoring these signals (for e.g., due to unsupported firmware) will be delayed until the user attempts to actually read any of these signals.  For example, some GPUs that use the xe kernel driver list the RAS signals, but reading them fails with ZE_RESULT_ERROR_UNSUPPORTED_FEATURE.
+
+Note on Metric Signals
+^^^^^^^^^^^^^^^^^^^^^^
+
+The ``LEVELZERO::METRIC`` signals require the LevelZero core driver (zeInit()), which keeps the GPU device files open until the process exits.  GEOPM initializes metrics only when a process lists the signal names or pushes a metric signal for batch reads.  At that point it removes the metric signals that do not work on every GPU chip.  Until then, a metric signal name is accepted even if the GPUs do not support it.  Other requests, such as reading a signal or its description, do not initialize metrics, so the long-running GEOPM service (geopmd) does not stay attached to the GPUs.  The metric signals require LevelZero loader version 1.18.0 or newer and are not available with older loaders.
 
 
 Signals
@@ -82,7 +87,7 @@ Signals
     *  **Unit**: hertz
 
 ``LEVELZERO::GPU_ENERGY``
-    GPU energy in joules.
+    GPU energy in joules.  On GPUs that report more than one device level power domain, this is the card power domain.
 
     *  **Aggregation**: sum
     *  **Domain**: gpu
@@ -90,7 +95,7 @@ Signals
     *  **Unit**: joules
 
 ``LEVELZERO::GPU_CORE_ENERGY``
-    GPU Compute Hardware chip energy in joules.
+    GPU Compute Hardware chip energy in joules.  On GPUs without sub-devices that report more than one device level power domain, this is the package power domain.
 
     *  **Aggregation**: sum
     *  **Domain**: gpu_chip for multi-chip systems or gpu for single chip per gpu systems
@@ -117,7 +122,7 @@ Signals
     Performance Factor of the GPU Compute Hardware Domain. Expresses a trade-off between energy provided to the GPU compute hardware and the supporting units.  A value of 1 indicates a compute focused energy trade-off, a value of 0 indicates a memory focused energy trade-off.  Default value is 0.5
 
     *  **Aggregation**: average
-    *  **Domain**: gpu_chip for multi-chip systems or gpu for single chip per gpu systems
+    *  **Domain**: gpu_chip
     *  **Format**: double
     *  **Unit**: none
 
