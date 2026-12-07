@@ -20,9 +20,16 @@ Checks: >
   modernize-use-std-format,
   modernize-macro-to-enum
 
-# Report-only for now.  When gating pull requests, list the required checks
-# here.
-WarningsAsErrors: ''
+WarningsAsErrors: >
+  bugprone-macro-parentheses,
+  modernize-deprecated-headers,
+  bugprone-unsafe-functions,
+  cppcoreguidelines-init-variables,
+  modernize-use-nullptr,
+  cppcoreguidelines-no-malloc,
+  modernize-replace-auto-ptr,
+  bugprone-signed-char-misuse,
+  modernize-use-std-format
 
 # Project headers only.  Skips system headers, vendored code, and the
 # generated protobuf headers (names ending in pb.h).
