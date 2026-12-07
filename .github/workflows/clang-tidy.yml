@@ -50,11 +50,18 @@ jobs:
            run-clang-tidy-${LLVM_VERSION} -clang-tidy-binary clang-tidy-${LLVM_VERSION} -p . -quiet -j"$(nproc)" \
                "^${GITHUB_WORKSPACE}/(libgeopmd|libgeopm)/src/.*\.(c|cpp)\$" > clang-tidy.log 2>&1 || status=$?
            cat clang-tidy.log
-           grep -E ' (warning|error): ' clang-tidy.log | sort -u > clang-tidy-findings.txt || true
+           grep -E '(^|:[0-9]+:[0-9]+: (fatal )?)error: ' clang-tidy.log | sort -u > clang-tidy-errors.txt || true
+           grep -E '(^|:[0-9]+:[0-9]+: )warning: ' clang-tidy.log | sort -u > clang-tidy-warnings.txt || true
            {
-               echo "### clang-tidy findings by check"
-               echo '```'
-               sed -E 's/.*\[([^]]+)\]$/\1/; s/,-warnings-as-errors$//' clang-tidy-findings.txt | sort | uniq -c | sort -rn
-               echo '```'
+               for kind in error warning; do
+                   echo "### clang-tidy ${kind}s by check"
+                   echo '```'
+                   if [[ -s "clang-tidy-${kind}s.txt" ]]; then
+                       sed -E 's/.*\[([^]]+)\]$/\1/; s/,-warnings-as-errors$//' "clang-tidy-${kind}s.txt" | sort | uniq -c | sort -rn
+                   else
+                       echo "(none)"
+                   fi
+                   echo '```'
+               done
            } | tee -a "${GITHUB_STEP_SUMMARY}"
            exit ${status}
