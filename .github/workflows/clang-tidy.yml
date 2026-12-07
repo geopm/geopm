@@ -29,7 +29,7 @@ jobs:
       CC: clang-21
       CXX: clang++-21
     steps:
-    - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: install system dependencies
       run: sudo apt-get update && sudo apt-get install bear clang-${LLVM_VERSION} clang-tidy-${LLVM_VERSION} libelf-dev mpich libmpich-dev libsystemd-dev liburing-dev libcap-dev zlib1g-dev autoconf automake libtool libsqlite3-dev libgrpc++-dev libgrpc-dev libprotoc-dev libprotobuf-dev protobuf-compiler protobuf-compiler-grpc zstd
     - name: build libgeopmd and record its compile commands

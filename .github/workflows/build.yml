@@ -32,7 +32,7 @@ jobs:
     # particular configuration of the build matrix.
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - uses: codespell-project/actions-codespell@94259cd8be02ad2903ba34a22d9c13de21a74461 # v2.0
   build_and_test:
     name: "test: ${{ matrix.config.name }} ${{ matrix.debug-flag }} libgeopmd:${{ matrix.service-asan-flag }} libgeopm:${{ matrix.base-asan-flag  }}"
@@ -68,7 +68,7 @@ jobs:
       F77: gfortran
       CXXFLAGS: -Wno-array-bounds
     steps:
-    - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: install system dependencies
       run: sudo apt-get update && sudo apt-get install libelf-dev mpich libmpich-dev libomp-dev libsystemd-dev liburing-dev gobject-introspection python3-gi python3-yaml libcap-dev zlib1g-dev doxygen graphviz autoconf automake libtool libsqlite3-dev clang clang-tools golang cargo libgrpc++-dev libgrpc-dev libgrpc++-dev libprotoc-dev libprotobuf-dev protobuf-compiler protobuf-compiler-grpc zstd
     - name: install base, docs, and geopmdpy development dependencies
@@ -181,7 +181,7 @@ jobs:
       CC: "gcc"
       CXX: "g++"
     steps:
-    - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         fetch-depth: 0
     - name: install system dependencies
@@ -300,7 +300,7 @@ jobs:
     name: "Make Deb Packages"
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Set shared environment variables
       run:
         echo "TEST_DEBS_DIR=/usr/local/mydebs"  >> "$GITHUB_ENV"
