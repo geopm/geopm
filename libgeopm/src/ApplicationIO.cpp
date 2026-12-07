@@ -72,7 +72,7 @@ namespace geopm
                 m_is_connected = true;
                 break;
             }
-            clock_nanosleep(CLOCK_REALTIME, 0, &delay, NULL);
+            clock_nanosleep(CLOCK_REALTIME, 0, &delay, nullptr);
             geopm_time(&time_curr);
         } while (!m_is_connected && geopm_time_diff(&time_zero, &time_curr) < m_timeout);
 

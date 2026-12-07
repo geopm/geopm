@@ -773,7 +773,7 @@ namespace geopm
                             " not valid for SysfsIOGroup.",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        int result;
+        int result = 0;
         auto derived_it = m_derived_signals.find(signal_name);
         if (derived_it != m_derived_signals.end()) {
             result = derived_it->second.properties.behavior;

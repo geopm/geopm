@@ -362,7 +362,8 @@ else
                   # end
 endif
 
-model_source_files = src/All2allModelRegion.cpp \
+model_source_files = src/AlignedBuffer.hpp \
+                     src/All2allModelRegion.cpp \
                      src/All2allModelRegion.hpp \
                      src/BarrierModelRegion.cpp \
                      src/BarrierModelRegion.hpp \

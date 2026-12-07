@@ -6,7 +6,7 @@
 #include "geopm/Profile.hpp"
 
 #include <unistd.h>
-#include <string.h>
+#include <cstring>
 
 #include "geopm_prof.h"
 #include "geopm/Exception.hpp"

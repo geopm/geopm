@@ -4,7 +4,7 @@
  */
 #include "geopm_hash.h"
 
-#include <string.h>
+#include <cstring>
 #include <zlib.h>
 
 #include "geopm/Helper.hpp"

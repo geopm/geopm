@@ -293,7 +293,7 @@ int geopm_agent_policy_name(const char *agent_name,
                             size_t policy_name_max,
                             char *policy_name)
 {
-    int num_policy;
+    int num_policy = 0;
     int err = geopm_agent_num_policy(agent_name, &num_policy);
     if (!err && (policy_idx < 0 || policy_idx >= num_policy)) {
         err = GEOPM_ERROR_INVALID;
@@ -329,7 +329,7 @@ int geopm_agent_sample_name(const char *agent_name,
                             size_t sample_name_max,
                             char *sample_name)
 {
-    int num_sample;
+    int num_sample = 0;
     int err = geopm_agent_num_sample(agent_name, &num_sample);
     if (!err && (sample_idx < 0 || sample_idx >= num_sample)) {
         err = GEOPM_ERROR_INVALID;

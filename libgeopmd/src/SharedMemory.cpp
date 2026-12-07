@@ -11,7 +11,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <string.h>
+#include <cstring>
 #include <glob.h>
 #include <pthread.h>
 
@@ -100,7 +100,7 @@ namespace geopm
 
     SharedMemoryImp::SharedMemoryImp()
         : m_size(0)
-        , m_ptr(NULL)
+        , m_ptr(nullptr)
         , m_is_linked(false)
         , m_do_unlink_check(false)
     {
@@ -142,7 +142,7 @@ namespace geopm
             ex_str << "SharedMemoryImp: Could not extend shared memory to size " << m_size;
             throw Exception(ex_str.str(), errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        m_ptr = mmap(NULL, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_id, 0);
+        m_ptr = mmap(nullptr, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_id, 0);
         if (m_ptr == MAP_FAILED) {
             (void) close(shm_id);
             (void) ::unlink(m_shm_path.c_str());
@@ -238,7 +238,7 @@ namespace geopm
                                 GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
 
-            m_ptr = mmap(NULL, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_id, 0);
+            m_ptr = mmap(nullptr, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_id, 0);
             if (m_ptr == MAP_FAILED) {
                 (void) close(shm_id);
                 throw Exception("SharedMemoryImp: Could not mmap shared memory region", errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
@@ -278,7 +278,7 @@ namespace geopm
                 throw Exception(message, errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
 
-            m_ptr = mmap(NULL, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_id, 0);
+            m_ptr = mmap(nullptr, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_id, 0);
             if (m_ptr == MAP_FAILED) {
                 (void) close(shm_id);
                 throw Exception("SharedMemoryImp: Could not mmap shared memory region", errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);

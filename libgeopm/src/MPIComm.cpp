@@ -6,7 +6,7 @@
 #include "MPIComm.hpp"
 
 #include <sstream>
-#include <limits.h>
+#include <climits>
 #include <map>
 
 #include "Comm.hpp"
@@ -249,7 +249,7 @@ namespace geopm
 
     bool MPIComm::is_valid() const
     {
-        int is_finalized;
+        int is_finalized = 0;
         PMPI_Finalized(&is_finalized);
         return (is_finalized == 0
                 && m_comm != MPI_COMM_NULL);

@@ -9,10 +9,10 @@
 #define _GNU_SOURCE
 #endif
 
-#include <float.h>
+#include <cfloat>
 #include <unistd.h>
-#include <string.h>
-#include <errno.h>
+#include <cstring>
+#include <cerrno>
 
 #include <algorithm>
 #include <iostream>

@@ -261,7 +261,7 @@ namespace geopm
     {
         double power_budget_in = in_policy[M_POLICY_POWER_PACKAGE_LIMIT_TOTAL];
         m_policy_power_package_limit_total = power_budget_in;
-        double adjusted_power;
+        double adjusted_power = 0.0;
         m_power_gov->adjust_platform(power_budget_in, adjusted_power);
         m_do_write_batch = true;
 

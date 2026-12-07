@@ -6,13 +6,13 @@
 #include "Tracer.hpp"
 
 #include <unistd.h>
-#include <string.h>
+#include <cstring>
 #include <cctype>
 #include <iomanip>
 #include <sstream>
 #include <iostream>
 #include <algorithm>
-#include <time.h>
+#include <ctime>
 
 #include "geopm/PlatformIO.hpp"
 #include "geopm/PlatformTopo.hpp"

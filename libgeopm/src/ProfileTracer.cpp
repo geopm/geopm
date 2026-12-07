@@ -4,8 +4,8 @@
  */
 
 
-#include <string.h>
-#include <errno.h>
+#include <cstring>
+#include <cerrno>
 #include <iostream>
 #include <iomanip>
 #include "ProfileTracerImp.hpp"

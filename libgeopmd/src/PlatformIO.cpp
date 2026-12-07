@@ -6,7 +6,7 @@
 
 #include "PlatformIOImp.hpp"
 
-#include <string.h>
+#include <cstring>
 #include <sys/types.h>
 #include <algorithm>
 #include <cmath>
@@ -397,7 +397,7 @@ namespace geopm
                 no_support = false;
                 if (ii->control_domain_type(control_name) == domain_type) {
                     bool do_push_control = false;
-                    double val;
+                    double val = 0.0;
                     try {
                         // Attempt to read then write the control to ensure batch writes will succeed
                         val = ii->read_signal(control_name, domain_type, domain_idx);

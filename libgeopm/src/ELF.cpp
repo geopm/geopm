@@ -7,13 +7,15 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <fcntl.h>
-#include <errno.h>
+#include <cerrno>
+#include <cstdlib>
 #include <libelf.h>
 #include <gelf.h>
 #include <dlfcn.h>
 #include <cxxabi.h>
 #include <iostream>
 #include <climits>
+#include <memory>
 
 #include "ELF.hpp"
 #include "geopm/Exception.hpp"
@@ -141,10 +143,11 @@ namespace geopm
         }
         if (result.second.size()) {
             // Check for C++ mangling
-            char *demangled_name = abi::__cxa_demangle(result.second.c_str(), NULL, NULL, NULL);
-            if (demangled_name != NULL) {
-                result.second = demangled_name;
-                free(demangled_name);
+            std::unique_ptr<char, void (*)(void *)> demangled_name(
+                abi::__cxa_demangle(result.second.c_str(), nullptr, nullptr, nullptr),
+                std::free);
+            if (demangled_name != nullptr) {
+                result.second = demangled_name.get();
             }
         }
         return result;
@@ -284,7 +287,7 @@ namespace geopm
                 if (!err) {
                     result = true;
                 }
-                m_data = elf_getdata(m_section, NULL);
+                m_data = elf_getdata(m_section, nullptr);
             }
         }
         return result;

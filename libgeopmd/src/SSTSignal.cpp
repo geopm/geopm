@@ -45,7 +45,7 @@ namespace geopm
 
     double SSTSignal::read(void) const
     {
-        uint32_t ret;
+        uint32_t ret = 0;
         if (m_signal_type == M_MMIO) {
             ret = m_sstio->read_mmio_once(m_cpu_idx, m_subcommand_arg);
         }

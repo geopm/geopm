@@ -11,6 +11,7 @@
 #include <iostream>
 #include <thread>
 #include <chrono>
+#include <utility>
 
 #include "geopm_hint.h"
 #include "geopm_time.h"
@@ -26,8 +27,6 @@ namespace geopm
                                            bool do_progress,
                                            bool do_unmarked)
         : ModelRegion(verbosity)
-        , m_send_buffer(NULL)
-        , m_recv_buffer(NULL)
         , m_num_send(0)
         , m_num_rank(0)
         , m_align(geopm::hardware_destructive_interference_size)
@@ -70,8 +69,8 @@ namespace geopm
 
     void All2allModelRegion::cleanup(void)
     {
-        free(m_recv_buffer);
-        free(m_send_buffer);
+        m_recv_buffer.reset();
+        m_send_buffer.reset();
     }
 
     void All2allModelRegion::big_o(double big_o_in)
@@ -90,22 +89,18 @@ namespace geopm
         }
 
         if (big_o_in && m_big_o != big_o_in) {
-            int err = posix_memalign((void **)&m_send_buffer, m_align,
-                                 m_num_rank * m_num_send * sizeof(char));
-            if (!err) {
-                err = posix_memalign((void **)&m_recv_buffer, m_align,
-                                     m_num_rank * m_num_send * sizeof(char));
-            }
-            if (err) {
-                throw Exception("All2allModelRegion::big_o(): posix_memalign() failed",
-                                err, __FILE__, __LINE__);
-            }
+            auto send_buffer = make_aligned_buffer<char>(
+                m_num_rank * m_num_send, m_align, "All2allModelRegion::big_o()");
+            auto recv_buffer = make_aligned_buffer<char>(
+                m_num_rank * m_num_send, m_align, "All2allModelRegion::big_o()");
 #ifdef GEOPM_ENABLE_OMPT
 #pragma omp parallel for
 #endif
             for (size_t i = 0; i < m_num_rank * m_num_send; i++) {
-                m_send_buffer[i] = (char)(i);
+                send_buffer[i] = (char)(i);
             }
+            m_send_buffer = std::move(send_buffer);
+            m_recv_buffer = std::move(recv_buffer);
         }
         m_big_o = big_o_in;
     }
@@ -133,8 +128,9 @@ namespace geopm
                     }
                     while (!loop_done) {
                         int err = 0;
-                        err = MPI_Alltoall(m_send_buffer, m_num_send, MPI_CHAR, m_recv_buffer,
-                                           m_num_send, MPI_CHAR, MPI_COMM_WORLD);
+                        err = MPI_Alltoall(m_send_buffer.get(), m_num_send, MPI_CHAR,
+                                           m_recv_buffer.get(), m_num_send, MPI_CHAR,
+                                           MPI_COMM_WORLD);
                         if (err) {
                             throw Exception("MPI_Alltoall()", err, __FILE__, __LINE__);
                         }

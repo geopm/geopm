@@ -118,7 +118,7 @@ extern "C"
         else {
             buf_size_u -= buf_off;
             buf_ptr += buf_off;
-            int buf_off_s;
+            int buf_off_s = 0;
             int buf_size_s = buf_size_u;
             buf_off_s = snprintf(buf_ptr, buf_size_u, ".%.9ld", time->t.tv_nsec);
             if (buf_off_s < 0 || buf_off_s >= buf_size_s) {

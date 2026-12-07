@@ -6,6 +6,7 @@
 #ifndef ALL2ALLMODELREGION_HPP_INCLUDE
 #define ALL2ALLMODELREGION_HPP_INCLUDE
 
+#include "AlignedBuffer.hpp"
 #include "geopm/ModelRegion.hpp"
 
 namespace geopm
@@ -24,8 +25,8 @@ namespace geopm
             void big_o(double big_o);
             void run(void);
         protected:
-            char *m_send_buffer;
-            char *m_recv_buffer;
+            AlignedBuffer<char> m_send_buffer;
+            AlignedBuffer<char> m_recv_buffer;
             size_t m_num_send;
             int m_num_rank;
             const size_t m_align;

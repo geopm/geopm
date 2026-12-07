@@ -6,15 +6,15 @@
 
 #include "PlatformTopoImp.hpp"
 
-#include <signal.h>
+#include <csignal>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/sysinfo.h>
 #include <sys/time.h>
 #include <unistd.h>
-#include <string.h>
-#include <errno.h>
-#include <stdio.h>
+#include <cstring>
+#include <cerrno>
+#include <cstdio>
 
 #include <climits>
 #include <map>
@@ -52,7 +52,7 @@ static void geopm_topo_popen_complete(int signum)
 static int geopm_topo_popen(const char *cmd, FILE **fid)
 {
     int err = 0;
-    *fid = NULL;
+    *fid = nullptr;
 
     // Unblock SIGCHLD to ensure handler runs; prevents infinite loop if caller blocked it.
     sigset_t old_sig_mask;
@@ -74,17 +74,17 @@ static int geopm_topo_popen(const char *cmd, FILE **fid)
             // Waiting for SIGCHLD to set g_is_popen_complete
         }
         g_is_popen_complete = 0;
-        sigaction(SIGCHLD, &save_action, NULL);
-        if (sigprocmask(SIG_SETMASK, &old_sig_mask, NULL) != 0) {
+        sigaction(SIGCHLD, &save_action, nullptr);
+        if (sigprocmask(SIG_SETMASK, &old_sig_mask, nullptr) != 0) {
             err = errno ? errno : GEOPM_ERROR_RUNTIME;
         }
-        if (*fid == NULL && !err) {
+        if (*fid == nullptr && !err) {
             err = errno ? errno : GEOPM_ERROR_RUNTIME;
         }
     }
     else {
         // Restore original mask if handler setup failed
-        sigprocmask(SIG_SETMASK, &old_sig_mask, NULL);
+        sigprocmask(SIG_SETMASK, &old_sig_mask, nullptr);
     }
     return err;
 }
@@ -485,7 +485,7 @@ namespace geopm
             std::ostringstream cmd;
             cmd << "unset LD_PRELOAD; LC_ALL=C lscpu -x >> " << tmp_path << ";";
 
-            FILE *pid;
+            FILE *pid = nullptr;
             int err = geopm_topo_popen(cmd.str().c_str(), &pid);
             if (err) {
                 unlink(tmp_path);
@@ -575,7 +575,7 @@ namespace geopm
             }
             int online_cpus = 0;
             for (auto hmc = online_cpu_mask.rbegin(); hmc != online_cpu_mask.rend(); ++hmc) {
-                uint32_t hmb = std::stoul(std::string(1, *hmc), 0, 16);
+                uint32_t hmb = std::stoul(std::string(1, *hmc), nullptr, 16);
                 for (int bit_idx = 0; bit_idx != 4; ++bit_idx) {
                     if (hmb & 1U) {
                         ++online_cpus;
@@ -610,7 +610,7 @@ namespace geopm
                 }
                 int cpu_idx = 0;
                 for (auto hmc = hex_mask.rbegin(); hmc != hex_mask.rend(); ++hmc) {
-                    uint32_t hmb = std::stoul(std::string(1, *hmc), 0, 16);
+                    uint32_t hmb = std::stoul(std::string(1, *hmc), nullptr, 16);
                     for (int bit_idx = 0; bit_idx != 4; ++bit_idx) {
                         if (hmb & 1U) {
                             cpu_set_it->insert(cpu_idx);

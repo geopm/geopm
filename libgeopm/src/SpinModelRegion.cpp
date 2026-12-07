@@ -8,7 +8,7 @@
 #include <iostream>
 #include <thread>
 #include <atomic>
-#include <time.h>
+#include <ctime>
 
 #include "geopm_time.h"
 #include "geopm/Exception.hpp"

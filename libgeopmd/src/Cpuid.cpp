@@ -34,11 +34,11 @@ namespace geopm
     {
         uint32_t key = 1; //processor features
         uint32_t proc_info = 0;
-        uint32_t model;
-        uint32_t family;
-        uint32_t ext_model;
-        uint32_t ext_family;
-        uint32_t ebx, ecx, edx;
+        uint32_t model = 0;
+        uint32_t family = 0;
+        uint32_t ext_model = 0;
+        uint32_t ext_family = 0;
+        uint32_t ebx = 0, ecx = 0, edx = 0;
         const uint32_t model_mask = 0xF0;
         const uint32_t family_mask = 0xF00;
         const uint32_t extended_model_mask = 0xF0000;
@@ -76,10 +76,10 @@ namespace geopm
 
     Cpuid::rdt_info_s CpuidImp::rdt_info(void) const
     {
-        uint32_t leaf, subleaf = 0;
+        uint32_t leaf = 0, subleaf = 0;
         uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0;
         bool supported = false;
-        uint32_t max, scale = 0;
+        uint32_t max = 0, scale = 0;
 
         leaf = 0x0F;
         subleaf = 0;
@@ -109,8 +109,8 @@ namespace geopm
 
     uint32_t CpuidImp::pmc_bit_width(void) const
     {
-        uint32_t leaf, subleaf = 0;
-        uint32_t eax, ebx, ecx, edx = 0;
+        uint32_t leaf = 0, subleaf = 0;
+        uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0;
 
         leaf = 0x0A;
         subleaf = 0;

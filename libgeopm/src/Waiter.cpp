@@ -6,7 +6,7 @@
 
 #include "geopm/Waiter.hpp"
 
-#include <time.h>
+#include <ctime>
 
 #include "geopm/Exception.hpp"
 #include "geopm_time.h"

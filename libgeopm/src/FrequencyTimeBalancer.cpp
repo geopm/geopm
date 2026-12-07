@@ -149,7 +149,7 @@ namespace geopm
                 return !std::isnan(previous_times[frequency_idx]) &&
                        previous_control_frequencies[frequency_idx] >= m_maximum_frequency;
             });
-        size_t reference_core_idx;
+        size_t reference_core_idx = 0;
         if (target_it == m_lagginess_idx.end()) {
             reference_core_idx = m_lagginess_idx[0];
         }

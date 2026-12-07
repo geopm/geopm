@@ -80,24 +80,24 @@ namespace geopm
             std::string name = conf.first;
             const struct m_opt_parse_s<bool> &opt = conf.second;
             short_options += opt.short_form;
-            long_options.push_back({opt.long_form.c_str(), no_argument, NULL, opt.short_form});
+            long_options.push_back({opt.long_form.c_str(), no_argument, nullptr, opt.short_form});
         }
         for (const auto &conf : m_str_opts) {
             std::string name = conf.first;
             const struct m_opt_parse_s<std::string> &opt = conf.second;
             short_options += opt.short_form;
             short_options += ":";
-            long_options.push_back({opt.long_form.c_str(), required_argument, NULL, opt.short_form});
+            long_options.push_back({opt.long_form.c_str(), required_argument, nullptr, opt.short_form});
         }
-        long_options.push_back({NULL, 0, NULL, 0});
+        long_options.push_back({nullptr, 0, nullptr, 0});
 
         int err = 0;
         bool do_help = false;
         bool do_version = false;
         std::ostringstream msg;
-        int opt;
+        int opt = 0;
         optind = 1;  // reset to allow multiple parse() calls
-        while (!err && (opt = getopt_long(argc, (char * const *)argv, short_options.c_str(), long_options.data(), NULL)) != -1) {
+        while (!err && (opt = getopt_long(argc, (char * const *)argv, short_options.c_str(), long_options.data(), nullptr)) != -1) {
             if (opt == 'h') {
                 do_help = true;
             }

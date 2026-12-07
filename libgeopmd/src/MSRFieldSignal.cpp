@@ -65,7 +65,7 @@ namespace geopm
         uint64_t subfield = (field & m_mask) >> m_shift;
         double result = NAN;
 
-        uint64_t float_y, float_z;
+        uint64_t float_y = 0, float_z = 0;
         switch (m_function) {
             case MSR::M_FUNCTION_LOG_HALF:
                 // F = S * 2.0 ^ -X

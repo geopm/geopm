@@ -6,6 +6,7 @@
 #ifndef DGEMMMODELREGION_HPP_INCLUDE
 #define DGEMMMODELREGION_HPP_INCLUDE
 
+#include "AlignedBuffer.hpp"
 #include "geopm/ModelRegion.hpp"
 
 namespace geopm
@@ -24,9 +25,9 @@ namespace geopm
             void big_o(double big_o);
             void run(void);
         protected:
-            double *m_matrix_a;
-            double *m_matrix_b;
-            double *m_matrix_c;
+            AlignedBuffer<double> m_matrix_a;
+            AlignedBuffer<double> m_matrix_b;
+            AlignedBuffer<double> m_matrix_c;
             const size_t m_matrix_m_size;
             const size_t m_matrix_n_size;
             const size_t m_matrix_k_size;

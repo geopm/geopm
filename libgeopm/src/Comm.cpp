@@ -6,7 +6,7 @@
 
 #include "Comm.hpp"
 
-#include <inttypes.h>
+#include <cinttypes>
 #include <string>
 #include <sstream>
 #include <dlfcn.h>

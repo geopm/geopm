@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstdio>
+#include <cstring>
 #include <unistd.h>
-#include <errno.h>
-#include <math.h>
+#include <cerrno>
+#include <cmath>
 
 #include <iostream>
 
@@ -63,14 +63,14 @@ static int main_imp(int argc, char **argv)
         err = EINVAL;
     }
 
-    int output_num;
+    int output_num = 0;
     double policy_vals[GEOPMAGENT_DOUBLE_LENGTH] = {0};
     char error_str[GEOPMAGENT_STRING_LENGTH] = {0};
     char agent_str[GEOPMAGENT_STRING_LENGTH] = {0};
     char policy_vals_str[GEOPMAGENT_STRING_LENGTH] = {0};
     char output_str[GEOPMAGENT_POLICY_MAX * GEOPMAGENT_DOUBLE_LENGTH];
-    const char *agent_ptr = NULL;
-    char *policy_vals_ptr = NULL;
+    const char *agent_ptr = nullptr;
+    char *policy_vals_ptr = nullptr;
 
     try {
         std::string agent = parser.get_value("agent");
@@ -100,7 +100,7 @@ static int main_imp(int argc, char **argv)
             }
         }
     }
-    else if (!err && agent_ptr != NULL && policy_vals_ptr == NULL) {
+    else if (!err && agent_ptr != nullptr && policy_vals_ptr == nullptr) {
         err = geopm_agent_supported(agent_ptr);
 
         // Policies
@@ -153,7 +153,7 @@ static int main_imp(int argc, char **argv)
     }
     else if (!err) {
 
-        if (agent_ptr == NULL) {
+        if (agent_ptr == nullptr) {
             fprintf(stderr, "Error: Agent (-a) must be specified to create a policy.\n");
             err = EINVAL;
         }
@@ -167,8 +167,8 @@ static int main_imp(int argc, char **argv)
         if (!err) {
             if (num_policy) {
                 char *tok = strtok(policy_vals_ptr, ",");
-                char *endptr = NULL;
-                while (!err && tok != NULL) {
+                char *endptr = nullptr;
+                while (!err && tok != nullptr) {
                     policy_vals[policy_count] = strtod(tok, &endptr);
                     if (tok == endptr) {
                         std::string policy_name = geopm::Agent::policy_names(agent_ptr).at(policy_count);
@@ -186,7 +186,7 @@ static int main_imp(int argc, char **argv)
                     if (policy_count > GEOPMAGENT_DOUBLE_LENGTH) {
                         err = E2BIG;
                     }
-                    tok = strtok(NULL, ",");
+                    tok = strtok(nullptr, ",");
                 }
                 if (!err && policy_count > num_policy) {
                     fprintf(stderr, "Error: Number of policies read from command line is greater than expected for agent.\n");

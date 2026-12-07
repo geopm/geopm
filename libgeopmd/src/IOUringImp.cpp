@@ -60,7 +60,7 @@ namespace geopm
         while (io_uring_sq_ready(&m_ring) > 0) {
             submitted_operations += io_uring_submit(&m_ring);
         }
-        struct io_uring_cqe *cqe;
+        struct io_uring_cqe *cqe = nullptr;
 
         for (int operation = 0; operation < submitted_operations; ++operation) {
             int ret = io_uring_wait_cqe(&m_ring, &cqe);

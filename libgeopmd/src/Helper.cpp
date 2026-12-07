@@ -8,9 +8,9 @@
 
 #include <unistd.h>
 #include <dirent.h>
-#include <string.h>
-#include <errno.h>
-#include <stdlib.h>
+#include <cstring>
+#include <cerrno>
+#include <cstdlib>
 #include <sys/stat.h>
 #ifdef ENABLE_LIBCAP
 #include <sys/capability.h>
@@ -145,7 +145,7 @@ namespace geopm
         std::vector<std::string> file_list;
         DIR *did = opendir(path.c_str());
         if (did) {
-            struct dirent *entry;
+            struct dirent *entry = nullptr;
             while ((entry = readdir(did))) {
                 file_list.emplace_back(entry->d_name);
             }
@@ -269,7 +269,7 @@ namespace geopm
     {
         std::string env_string;
         char *check_string = getenv(name.c_str());
-        if (check_string != NULL) {
+        if (check_string != nullptr) {
             env_string = check_string;
         }
         return env_string;

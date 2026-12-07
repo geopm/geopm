@@ -6,7 +6,7 @@
 
 #include "MSRIOGroup.hpp"
 
-#include <stdlib.h>
+#include <cstdlib>
 #include <cmath>
 #include <sstream>
 #include <algorithm>
@@ -81,7 +81,7 @@ namespace geopm
         if (platform_info_obj_it != msr_obj.end()) {
             auto platform_info_obj = platform_info_obj_it->second.object_items();
             auto platform_info_offset = std::stoull(
-                platform_info_obj["offset"].string_value(), 0, 16);
+                platform_info_obj["offset"].string_value(), nullptr, 16);
             auto domain_type = PlatformTopo::domain_name_to_type(
                 platform_info_obj["domain"].string_value());
             auto items = platform_info_obj["fields"].object_items();
@@ -980,11 +980,11 @@ namespace geopm
 #else
         uint32_t key = 1; //processor features
         uint32_t proc_info = 0;
-        uint32_t model;
-        uint32_t family;
-        uint32_t ext_model;
-        uint32_t ext_family;
-        uint32_t ebx, ecx, edx;
+        uint32_t model = 0;
+        uint32_t family = 0;
+        uint32_t ext_model = 0;
+        uint32_t ext_family = 0;
+        uint32_t ebx = 0, ecx = 0, edx = 0;
         const uint32_t model_mask = 0xF0;
         const uint32_t family_mask = 0xF00;
         const uint32_t extended_model_mask = 0xF0000;
@@ -1446,7 +1446,7 @@ namespace geopm
     bool MSRIOGroup::json_check_is_valid_offset(const Json &obj)
     {
         return json_check_is_hex_string(obj) &&
-               std::stoull(obj.string_value(), 0, 16) != 0ull;
+               std::stoull(obj.string_value(), nullptr, 16) != 0ull;
     };
 
     bool MSRIOGroup::json_check_is_valid_domain(const Json &domain)
@@ -1656,7 +1656,7 @@ namespace geopm
             check_msr_root(msr_root, msr_name);
 
             auto msr_data = msr_root.object_items();
-            uint64_t msr_offset = std::stoull(msr_data["offset"].string_value(), 0, 16);
+            uint64_t msr_offset = std::stoull(msr_data["offset"].string_value(), nullptr, 16);
             int domain_type = PlatformTopo::domain_name_to_type(msr_data["domain"].string_value());
 
             add_raw_msr_signal(msr_name, domain_type, msr_offset);
@@ -1770,7 +1770,7 @@ namespace geopm
             check_msr_root(msr_root, msr_name);
 
             auto msr_data = msr.second.object_items();
-            uint64_t msr_offset = std::stoull(msr_data["offset"].string_value(), 0, 16);
+            uint64_t msr_offset = std::stoull(msr_data["offset"].string_value(), nullptr, 16);
             auto fields_obj = msr_data["fields"].object_items();
             uint64_t combined_write_mask = 0;
             for (const auto &field : fields_obj) {

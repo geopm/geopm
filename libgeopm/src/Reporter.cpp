@@ -7,7 +7,7 @@
 #include "Reporter.hpp"
 
 #include <unistd.h>
-#include <string.h>
+#include <cstring>
 #include <fcntl.h>
 #include <cmath>
 

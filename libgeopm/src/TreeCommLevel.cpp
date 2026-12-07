@@ -5,7 +5,7 @@
 
 #include "TreeCommLevel.hpp"
 
-#include <string.h>
+#include <cstring>
 #include <cmath>
 #include <algorithm>
 
@@ -190,7 +190,7 @@ namespace geopm
             m_policy_window = m_comm->window_create(mem_size, (void *)(m_policy_mailbox));
         }
         else {
-            m_policy_window = m_comm->window_create(0, NULL);
+            m_policy_window = m_comm->window_create(0, nullptr);
         }
         // Create sample window
         mem_size = sizeof(double) * m_size * (m_num_send_up + 1);
@@ -200,7 +200,7 @@ namespace geopm
             m_sample_window = m_comm->window_create(mem_size, (void *)(m_sample_mailbox));
         }
         else {
-            m_sample_window = m_comm->window_create(0, NULL);
+            m_sample_window = m_comm->window_create(0, nullptr);
         }
     }
 }
