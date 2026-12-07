@@ -5,7 +5,7 @@
 
 #include "BatchClient.hpp"
 
-#include <signal.h>
+#include <csignal>
 #include <unistd.h>
 
 #include "geopm/Helper.hpp"

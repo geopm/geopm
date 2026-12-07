@@ -15,7 +15,7 @@
 /// release builds.
 #define GEOPM_DEBUG_ASSERT(condition, fail_message)                             \
     if (!(condition)) {                                                         \
-        throw Exception(std::string(__func__) + ": " + fail_message,            \
+        throw Exception(std::string(__func__) + ": " + (fail_message),          \
                         GEOPM_ERROR_LOGIC, __FILE__, __LINE__);                 \
     }
 #else

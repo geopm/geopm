@@ -6,7 +6,7 @@
 #include "DrmGpuTopo.hpp"
 
 #include <dirent.h>
-#include <errno.h>
+#include <cerrno>
 #include <fstream>
 
 #include <algorithm>

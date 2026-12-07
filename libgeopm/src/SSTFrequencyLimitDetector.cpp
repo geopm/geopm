@@ -120,7 +120,7 @@ namespace geopm
                         return m_platform_io.sample(m_clos_association_signals[idx]) <= MEDIUM_HIGH_PRIORITY;
                     });
 
-                double sse_freq, avx2_freq, avx512_freq;
+                double sse_freq = 0.0, avx2_freq = 0.0, avx512_freq = 0.0;
 
                 // Buckets are ordered from smallest to largest. Find the smallest
                 // bucket that contains the configured HP core count.

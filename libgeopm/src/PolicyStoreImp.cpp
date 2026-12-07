@@ -55,7 +55,7 @@ namespace geopm
                                                                sqlite3_stmt *statement)
     {
         std::vector<double> policy;
-        int sqlite_ret;
+        int sqlite_ret = SQLITE_OK;
         while ((sqlite_ret = sqlite3_step(statement)) == SQLITE_ROW) {
             auto offset = sqlite3_column_int(statement, 0);
             auto value = sqlite3_column_type(statement, 1) == SQLITE_NULL
@@ -87,7 +87,7 @@ namespace geopm
         // does not need to know.
         static const std::nullptr_t IGNORE_UNUSED_STATEMENTS = nullptr;
 
-        sqlite3_stmt *statement_raw_ptr;
+        sqlite3_stmt *statement_raw_ptr = nullptr;
         int sqlite_ret =
             sqlite3_prepare_v2(database, statement, SQLITE_TERMINATED_STRING,
                                &statement_raw_ptr, IGNORE_UNUSED_STATEMENTS);
@@ -183,7 +183,7 @@ namespace geopm
     // Begin a sqlite transaction. Throw an exception if it fails to begin.
     static void begin_transaction_or_throw(sqlite3 *database)
     {
-        char *sqlite_error_message = 0;
+        char *sqlite_error_message = nullptr;
         int sqlite_ret = sqlite3_exec(database, "BEGIN TRANSACTION;", nullptr,
                                       nullptr, &sqlite_error_message);
         if (sqlite_ret != SQLITE_OK) {
@@ -197,7 +197,7 @@ namespace geopm
     // Commit a sqlite transaction. Throw an exception if it fails to commit.
     static void commit_transaction_or_throw(sqlite3 *database)
     {
-        char *sqlite_error_message = 0;
+        char *sqlite_error_message = nullptr;
         int sqlite_ret = sqlite3_exec(database, "COMMIT TRANSACTION;", nullptr,
                                       nullptr, &sqlite_error_message);
         if (sqlite_ret != SQLITE_OK) {
@@ -209,7 +209,7 @@ namespace geopm
     }
 
     PolicyStoreImp::PolicyStoreImp(const std::string &database_path)
-        : m_database(0)
+        : m_database(nullptr)
     {
         auto ret = sqlite3_open(database_path.c_str(), &m_database);
         if (ret != SQLITE_OK) {
@@ -223,7 +223,7 @@ namespace geopm
             throw Exception(oss.str(), GEOPM_ERROR_DATA_STORE, __FILE__, __LINE__);
         }
 
-        char *sqlite_error_message = 0;
+        char *sqlite_error_message = nullptr;
         int sqlite_ret = sqlite3_exec(m_database, CREATE_TABLES, nullptr,
                                       nullptr, &sqlite_error_message);
         if (sqlite_ret != SQLITE_OK) {

@@ -187,7 +187,7 @@ public:
         const std::string & in,
         std::string & err,
         JsonParse strategy = JsonParse::STANDARD) {
-        std::string::size_type parser_stop_pos;
+        std::string::size_type parser_stop_pos = 0;
         return parse_multi(in, parser_stop_pos, err, strategy);
     }
 

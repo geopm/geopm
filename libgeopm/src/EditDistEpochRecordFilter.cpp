@@ -17,11 +17,11 @@ namespace geopm
 {
     static int parse_history_buffer_size(const std::string &name)
     {
-        int history_buffer_size;
-        int min_hysteresis_base_period;
-        int min_detectable_period;
-        double stable_period_hysteresis;
-        double unstable_period_hysteresis;
+        int history_buffer_size = 0;
+        int min_hysteresis_base_period = 0;
+        int min_detectable_period = 0;
+        double stable_period_hysteresis = 0.0;
+        double unstable_period_hysteresis = 0.0;
         EditDistEpochRecordFilter::parse_name(name,
                                               history_buffer_size,
                                               min_hysteresis_base_period,
@@ -33,11 +33,11 @@ namespace geopm
 
     static int parse_min_hysteresis_base_period(const std::string &name)
     {
-        int history_buffer_size;
-        int min_hysteresis_base_period;
-        int min_detectable_period;
-        double stable_period_hysteresis;
-        double unstable_period_hysteresis;
+        int history_buffer_size = 0;
+        int min_hysteresis_base_period = 0;
+        int min_detectable_period = 0;
+        double stable_period_hysteresis = 0.0;
+        double unstable_period_hysteresis = 0.0;
         EditDistEpochRecordFilter::parse_name(name,
                                               history_buffer_size,
                                               min_hysteresis_base_period,
@@ -49,11 +49,11 @@ namespace geopm
 
     static int parse_min_detectable_period(const std::string &name)
     {
-        int history_buffer_size;
-        int min_hysteresis_base_period;
-        int min_detectable_period;
-        double stable_period_hysteresis;
-        double unstable_period_hysteresis;
+        int history_buffer_size = 0;
+        int min_hysteresis_base_period = 0;
+        int min_detectable_period = 0;
+        double stable_period_hysteresis = 0.0;
+        double unstable_period_hysteresis = 0.0;
         EditDistEpochRecordFilter::parse_name(name,
                                               history_buffer_size,
                                               min_hysteresis_base_period,
@@ -65,11 +65,11 @@ namespace geopm
 
     static int parse_stable_period_hysteresis(const std::string &name)
     {
-        int history_buffer_size;
-        int min_hysteresis_base_period;
-        int min_detectable_period;
-        double stable_period_hysteresis;
-        double unstable_period_hysteresis;
+        int history_buffer_size = 0;
+        int min_hysteresis_base_period = 0;
+        int min_detectable_period = 0;
+        double stable_period_hysteresis = 0.0;
+        double unstable_period_hysteresis = 0.0;
         EditDistEpochRecordFilter::parse_name(name,
                                               history_buffer_size,
                                               min_hysteresis_base_period,
@@ -81,11 +81,11 @@ namespace geopm
 
     static int parse_unstable_period_hysteresis(const std::string &name)
     {
-        int history_buffer_size;
-        int min_hysteresis_base_period;
-        int min_detectable_period;
-        double stable_period_hysteresis;
-        double unstable_period_hysteresis;
+        int history_buffer_size = 0;
+        int min_hysteresis_base_period = 0;
+        int min_detectable_period = 0;
+        double stable_period_hysteresis = 0.0;
+        double unstable_period_hysteresis = 0.0;
         EditDistEpochRecordFilter::parse_name(name,
                                               history_buffer_size,
                                               min_hysteresis_base_period,

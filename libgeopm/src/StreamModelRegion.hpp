@@ -6,6 +6,7 @@
 #ifndef STREAMMODELREGION_HPP_INCLUDE
 #define STREAMMODELREGION_HPP_INCLUDE
 
+#include "AlignedBuffer.hpp"
 #include "geopm/ModelRegion.hpp"
 
 namespace geopm
@@ -25,9 +26,9 @@ namespace geopm
             void run(void) override;
             void num_progress_updates(double big_o_in) override;
         protected:
-            double *m_array_a;
-            double *m_array_b;
-            double *m_array_c;
+            AlignedBuffer<double> m_array_a;
+            AlignedBuffer<double> m_array_b;
+            AlignedBuffer<double> m_array_c;
             size_t m_array_len;
             const size_t m_align;
         private:

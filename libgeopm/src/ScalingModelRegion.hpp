@@ -9,6 +9,7 @@
 #include <vector>
 #include <string>
 #include <cstdint>
+#include "AlignedBuffer.hpp"
 #include "geopm/ModelRegion.hpp"
 
 namespace geopm
@@ -36,7 +37,7 @@ namespace geopm
             size_t m_rank_per_node;
             size_t m_array_len;
             size_t m_num_atom;
-            std::vector<double *> m_arrays;
+            std::vector<AlignedBuffer<double>> m_arrays;
     };
 }
 

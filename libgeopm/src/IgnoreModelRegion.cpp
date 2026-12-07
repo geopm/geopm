@@ -53,8 +53,7 @@ namespace geopm
             for (uint64_t i = 0 ; i < m_num_progress_updates; ++i) {
                 ModelRegion::loop_enter(i);
 
-                int err;
-                err = clock_nanosleep(CLOCK_REALTIME, 0, &m_delay, NULL);
+                int err = clock_nanosleep(CLOCK_REALTIME, 0, &m_delay, nullptr);
                 if (err) {
                     throw Exception("IgnoreModelRegion::run()",
                                     GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);

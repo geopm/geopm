@@ -61,7 +61,7 @@ extern "C"
             shmem_path << "/dev/shm/geopm-shm-" << geteuid() << "-comm-split-" << tag;
             std::shared_ptr<geopm::SharedMemory> shmem = nullptr;
             std::shared_ptr<geopm::SharedMemory> shmem_user = nullptr;
-            int rank, color = -1;
+            int rank = 0, color = -1;
 
             err = MPI_Comm_rank(comm, &rank);
             if (err != 0) {
@@ -117,9 +117,9 @@ extern "C"
 
     static int geopm_comm_split_imp(MPI_Comm comm, const char *tag, int *num_node, MPI_Comm *split_comm, int *is_shm_root)
     {
-        int err, comm_size, comm_rank, shm_rank;
+        int err = 0, comm_size = 0, comm_rank = 0, shm_rank = 0;
         MPI_Comm shm_comm = MPI_COMM_NULL, tmp_comm = MPI_COMM_NULL;
-        MPI_Comm *split_comm_ptr;
+        MPI_Comm *split_comm_ptr = nullptr;
 
         *is_shm_root = 0;
 

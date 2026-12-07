@@ -6,7 +6,7 @@
 #include "PowerGovernorImp.hpp"
 
 #include <cmath>
-#include <limits.h>
+#include <climits>
 #include <vector>
 #include <iostream>
 #include <unistd.h>

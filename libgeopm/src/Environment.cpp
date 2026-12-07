@@ -6,10 +6,10 @@
 #include "geopm/Environment.hpp"
 
 #include <iostream>
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <errno.h>
+#include <cerrno>
 
 #include <iostream>
 #include <algorithm>
@@ -47,7 +47,7 @@ namespace geopm
     {
         bool result = false;
         char *check_string = getenv(name.c_str());
-        if (check_string != NULL) {
+        if (check_string != nullptr) {
             env_string = check_string;
             result = true;
         }

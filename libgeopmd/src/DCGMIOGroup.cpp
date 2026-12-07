@@ -12,7 +12,7 @@
 #include <string>
 #include <cstring>
 #include <sched.h>
-#include <errno.h>
+#include <cerrno>
 
 #include "DCGMIOGroup.hpp"
 #include "DCGMDevicePool.hpp"

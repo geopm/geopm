@@ -72,7 +72,7 @@ namespace geopm
     {
         uint64_t result = 0;
         double value_inferred = 0.0;
-        uint64_t float_y, float_z;
+        uint64_t float_y = 0, float_z = 0;
         switch (m_function) {
             case MSR::M_FUNCTION_SCALE:
                 result = (uint64_t)(m_inverse * value);

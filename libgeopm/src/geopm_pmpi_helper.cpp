@@ -7,11 +7,11 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
-#include <stdlib.h>
-#include <string.h>
+#include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <stdio.h>
-#include <errno.h>
+#include <cstdio>
+#include <cerrno>
 #include <climits>
 
 #include "geopm/Environment.hpp"
@@ -43,7 +43,7 @@ static MPI_Comm g_geopm_comm_world_swap = MPI_COMM_WORLD;
 static MPI_Fint g_geopm_comm_world_swap_f = 0;
 static MPI_Fint g_geopm_comm_world_f = 0;
 static MPI_Comm g_ppn1_comm = MPI_COMM_NULL;
-static struct geopm_ctl_c *g_ctl = NULL;
+static struct geopm_ctl_c *g_ctl = nullptr;
 #ifndef GEOPM_TEST
 static pthread_t g_ctl_thread;
 #endif
@@ -112,7 +112,7 @@ extern "C" {
 static int geopm_pmpi_init(const char *exec_name)
 {
     int do_profile = 0;
-    int rank;
+    int rank = 0;
     int err = 0;
     int pmpi_ctl = 0;
     g_geopm_comm_world_swap_f = PMPI_Comm_c2f(MPI_COMM_WORLD);
@@ -135,8 +135,8 @@ static int geopm_pmpi_init(const char *exec_name)
         if (!err &&
             pmpi_ctl == geopm::Environment::M_CTL_PROCESS) {
             g_is_geopm_pmpi_ctl_enabled = 1;
-            int is_ctl;
-            MPI_Comm tmp_comm;
+            int is_ctl = 0;
+            MPI_Comm tmp_comm = MPI_COMM_NULL;
             err = geopm_comm_split(MPI_COMM_WORLD, "pmpi", &tmp_comm, &is_ctl);
             if (err) {
                 MPI_Abort(MPI_COMM_WORLD, err);
@@ -171,7 +171,7 @@ static int geopm_pmpi_init(const char *exec_name)
             pthread_attr_t thread_attr;
             int num_cpu = geopm_sched_num_cpu();
             cpu_set_t *cpu_set = CPU_ALLOC(num_cpu);
-            if (NULL == cpu_set) {
+            if (nullptr == cpu_set) {
                 err = ENOMEM;
             }
             if (!err) {
@@ -184,7 +184,7 @@ static int geopm_pmpi_init(const char *exec_name)
                 err = geopm_comm_split_ppn1(MPI_COMM_WORLD, "pmpi", &g_ppn1_comm);
             }
             if (!err && g_ppn1_comm != MPI_COMM_NULL) {
-                int ppn1_rank;
+                int ppn1_rank = 0;
                 err = MPI_Comm_rank(g_ppn1_comm, &ppn1_rank);
                 if (!err) {
                     err = geopm_ctl_create(g_ppn1_comm, &g_ctl);
@@ -314,7 +314,7 @@ extern "C" {
         }
 
         if (!err && g_ctl && pmpi_ctl == geopm::Environment::M_CTL_PTHREAD) {
-            void *return_val;
+            void *return_val = nullptr;
             err = pthread_join(g_ctl_thread, &return_val);
             err = err ? err : ((long)return_val);
         }

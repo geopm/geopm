@@ -4,7 +4,7 @@
  */
 
 #include <dlfcn.h>
-#include <stdlib.h>
+#include <cstdlib>
 
 #include <vector>
 #include <algorithm>

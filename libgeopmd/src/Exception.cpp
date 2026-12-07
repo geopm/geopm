@@ -5,9 +5,9 @@
 
 #include "geopm/Exception.hpp"
 
-#include <string.h>
-#include <stdio.h>
-#include <errno.h>
+#include <cstring>
+#include <cstdio>
+#include <cerrno>
 #include <sys/types.h>
 #include <iostream>
 #include <mutex>
@@ -89,7 +89,7 @@ namespace geopm
     }
 
     Exception::Exception()
-        : Exception("", GEOPM_ERROR_RUNTIME, NULL, 0)
+        : Exception("", GEOPM_ERROR_RUNTIME, nullptr, 0)
     {
 
     }
@@ -113,7 +113,7 @@ namespace geopm
     Exception::Exception(const std::string &what, int err, const char *file, int line)
         : std::runtime_error(ErrorMessage::get().message_fixed(err) + (
                                  what.size() != 0 ? (std::string(": ") + what) : std::string("")) + (
-                                 file != NULL ? (std::string(": at ") + std::string(file) +
+                                 file != nullptr ? (std::string(": at ") + std::string(file) +
                                  std::string(":") + std::to_string(line)) : std::string("")))
         , m_err(err ? err : GEOPM_ERROR_RUNTIME)
     {

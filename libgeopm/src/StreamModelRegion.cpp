@@ -6,6 +6,7 @@
 #include "StreamModelRegion.hpp"
 
 #include <iostream>
+#include <utility>
 
 #include "geopm_prof.h"
 #include "geopm_hint.h"
@@ -21,9 +22,6 @@ namespace geopm
                                          bool do_progress,
                                          bool do_unmarked)
         : ModelRegion(verbosity)
-        , m_array_a(NULL)
-        , m_array_b(NULL)
-        , m_array_c(NULL)
         , m_array_len(0)
         , m_align(geopm::hardware_destructive_interference_size)
     {
@@ -42,9 +40,9 @@ namespace geopm
 
     void StreamModelRegion::cleanup(void)
     {
-        free(m_array_c);
-        free(m_array_b);
-        free(m_array_a);
+        m_array_c.reset();
+        m_array_b.reset();
+        m_array_a.reset();
     }
 
     void StreamModelRegion::num_progress_updates(double big_o_in)
@@ -70,25 +68,23 @@ namespace geopm
 
         m_array_len = 134217728ULL; // 3 GB total allocation for three arrays
         if (big_o_in && m_big_o != big_o_in) {
-            int err = posix_memalign((void **)&m_array_a, m_align, m_array_len * sizeof(double));
-            if (!err) {
-                err = posix_memalign((void **)&m_array_b, m_align, m_array_len * sizeof(double));
-            }
-            if (!err) {
-                err = posix_memalign((void **)&m_array_c, m_align, m_array_len * sizeof(double));
-            }
-            if (err) {
-                throw Exception("StreamModelRegion::big_o(): posix_memalign() failed",
-                                err, __FILE__, __LINE__);
-            }
+            auto array_a = make_aligned_buffer<double>(
+                m_array_len, m_align, "StreamModelRegion::big_o()");
+            auto array_b = make_aligned_buffer<double>(
+                m_array_len, m_align, "StreamModelRegion::big_o()");
+            auto array_c = make_aligned_buffer<double>(
+                m_array_len, m_align, "StreamModelRegion::big_o()");
 #ifdef GEOPM_ENABLE_OMPT
 #pragma omp parallel for
 #endif
             for (size_t i = 0; i < m_array_len; i++) {
-                m_array_a[i] = 0.0;
-                m_array_b[i] = 1.0;
-                m_array_c[i] = 2.0;
+                array_a[i] = 0.0;
+                array_b[i] = 1.0;
+                array_c[i] = 2.0;
             }
+            m_array_a = std::move(array_a);
+            m_array_b = std::move(array_b);
+            m_array_c = std::move(array_c);
         }
         m_big_o = big_o_in;
 

@@ -10,7 +10,6 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
-#include <stdlib.h>
 
 #include "geopm_prof.h"
 #include "geopm_hint.h"
@@ -30,7 +29,7 @@ namespace geopm
         , m_sysfs_cache_dir("/sys/devices/system/cpu/cpu0/cache")
         , m_llc_slop_size(320) // 5 cache lines
         , m_element_size(3 * 8)
-        , m_arrays(3, nullptr)
+        , m_arrays(3)
     {
         m_rank_per_node = Comm::make_unique()->split("", Comm::M_COMM_SPLIT_TYPE_SHARED)->num_rank();
         if (m_rank_per_node == 0) {
@@ -40,19 +39,13 @@ namespace geopm
             m_array_len = (llc_size() / m_rank_per_node - m_llc_slop_size) / m_element_size; // Array is sized to fit 3 in the LLC with slop assuming one LLC per node
         }
 
-        int err = 0;
         size_t align = 4096;
-        size_t array_size = m_array_len * sizeof(double);
         for (auto &it : m_arrays) {
-            err = posix_memalign((void **)&it, align, array_size);
-            if (err) {
-                throw Exception("ScalingModelRegion: posix_memalign error",
-                                err, __FILE__, __LINE__);
-            }
+            it = make_aligned_buffer<double>(m_array_len, align, "ScalingModelRegion");
         }
-        std::fill(m_arrays[0], m_arrays[0] + m_array_len, 0.0);
-        std::fill(m_arrays[1], m_arrays[1] + m_array_len, 1.0);
-        std::fill(m_arrays[2], m_arrays[2] + m_array_len, 2.0);
+        std::fill(m_arrays[0].get(), m_arrays[0].get() + m_array_len, 0.0);
+        std::fill(m_arrays[1].get(), m_arrays[1].get() + m_array_len, 1.0);
+        std::fill(m_arrays[2].get(), m_arrays[2].get() + m_array_len, 2.0);
 
         m_name = "scaling";
         m_do_imbalance = do_imbalance;
@@ -63,12 +56,7 @@ namespace geopm
         big_o(big_o_in);
     }
 
-    ScalingModelRegion::~ScalingModelRegion()
-    {
-        for (auto &it : m_arrays) {
-            free(it);
-        }
-    }
+    ScalingModelRegion::~ScalingModelRegion() = default;
 
     size_t ScalingModelRegion::llc_size(void)
     {

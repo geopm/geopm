@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <string>
 #include <sched.h>
-#include <errno.h>
+#include <cerrno>
 #include <unistd.h>
 
 #include "geopm/IOGroup.hpp"
@@ -527,7 +527,7 @@ namespace geopm
         size_t num_cpu = m_platform_topo.num_domain(GEOPM_DOMAIN_CPU);
         size_t alloc_size = CPU_ALLOC_SIZE(num_cpu);
 	auto proc_cpuset = make_cpu_set(num_cpu, {});
-        if (proc_cpuset == NULL) {
+        if (proc_cpuset == nullptr) {
             throw Exception("NVMLIOGroup::" + std::string(__func__) +
                             ": failed to allocate process CPU mask",
                             ENOMEM, __FILE__, __LINE__);
@@ -754,7 +754,7 @@ namespace geopm
         }
 
         if (control_name == M_NAME_PREFIX + "GPU_CORE_FREQUENCY_MAX_CONTROL" || control_name == "GPU_CORE_FREQUENCY_MAX_CONTROL") {
-            double min_request;
+            double min_request = 0.0;
             if(!std::isnan(m_frequency_min_control_request.at(domain_idx))) {
                 min_request = m_frequency_min_control_request.at(domain_idx);
             }
@@ -765,7 +765,7 @@ namespace geopm
             m_frequency_max_control_request.at(domain_idx) = setting;
         }
         else if (control_name == M_NAME_PREFIX + "GPU_CORE_FREQUENCY_MIN_CONTROL" || control_name == "GPU_CORE_FREQUENCY_MIN_CONTROL") {
-            double max_request;
+            double max_request = 0.0;
             if(!std::isnan(m_frequency_max_control_request.at(domain_idx))) {
                 max_request = m_frequency_max_control_request.at(domain_idx);
             }

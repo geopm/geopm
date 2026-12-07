@@ -66,7 +66,7 @@ namespace geopm
     std::shared_ptr<SDBusMessage> SDBusImp::call_method(
         std::shared_ptr<SDBusMessage> message)
     {
-        sd_bus_message *bus_reply;
+        sd_bus_message *bus_reply = nullptr;
         sd_bus_error bus_error = SD_BUS_ERROR_NULL;
         auto bus_error_ptr = create_bus_error_ptr(&bus_error);
         int err = sd_bus_call(m_bus,

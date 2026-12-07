@@ -45,7 +45,7 @@ static inline int geopm_region_id_is_mpi(uint64_t region_id)
 
 static inline geopm_region_hint_e geopm_region_id_hint(uint64_t region_id)
 {
-    geopm_region_hint_e ret;
+    geopm_region_hint_e ret = GEOPM_REGION_HINT_UNKNOWN;
     if (GEOPM_REGION_HASH_UNMARKED == region_id) {
         ret = GEOPM_REGION_HINT_UNKNOWN;
     }

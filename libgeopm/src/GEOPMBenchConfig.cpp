@@ -5,7 +5,7 @@
 
 #include "GEOPMBenchConfig.hpp"
 
-#include <stdlib.h>
+#include <cstdlib>
 
 namespace geopm
 {

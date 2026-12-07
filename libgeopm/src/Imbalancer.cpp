@@ -6,7 +6,7 @@
 
 #include <unistd.h>
 #include <string>
-#include <string.h>
+#include <cstring>
 #include <fstream>
 
 #include "geopm/Exception.hpp"
@@ -46,7 +46,7 @@ Imbalancer::Imbalancer(const std::string &config_path)
     if (config_path.length()) {
         std::ifstream config_stream(config_path, std::ifstream::in);
         std::string this_host;
-        double this_frac;
+        double this_frac = 0.0;
         while(config_stream.good()) {
             config_stream >> this_host >> this_frac;
             if (geopm::hostname() == this_host) {

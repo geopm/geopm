@@ -7,6 +7,7 @@
 
 #include <iostream>
 #include <cmath>
+#include <utility>
 
 #include "geopm_prof.h"
 #include "geopm_hint.h"
@@ -51,9 +52,6 @@ namespace geopm
                                        bool do_progress,
                                        bool do_unmarked)
         : ModelRegion(verbosity)
-        , m_matrix_a(NULL)
-        , m_matrix_b(NULL)
-        , m_matrix_c(NULL)
         , m_matrix_m_size(4096) // Matrix sizing chosen to
         , m_matrix_n_size(1024) // consume high  power without
         , m_matrix_k_size(2048) // running for too long.
@@ -76,18 +74,9 @@ namespace geopm
 
     void DGEMMModelRegion::cleanup(void)
     {
-        if (m_matrix_a) {
-            free(m_matrix_a);
-            m_matrix_a = NULL;
-        }
-        if (m_matrix_b) {
-            free(m_matrix_b);
-            m_matrix_b = NULL;
-        }
-        if (m_matrix_c) {
-            free(m_matrix_c);
-            m_matrix_c = NULL;
-        }
+        m_matrix_a.reset();
+        m_matrix_b.reset();
+        m_matrix_c.reset();
     }
 
     void DGEMMModelRegion::num_progress_updates(double big_o_in)
@@ -111,44 +100,32 @@ namespace geopm
 
         if (big_o_in && m_big_o != big_o_in) {
             // Allocate A: M x K
-            size_t mem_size_a = sizeof(double) * (m_matrix_m_size + m_pad_size) * m_matrix_k_size;
-            int err = posix_memalign((void **)&m_matrix_a, m_pad_size, mem_size_a);
-            if (err) {
-                throw Exception("DGEMMModelRegion::big_o(): posix_memalign() failed",
-                                err, __FILE__, __LINE__);
-            }
+            size_t num_elem_a = (m_matrix_m_size + m_pad_size) * m_matrix_k_size;
+            auto matrix_a = make_aligned_buffer<double>(
+                num_elem_a, m_pad_size, "DGEMMModelRegion::big_o()");
 #ifdef GEOPM_ENABLE_OMPT
 #pragma omp parallel for
 #endif
-            for (size_t i = 0; i < mem_size_a / sizeof(double); ++i) {
-                m_matrix_a[i] = 2.0 * i;
+            for (size_t i = 0; i < num_elem_a; ++i) {
+                matrix_a[i] = 2.0 * i;
             }
             // Allocate B: K x N
-            size_t mem_size_b = sizeof(double) * (m_matrix_k_size + m_pad_size) * m_matrix_n_size;
-            err = posix_memalign((void **)&m_matrix_b, m_pad_size, mem_size_b);
-            if (err) {
-                free(m_matrix_a);
-                m_matrix_a = NULL;
-                throw Exception("DGEMMModelRegion::big_o(): posix_memalign() failed",
-                                err, __FILE__, __LINE__);
-            }
+            size_t num_elem_b = (m_matrix_k_size + m_pad_size) * m_matrix_n_size;
+            auto matrix_b = make_aligned_buffer<double>(
+                num_elem_b, m_pad_size, "DGEMMModelRegion::big_o()");
 #ifdef GEOPM_ENABLE_OMPT
 #pragma omp parallel for
 #endif
-            for (size_t i = 0; i < mem_size_b / sizeof(double); ++i) {
-                m_matrix_b[i] = 3.0 * i;
+            for (size_t i = 0; i < num_elem_b; ++i) {
+                matrix_b[i] = 3.0 * i;
             }
             // Allocate C: M x N
-            size_t mem_size_c = sizeof(double) * (m_matrix_m_size + m_pad_size) * m_matrix_n_size;
-            err = posix_memalign((void **)&m_matrix_c, m_pad_size, mem_size_c);
-            if (err) {
-                free(m_matrix_b);
-                free(m_matrix_a);
-                m_matrix_b = NULL;
-                m_matrix_a = NULL;
-                throw Exception("DGEMMModelRegion::big_o(): posix_memalign() failed",
-                                err, __FILE__, __LINE__);
-            }
+            size_t num_elem_c = (m_matrix_m_size + m_pad_size) * m_matrix_n_size;
+            auto matrix_c = make_aligned_buffer<double>(
+                num_elem_c, m_pad_size, "DGEMMModelRegion::big_o()");
+            m_matrix_a = std::move(matrix_a);
+            m_matrix_b = std::move(matrix_b);
+            m_matrix_c = std::move(matrix_c);
         }
         m_big_o = big_o_in;
         geopm_prof_exit(m_start_rid);
@@ -187,8 +164,8 @@ namespace geopm
             for (uint64_t i = 0; i < m_num_progress_updates; ++i) {
                 ModelRegion::loop_enter(i);
 
-                dgemm(&transa, &transb, &M, &N, &K, &alpha, m_matrix_a, &LDA,
-                      m_matrix_b, &LDB, &beta, m_matrix_c, &LDC);
+                dgemm(&transa, &transb, &M, &N, &K, &alpha, m_matrix_a.get(), &LDA,
+                      m_matrix_b.get(), &LDB, &beta, m_matrix_c.get(), &LDC);
 
                 ModelRegion::loop_exit();
             }

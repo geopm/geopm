@@ -43,8 +43,8 @@ jobs:
            ./autogen.sh && ./configure --enable-beta --disable-openmp --enable-debug --with-geopmd-lib=../libgeopmd/.libs --with-geopmd-include=../libgeopmd/src || (cat config.log && false)
            bear --output "${GITHUB_WORKSPACE}/compile_commands.json" --append -- make -j2
     - name: run clang-tidy
-      # Report-only: .clang-tidy sets no WarningsAsErrors, so this fails only
-      # when clang-tidy cannot process a file.
+      # Fails on any check listed in .clang-tidy WarningsAsErrors or a
+      # clang-tidy error.
       run: |
            status=0
            run-clang-tidy-${LLVM_VERSION} -clang-tidy-binary clang-tidy-${LLVM_VERSION} -p . -quiet -j"$(nproc)" \
@@ -54,7 +54,7 @@ jobs:
            {
                echo "### clang-tidy findings by check"
                echo '```'
-               sed -E 's/.*\[([^]]+)\]$/\1/' clang-tidy-findings.txt | sort | uniq -c | sort -rn
+               sed -E 's/.*\[([^]]+)\]$/\1/; s/,-warnings-as-errors$//' clang-tidy-findings.txt | sort | uniq -c | sort -rn
                echo '```'
            } | tee -a "${GITHUB_STEP_SUMMARY}"
            exit ${status}

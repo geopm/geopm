@@ -26,7 +26,7 @@ int GEOPM_PUBLIC
 
 int main(int argc, char **argv)
 {
-    int opt;
+    int opt = 0;
     int err0 = 0;
     char error_str[GEOPM_MESSAGE_MAX] = {0};
     const char *usage = "    %s [--help] [--version]\n"

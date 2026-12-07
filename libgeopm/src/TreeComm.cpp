@@ -5,7 +5,7 @@
 
 #include "TreeComm.hpp"
 
-#include <string.h>
+#include <cstring>
 #include <algorithm>
 #include <memory>
 #include <cmath>
