@@ -1,0 +1,60 @@
+#
+#  Copyright (c) 2015 - 2026 Intel Corporation
+#  SPDX-License-Identifier: BSD-3-Clause
+#
+
+name: clang-tidy
+
+on:
+  push:
+    branches: [ dev ]
+  pull_request:
+    branches: [ dev ]
+
+permissions: read-all
+
+concurrency:
+  group: clang-tidy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clang_tidy:
+    name: "clang-tidy"
+    # Runner and LLVM version are pinned so a new clang-tidy doesn't change the
+    # findings under us.  Tools come from apt, not pip: the packaged clang-tidy
+    # matches the packaged clang, and bear is not on PyPI.
+    runs-on: ubuntu-26.04
+    env:
+      LLVM_VERSION: 21
+      CC: clang-21
+      CXX: clang++-21
+    steps:
+    - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+    - name: install system dependencies
+      run: sudo apt-get update && sudo apt-get install bear clang-${LLVM_VERSION} clang-tidy-${LLVM_VERSION} libelf-dev mpich libmpich-dev libsystemd-dev liburing-dev libcap-dev zlib1g-dev autoconf automake libtool libsqlite3-dev libgrpc++-dev libgrpc-dev libprotoc-dev libprotobuf-dev protobuf-compiler protobuf-compiler-grpc zstd
+    - name: build libgeopmd and record its compile commands
+      working-directory: libgeopmd
+      run: |
+           ./autogen.sh && ./configure --enable-debug || (cat config.log && false)
+           bear --output "${GITHUB_WORKSPACE}/compile_commands.json" --append -- make -j2
+    - name: build libgeopm and record its compile commands
+      working-directory: libgeopm
+      run: |
+           ./autogen.sh && ./configure --enable-beta --disable-openmp --enable-debug --with-geopmd-lib=../libgeopmd/.libs --with-geopmd-include=../libgeopmd/src || (cat config.log && false)
+           bear --output "${GITHUB_WORKSPACE}/compile_commands.json" --append -- make -j2
+    - name: run clang-tidy
+      # Report-only: .clang-tidy sets no WarningsAsErrors, so this fails only
+      # when clang-tidy cannot process a file.
+      run: |
+           status=0
+           run-clang-tidy-${LLVM_VERSION} -clang-tidy-binary clang-tidy-${LLVM_VERSION} -p . -quiet -j"$(nproc)" \
+               "^${GITHUB_WORKSPACE}/(libgeopmd|libgeopm)/src/.*\.(c|cpp)\$" > clang-tidy.log 2>&1 || status=$?
+           cat clang-tidy.log
+           grep -E ' (warning|error): ' clang-tidy.log | sort -u > clang-tidy-findings.txt || true
+           {
+               echo "### clang-tidy findings by check"
+               echo '```'
+               sed -E 's/.*\[([^]]+)\]$/\1/' clang-tidy-findings.txt | sort | uniq -c | sort -rn
+               echo '```'
+           } | tee -a "${GITHUB_STEP_SUMMARY}"
+           exit ${status}
