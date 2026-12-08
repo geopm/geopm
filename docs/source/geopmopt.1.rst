@@ -180,14 +180,22 @@ Control Parameters
 
     A hardware limit is read at every instance of its domain, such as every
     package or GPU, and the sweep is checked against the range they have in
-    common: the highest minimum and the lowest maximum.
+    common: the highest minimum and the lowest maximum. An instance whose limit
+    cannot be read, or reads 0 or NaN, is left out with a warning that names the
+    signal, and the readable instances are still checked.
 
     The ``gpu-freq`` step is only the average spacing of the driver's supported
     clocks, so a step or minimum that is off it produces a warning instead of an
-    error. A hardware limit that cannot be read, or that reads 0, is skipped
-    with a warning. The exception is the default ``MIN`` of ``uncore-freq``,
-    ``UNCORE::INITIAL_MIN_FREQ_KHZ``, which has no fallback: if it cannot be
-    read or reads 0, ``uncore-freq`` without an explicit ``MIN`` is an error and
+    error. A hardware limit that cannot be read at any instance is skipped with
+    a warning.
+
+    A default ``MIN``, ``MAX``, or ``STEP`` that ``--sweep`` does not give must
+    be a positive number. If it reads NaN or 0, as the ``gpu-freq`` defaults can
+    when GPUs that differ are read at ``board``, the sweep is an error that
+    names the signal and shows how to give the value explicitly. The default
+    ``MIN`` of ``uncore-freq``, ``UNCORE::INITIAL_MIN_FREQ_KHZ``, is read at
+    every package and has no fallback: if it cannot be read or reads 0 at any
+    package, ``uncore-freq`` without an explicit ``MIN`` is an error and
     ``--list-controls`` shows its minimum as ``n/a``.
 
     .. note::

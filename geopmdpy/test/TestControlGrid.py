@@ -542,9 +542,11 @@ class TestFrequencySweepValidation(TestCase):
 
         def read_signal(signal, domain, idx):
             reading = values.get(signal)
+            if isinstance(reading, list):
+                reading = reading[idx]
             if reading is None:
                 raise RuntimeError(f'{signal} is unavailable')
-            return float(reading[idx] if isinstance(reading, list) else reading)
+            return float(reading)
 
         def num_domain(domain):
             # The native domain of a signal is named after the signal
@@ -839,6 +841,55 @@ class TestFrequencySweepValidation(TestCase):
         self.assertEqual('800MHz', grid._sweep_token(800e6))
         self.assertEqual('1333333333.3333333', grid._sweep_token(1333333333.3333333))
         self.assertEqual('nan', grid._sweep_token(float('nan')))
+
+    def test_suggested_maximum_stays_inside_the_hardware_range(self):
+        # Counting 23.99999952 steps as 24 would suggest a maximum above 1.6 GHz
+        message = self.error('gpu-freq@board=400000000:1600000000:50000001')
+        suggestion = re.search(r'closest valid: --sweep (\S+)', message).group(1)
+        settings = self.settings(suggestion)
+        self.assertEqual(24, len(settings))
+        self.assertLessEqual(settings[-1], 1.6e9)
+
+    def test_floor_count_ignores_rounding_noise_only(self):
+        self.assertEqual(16, grid._floor_count(15.999999999999998))
+        self.assertEqual(2, grid._floor_count(2.4))
+        self.assertEqual(23, grid._floor_count(23.99999952))
+
+    def test_readable_instances_are_still_checked_when_another_is_unusable(self):
+        for unusable in (float('nan'), 0, None):
+            with self.subTest(unusable=unusable):
+                self.set_signals({'UNCORE::INITIAL_MAX_FREQ_KHZ': [2.5e9, unusable]})
+                with self.assertLogs('geopmdpy.grid', level='WARNING') as logs:
+                    message = self.error('uncore-freq@board=800000000:3000000000:100000000')
+                self.assertIn("max 3 GHz is above the hardware maximum 2.5 GHz", message)
+                self.assertIn("unreadable or 0 at UNCORE::INITIAL_MAX_FREQ_KHZ (1 of 2 instances)",
+                              logs.output[0])
+
+    def test_default_minimum_needs_every_instance(self):
+        self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': [800e6, None]})
+        with self.assertRaises(RuntimeError) as context:
+            grid.ControlGrid(['--sweep', 'uncore-freq@board'])
+        self.assertIn("the default minimum UNCORE::INITIAL_MIN_FREQ_KHZ is not usable",
+                      str(context.exception))
+
+    def test_unusable_default_range_value_names_its_signal(self):
+        for signal, value, sweep, name in (
+                ('GPU_CORE_FREQUENCY_MIN_AVAIL', float('nan'), 'gpu-freq@board', 'minimum'),
+                ('GPU_CORE_FREQUENCY_MIN_AVAIL', 0, 'gpu-freq@board', 'minimum'),
+                ('GPU_CORE_FREQUENCY_MAX_AVAIL', float('nan'), 'gpu-freq@board', 'maximum'),
+                ('GPU_CORE_FREQUENCY_STEP', float('nan'), 'gpu-freq@board=400000000:1600000000:', 'step'),
+                ('GPU_CORE_FREQUENCY_STEP', 0, 'gpu-freq@board', 'step'),
+                ('CPU_FREQUENCY_STICKER', 0, 'cpu-freq@board', 'maximum'),
+                ('CPU_UNCORE_FREQUENCY_MAX_CONTROL', 0, 'uncore-freq@board', 'maximum')):
+            with self.subTest(signal=signal, value=value, sweep=sweep):
+                self.set_signals({signal: value})
+                with self.assertRaises(RuntimeError) as context:
+                    grid.ControlGrid(['--sweep', sweep])
+                alias = sweep.split('@')[0]
+                self.assertEqual(
+                    f"{alias}: the default {name} {signal} reads {float(value)}, which is not usable\n"
+                    f"  To sweep anyway, give the {name} explicitly: "
+                    f"--sweep {alias}@board=MIN:MAX[:STEP]", str(context.exception))
 
     def test_main_prints_the_error_and_fails(self):
         with mock.patch('sys.argv', ['grid.py', '--sweep',

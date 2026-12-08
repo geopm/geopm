@@ -416,6 +416,13 @@ def _sweep_token(hertz: float) -> str:
 def _is_whole(value: float) -> bool:
     return abs(value - round(value)) <= _STEP_TOLERANCE
 
+def _floor_count(count: float) -> int:
+    """Whole steps in count, where a count within the divisibility tolerance of a whole number is that number."""
+    nearest = round(count)
+    if math.isclose(count, nearest, rel_tol=1e-9, abs_tol=1e-12):
+        return nearest
+    return math.floor(count)
+
 def _neighbouring_steps(value: float, anchor: float, native: float,
                         hw_min: Optional[float], hw_max: Optional[float]) -> List[float]:
     """Return the steps on either side of an off-grid value that lie in the hardware range."""
@@ -454,23 +461,28 @@ def _closest_valid_range(minimum: float, maximum: float, step: float,
     span = last - first
     if span > 0:
         new_step = min(new_step, span)
-        last = first + math.floor(span / new_step + _STEP_TOLERANCE) * new_step
+        last = first + _floor_count(span / new_step) * new_step
     return first, last, new_step
 
+def _read_instance(signal: str, domain_type: int, idx: int) -> float:
+    """Read one instance of a hardware limit, which must be a positive number."""
+    value = pio.read_signal(signal, domain_type, idx)
+    if not (math.isfinite(value) and value > 0):
+        raise RuntimeError(f"{signal} reads {value}, which is not a usable limit")
+    return value
+
 def _read_instances(signal: str) -> List[float]:
-    """Read a signal at every instance of its own domain.
+    """Read a hardware limit at every instance of its own domain.
 
     Raises:
-        RuntimeError: If the signal cannot be read, or any reading is NaN or not positive.
+        RuntimeError: If the signal cannot be read at an instance, or reads NaN or a value that
+            is not positive there.
     """
     domain_type = pio.signal_domain_type(signal)
-    readings = [pio.read_signal(signal, domain_type, idx)
-                for idx in range(topo.num_domain(domain_type))]
-    unusable = [value for value in readings if not (math.isfinite(value) and value > 0)]
-    if not readings or unusable:
-        raise RuntimeError(f"{signal} reads {unusable[0] if unusable else 'nothing'}, "
-                           f"which is not a usable limit")
-    return readings
+    count = topo.num_domain(domain_type)
+    if count == 0:
+        raise RuntimeError(f"{signal} has no instances")
+    return [_read_instance(signal, domain_type, idx) for idx in range(count)]
 
 class ControlGrid:
     """
@@ -728,12 +740,47 @@ class ControlGrid:
                                    'board' if index == 3 else domain)[1]
 
     @staticmethod
-    def _read_limits(signal: str) -> Optional[List[float]]:
-        """Read a hardware limit at every instance, or return None if it is unreadable, NaN or not positive."""
+    def _read_limits(signal: str) -> Tuple[List[float], int]:
+        """Read a hardware limit at every instance of its own domain.
+
+        Returns:
+            The usable readings and the number of instances.  An instance that cannot
+            be read, or reads NaN or a value that is not positive, has no reading.
+        """
         try:
-            return _read_instances(signal)
+            domain_type = pio.signal_domain_type(signal)
+            count = topo.num_domain(domain_type)
         except RuntimeError:
-            return None
+            return [], 0
+        readings = []
+        for idx in range(count):
+            try:
+                readings.append(_read_instance(signal, domain_type, idx))
+            except RuntimeError:
+                pass
+        return readings, count
+
+    def _check_defaults(self, control: str, domain: str, minimum: float,
+                        maximum: float, step: float) -> None:
+        """Raise RuntimeError if a default range value of a frequency control is unusable.
+
+        A default that is NaN or not positive, as when GPUs that differ are read
+        at the board domain, would otherwise become a bad grid value or an
+        arithmetic error.  A range of one value needs no step, so its NaN step is
+        accepted.
+        """
+        single = math.isclose(maximum - minimum, 0.0, rel_tol=1e-9, abs_tol=1e-12)
+        for index, name, value in ((1, "minimum", minimum), (2, "maximum", maximum), (3, "step", step)):
+            if (math.isfinite(value) and value > 0) or (index == 3 and single):
+                continue
+            source = self._range_source(control, index, domain)
+            if source == "--sweep":
+                continue
+            alias = _PREFERRED_ALIAS[control]
+            raise RuntimeError(
+                f"{alias}: the default {name} {source} reads {value}, which is not usable\n"
+                f"  To sweep anyway, give the {name} explicitly: "
+                f"--sweep {alias}@{domain}=MIN:MAX[:STEP]")
 
     def get_dimensions(self) -> List[tuple]:
         """Get the dimensions of the control grid.
@@ -753,12 +800,15 @@ class ControlGrid:
             list[float]: List of grid values for the specified dimension.
         Raises:
             ValueError: If the range is not a valid grid for the control.
+            RuntimeError: If a default range value of a frequency control is NaN or not positive.
         """
         control = self.control_name[dimension_idx]
         domain = self.domain_type[dimension_idx]
         minimum = self.get_minimum(control, domain)
         maximum = self.get_maximum(control, domain)
         step = self.get_step(control)
+        if control in _FREQUENCY_HARDWARE_LIMITS:
+            self._check_defaults(control, domain, minimum, maximum, step)
         if step <= 0:
             raise ValueError(f"Grid for {control} has a non-positive step size.")
         if maximum < minimum:
@@ -783,8 +833,11 @@ class ControlGrid:
     # A hardware limit that is unreadable, 0 or NaN is treated as unknown.
     # Each hardware limit is read at every instance of its signal's domain and the
     # range common to all of them is used: the highest minimum and the lowest
-    # maximum.  For cpu-freq and uncore-freq the minima must be a whole number of
-    # native steps apart, so that one step grid is valid on every instance.
+    # maximum.  An instance that cannot be read is left out with a warning.  For
+    # cpu-freq and uncore-freq the minima must be a whole number of native steps
+    # apart, so that one step grid is valid on every instance.  A default minimum,
+    # maximum or step that is NaN or not positive is an error, except the step of
+    # a range of one value.
     #
     # |                                          | cpu-freq                    | uncore-freq                                                      | gpu-freq                         |
     # |------------------------------------------|-----------------------------|------------------------------------------------------------------|----------------------------------|
@@ -815,9 +868,8 @@ class ControlGrid:
         alias = _PREFERRED_ALIAS[control]
         min_signal, max_signal, step_signal, enforce_step = _FREQUENCY_HARDWARE_LIMITS[control]
         fmt = _format_frequency
-        mins = self._read_limits(min_signal)
-        maxs = self._read_limits(max_signal)
-        steps = self._read_limits(step_signal)
+        (mins, min_count), (maxs, max_count), (steps, step_count) = (
+            self._read_limits(signal) for signal in (min_signal, max_signal, step_signal))
         # The range common to every instance is valid on all of them
         hw_min = max(mins) if mins else None
         hw_max = min(maxs) if maxs else None
@@ -828,6 +880,14 @@ class ControlGrid:
         if unknown:
             logger.warning(f"{alias}: not checking against hardware limits that are unreadable "
                            f"or 0: {', '.join(unknown)}")
+        partial = [f"{signal} ({count - len(readings)} of {count} instances)"
+                   for signal, readings, count in ((min_signal, mins, min_count),
+                                                   (max_signal, maxs, max_count),
+                                                   (step_signal, steps, step_count))
+                   if readings and len(readings) < count]
+        if partial:
+            logger.warning(f"{alias}: checking against the readable instances only; "
+                           f"unreadable or 0 at {', '.join(partial)}")
         if enforce_step and mins and native is not None:
             if any(not _is_whole((hw_min - value) / native) for value in mins):
                 raise ValueError(
