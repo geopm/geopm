@@ -31,7 +31,7 @@ namespace geopm
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
         m_signal_info[name] = {domain_type, signal_behavior};
-        int num_domain = m_topo.num_domain(domain_type);
+        const int num_domain = m_topo.num_domain(domain_type);
         for (int idx = 0; idx < num_domain; ++idx) {
             if (m_num_reg_signals >= m_value_cache->size()) {
                 throw Exception("DebugIOGroup::register_signal(): number of registered signals was greater than size of shared vector provided.",

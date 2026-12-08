@@ -162,7 +162,7 @@ namespace geopm
     {
         // If the requested new capacity is less than the size.
         if (size < m_count && m_max_size > 0) {
-            int size_diff = m_count - size;
+            const int size_diff = m_count - size;
             std::vector<type> temp;
             for (size_t idx = size_diff; idx < m_count; ++idx) {
                 temp.push_back(value(idx));
@@ -237,11 +237,11 @@ namespace geopm
             throw Exception("CircularBuffer::make_vector(): end index is smaller than start index", GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
 
-        int slice_length = idx_end - idx_start;
+        const int slice_length = idx_end - idx_start;
         std::vector<type> result(slice_length);
 
-        unsigned int start=(m_head + idx_start) % capacity();
-        unsigned int end=(((m_head + idx_end) - 1) % capacity()) + 1;
+        const unsigned int start=(m_head + idx_start) % capacity();
+        const unsigned int end=(((m_head + idx_end) - 1) % capacity()) + 1;
 
         if(end > start) {
             std::copy(m_buffer.begin() + start, m_buffer.begin() + end, result.begin());

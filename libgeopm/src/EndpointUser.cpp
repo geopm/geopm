@@ -81,8 +81,8 @@ namespace geopm
         m_hostlist_path = hostlist_path;
         if (m_hostlist_path == "") {
             char temp_path[PATH_MAX] = "/tmp/geopm_hostlist_XXXXXX";
-            mode_t orig_mask = umask(S_IRGRP | S_IWGRP | S_IXGRP | S_IROTH | S_IWOTH | S_IXOTH);
-            int hostlist_fd = mkstemp(temp_path);
+            const mode_t orig_mask = umask(S_IRGRP | S_IWGRP | S_IXGRP | S_IROTH | S_IWOTH | S_IXOTH);
+            const int hostlist_fd = mkstemp(temp_path);
             umask(orig_mask);
             if (hostlist_fd == -1) {
                 throw Exception("Failed to create temporary file for endpoint hostlist.",
@@ -115,7 +115,7 @@ namespace geopm
         auto lock = m_policy_shmem->get_scoped_lock();
         auto data = (struct geopm_endpoint_policy_shmem_s *) m_policy_shmem->pointer(); // Managed by shmem subsystem.
 
-        int num_policy = data->count;
+        const int num_policy = data->count;
         if (policy.size() < (size_t)num_policy) {
             throw Exception("EndpointUserImp::" + std::string(__func__) + "(): Data read from shmem does not fit in policy vector.",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -123,7 +123,7 @@ namespace geopm
         // Fill in missing policy values with NAN (default)
         std::fill(policy.begin(), policy.end(), NAN);
         std::copy(data->values, data->values + data->count, policy.begin());
-        geopm_time_s ts = data->timestamp;
+        const geopm_time_s ts = data->timestamp;
         return geopm_time_since(&ts);
     }
 

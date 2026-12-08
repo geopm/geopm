@@ -29,7 +29,7 @@ namespace geopm
     UniqueFd::~UniqueFd()
     {
         if (m_fd >= 0) {
-            int ret = close(m_fd);
+            const int ret = close(m_fd);
             if (ret < 0) {
                 std::cerr << "Warning: <geopm> UniqueFd encountered an error while closing file descriptor "
                           << std::to_string(m_fd) << ". Message: " << std::strerror(errno) << std::endl;

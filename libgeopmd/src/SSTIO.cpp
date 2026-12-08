@@ -93,7 +93,7 @@ namespace geopm
 
         // Stage everything in a vector for now. It will be copied to the ioctl
         // buffer later.
-        int mbox_idx = m_mbox_read_interfaces.size();
+        const int mbox_idx = m_mbox_read_interfaces.size();
         auto it = std::find_if(
             m_mbox_read_interfaces.begin(), m_mbox_read_interfaces.end(),
             [&mbox](const sst_mbox_interface_s &existing_mbox) {
@@ -117,7 +117,7 @@ namespace geopm
         else {
             // This reader has been added before. Return the previously-used
             // signal index.
-            size_t read_interface_idx = std::distance(
+            const size_t read_interface_idx = std::distance(
                 m_mbox_read_interfaces.begin(), it);
             auto index_it = std::find(m_added_interfaces.begin(),
                                       m_added_interfaces.end(),
@@ -148,7 +148,7 @@ namespace geopm
             .subcommand = subcommand,
             .reserved = 0
         };
-        int mbox_idx = m_mbox_write_interfaces.size();
+        const int mbox_idx = m_mbox_write_interfaces.size();
         auto it = std::find_if(
             m_mbox_write_interfaces.begin(), m_mbox_write_interfaces.end(),
             [&mbox](const sst_mbox_interface_s &existing_mbox) {
@@ -177,7 +177,7 @@ namespace geopm
         else {
             // This writer, or another in the same mailbox slot, has been
             // added before. Return the previously used control index.
-            size_t write_interface_idx = std::distance(
+            const size_t write_interface_idx = std::distance(
                 m_mbox_write_interfaces.begin(), it);
             auto index_it = std::find(m_added_interfaces.begin(),
                                       m_added_interfaces.end(),
@@ -198,16 +198,16 @@ namespace geopm
 
     int SSTIOImp::add_mmio_read(uint32_t cpu_index, uint16_t register_offset)
     {
-        struct sst_mmio_interface_s mmio {
+        const struct sst_mmio_interface_s mmio {
             .is_write = 0,
             .cpu_index = cpu_index,
             .register_offset = register_offset,
             .value = 0,
         };
-        int mmio_idx = m_mmio_read_interfaces.size();
+        const int mmio_idx = m_mmio_read_interfaces.size();
         m_mmio_read_interfaces.push_back(mmio);
 
-        int idx = m_added_interfaces.size();
+        const int idx = m_added_interfaces.size();
         m_added_interfaces.emplace_back(MMIO, mmio_idx);
         return idx;
     }
@@ -221,7 +221,7 @@ namespace geopm
             .register_offset = register_offset,
             .value = register_value,
         };
-        int mmio_idx = m_mmio_write_interfaces.size();
+        const int mmio_idx = m_mmio_write_interfaces.size();
         m_mmio_write_interfaces.push_back(mmio);
 
         mmio.is_write = 0;
@@ -229,7 +229,7 @@ namespace geopm
         m_mmio_rmw_read_masks.push_back(read_mask);
         m_mmio_rmw_write_masks.push_back(0);
 
-        int idx = m_added_interfaces.size();
+        const int idx = m_added_interfaces.size();
         m_added_interfaces.emplace_back(MMIO, mmio_idx);
         return idx;
     }
@@ -258,7 +258,7 @@ namespace geopm
                 m_mmio_read_interfaces);
 
             for (auto &batch : m_mmio_read_batch) {
-                int err = m_ioctl->mmio(batch.get());
+                const int err = m_ioctl->mmio(batch.get());
                 if (err == -1) {
                     throw Exception("SSTIOImp::read_batch() mmio read failed",
                                     errno, __FILE__, __LINE__);
@@ -277,8 +277,8 @@ namespace geopm
         // operation determines which sample within that group is the one we
         // need.
         if (interface.first == MMIO) {
-            size_t mmio_batch_idx = interface.second / m_batch_command_limit;
-            size_t mmio_interface_idx = interface.second % m_batch_command_limit;
+            const size_t mmio_batch_idx = interface.second / m_batch_command_limit;
+            const size_t mmio_interface_idx = interface.second % m_batch_command_limit;
             sample_value = m_mmio_read_batch[mmio_batch_idx]->interfaces[mmio_interface_idx].value;
         }
         else {
@@ -286,8 +286,8 @@ namespace geopm
                 throw Exception("SSTIOImp::sample(): Unexpected interface type",
                                 GEOPM_ERROR_LOGIC, __FILE__, __LINE__);
             }
-            size_t mbox_batch_idx = interface.second / m_batch_command_limit;
-            size_t mbox_interface_idx = interface.second % m_batch_command_limit;
+            const size_t mbox_batch_idx = interface.second / m_batch_command_limit;
+            const size_t mbox_interface_idx = interface.second % m_batch_command_limit;
             sample_value = m_mbox_read_batch[mbox_batch_idx]->interfaces[mbox_interface_idx].read_value;
         }
         return sample_value;
@@ -350,7 +350,7 @@ namespace geopm
 
             for (auto &batch : m_mmio_write_batch) {
                 // Read existing value (TODO: only need if not whole mask write)
-                int err = m_ioctl->mmio(batch.get());
+                const int err = m_ioctl->mmio(batch.get());
                 if (err == -1) {
                     throw Exception("sstioimp::write_batch() pre-write mmio read failed",
                                     errno, __FILE__, __LINE__);
@@ -375,7 +375,7 @@ namespace geopm
 
             for (auto &batch : m_mmio_write_batch) {
                 // Write the adjusted value
-                int err = m_ioctl->mmio(batch.get());
+                const int err = m_ioctl->mmio(batch.get());
                 if (err == -1) {
                     throw Exception("sstioimp::write_batch() mmio write failed",
                                     errno, __FILE__, __LINE__);
@@ -464,7 +464,7 @@ namespace geopm
                               .value = 0 } }
         };
 
-        int err = m_ioctl->mmio(&read_batch);
+        const int err = m_ioctl->mmio(&read_batch);
         if (err == -1) {
             throw Exception("sstioimp::read_mmio_once() mmio read failed",
                             errno, __FILE__, __LINE__);

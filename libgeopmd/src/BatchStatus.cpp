@@ -65,7 +65,7 @@ namespace geopm
     void BatchStatusImp::receive_message(char expect)
     {
         open_fifo();
-        char actual = receive_message();
+        const char actual = receive_message();
         if (actual != expect) {
             std::ostringstream error_message;
             error_message << "BatchStatusImp::receive_message(): "
@@ -114,8 +114,8 @@ namespace geopm
         );
 
         // Then the server grants the client ownership of the fifo.
-        int uid = pid_to_uid(client_pid);
-        int gid = pid_to_gid(client_pid);
+        const int uid = pid_to_uid(client_pid);
+        const int gid = pid_to_gid(client_pid);
         check_return(
             chown(m_read_fifo_path.c_str(), uid, gid),
             "chown(2)"

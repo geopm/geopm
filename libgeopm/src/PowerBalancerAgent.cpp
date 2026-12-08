@@ -139,7 +139,7 @@ namespace geopm
         , m_is_first_policy(true)
     {
         if (m_power_balancer.empty()) {
-            double ctl_latency = M_STABILITY_FACTOR * time_window;
+            const double ctl_latency = M_STABILITY_FACTOR * time_window;
             for (int pkg_idx = 0; pkg_idx != m_num_domain; ++pkg_idx) {
                 m_power_balancer.push_back(PowerBalancer::make_unique(ctl_latency));
             }
@@ -208,7 +208,7 @@ namespace geopm
         if (m_policy[M_POLICY_CPU_POWER_LIMIT] != 0.0) {
             // New power cap from resource manager, reset algorithm.
             m_step_count = M_STEP_SEND_DOWN_LIMIT;
-            double pkg_limit = m_policy[M_POLICY_CPU_POWER_LIMIT] / m_num_domain;
+            const double pkg_limit = m_policy[M_POLICY_CPU_POWER_LIMIT] / m_num_domain;
             for (auto &balancer : m_power_balancer) {
                 balancer->power_cap(pkg_limit);
             }
@@ -271,7 +271,7 @@ namespace geopm
         out_sample[M_SAMPLE_SUM_POWER_SLACK] = power_slack;
         out_sample[M_SAMPLE_MIN_POWER_HEADROOM] = power_headroom;
 
-        bool result = are_steps_complete();
+        const bool result = are_steps_complete();
         if (m_is_single_node && result) {
             m_policy.at(M_POLICY_MAX_EPOCH_RUNTIME) = runtime;
             m_policy.at(M_POLICY_POWER_SLACK) = std::min(power_slack,
@@ -401,7 +401,7 @@ namespace geopm
     bool PowerBalancerAgent::RootRole::ascend(const std::vector<std::vector<double> > &in_sample,
             std::vector<double> &out_sample)
     {
-        bool result = TreeRole::ascend(in_sample, out_sample);
+        const bool result = TreeRole::ascend(in_sample, out_sample);
         if (result) {
             if (m_step_count != m_policy.at(M_POLICY_STEP_COUNT)) {
                 throw Exception("PowerBalancerAgent::RootRole::" + std::string(__func__) +
@@ -466,7 +466,7 @@ namespace geopm
         // Find the package with the least headroom at the current power limit
         double min_headroom = std::numeric_limits<double>::max();
         for (auto &balancer : role.m_power_balancer) {
-            double headroom = role.M_MAX_PKG_POWER_SETTING -
+            const double headroom = role.M_MAX_PKG_POWER_SETTING -
                               balancer->power_limit();
             min_headroom = std::min(min_headroom, headroom);
         }
@@ -480,18 +480,18 @@ namespace geopm
         }
         double total_headroom = 0.0;
         for (auto &balancer : role.m_power_balancer) {
-            double headroom = role.M_MAX_PKG_POWER_SETTING -
+            const double headroom = role.M_MAX_PKG_POWER_SETTING -
                               (balancer->power_limit() + even_slack);
             total_headroom += headroom;
         }
         for (auto &balancer : role.m_power_balancer) {
-            double headroom = role.M_MAX_PKG_POWER_SETTING -
+            const double headroom = role.M_MAX_PKG_POWER_SETTING -
                               (balancer->power_limit() + even_slack);
             double factor = 1.0;
             if (total_headroom != 0.0) {
                 factor = headroom / total_headroom;
             }
-            double cap = balancer->power_limit() + even_slack + factor * slack_power;
+            const double cap = balancer->power_limit() + even_slack + factor * slack_power;
             balancer->power_cap(cap);
         }
         role.are_steps_complete(true);
@@ -514,17 +514,17 @@ namespace geopm
     {
         for (int pkg_idx = 0; pkg_idx < role.m_num_domain; ++pkg_idx) {
             auto &package = role.m_package[pkg_idx];
-            int epoch_count = role.m_platform_io.sample(role.m_count_pio_idx[pkg_idx]);
+            const int epoch_count = role.m_platform_io.sample(role.m_count_pio_idx[pkg_idx]);
             if (epoch_count > 1 &&
                 epoch_count != package.last_epoch_count &&
                 !package.is_step_complete) {
                 /// We wish to measure runtime that is a function of node
                 /// local optimizations only, and therefore uncorrelated
                 /// between compute nodes.
-                double total = role.m_sample_agg->sample_epoch_last(role.m_time_agg_idx[pkg_idx]);
-                double network = role.m_sample_agg->sample_epoch_last(role.m_network_agg_idx[pkg_idx]);
-                double ignore = role.m_sample_agg->sample_epoch_last(role.m_ignore_agg_idx[pkg_idx]);
-                double balanced_epoch_runtime =  total - network - ignore;
+                const double total = role.m_sample_agg->sample_epoch_last(role.m_time_agg_idx[pkg_idx]);
+                const double network = role.m_sample_agg->sample_epoch_last(role.m_network_agg_idx[pkg_idx]);
+                const double ignore = role.m_sample_agg->sample_epoch_last(role.m_ignore_agg_idx[pkg_idx]);
+                const double balanced_epoch_runtime =  total - network - ignore;
                 auto &balancer = role.m_power_balancer[pkg_idx];
                 package.is_step_complete = balancer->is_runtime_stable(balanced_epoch_runtime);
                 if (!package.is_step_complete) {
@@ -537,14 +537,14 @@ namespace geopm
 
     void PowerBalancerAgent::ReduceLimitStep::update_policy(PowerBalancerAgent::Role &role, const std::vector<double> &sample) const
     {
-        double slack = sample[PowerBalancerAgent::M_SAMPLE_SUM_POWER_SLACK] / role.M_NUM_NODE;
-        double head = sample[PowerBalancerAgent::M_SAMPLE_MIN_POWER_HEADROOM];
+        const double slack = sample[PowerBalancerAgent::M_SAMPLE_SUM_POWER_SLACK] / role.M_NUM_NODE;
+        const double head = sample[PowerBalancerAgent::M_SAMPLE_MIN_POWER_HEADROOM];
         role.m_policy.at(PowerBalancerAgent::M_POLICY_POWER_SLACK) = std::min(slack, head);
     }
 
     void PowerBalancerAgent::ReduceLimitStep::enter_step(PowerBalancerAgent::LeafRole &role, const std::vector<double> &in_policy) const
     {
-        double target = in_policy[PowerBalancerAgent::M_POLICY_MAX_EPOCH_RUNTIME];
+        const double target = in_policy[PowerBalancerAgent::M_POLICY_MAX_EPOCH_RUNTIME];
         for (auto &balancer : role.m_power_balancer) {
             balancer->target_runtime(target);
         }
@@ -553,7 +553,7 @@ namespace geopm
     void PowerBalancerAgent::ReduceLimitStep::sample_platform(PowerBalancerAgent::LeafRole &role) const
     {
         for (int pkg_idx = 0; pkg_idx != role.m_num_domain; ++pkg_idx) {
-            int epoch_count = role.m_platform_io.sample(role.m_count_pio_idx[pkg_idx]);
+            const int epoch_count = role.m_platform_io.sample(role.m_count_pio_idx[pkg_idx]);
             // If all of the ranks have observed a new epoch then update
             // the power_balancer.
             auto &package = role.m_package[pkg_idx];
@@ -564,10 +564,10 @@ namespace geopm
                 /// We wish to measure runtime that is a function of
                 /// node local optimizations only, and therefore
                 /// uncorrelated between compute nodes.
-                double total = role.m_sample_agg->sample_epoch_last(role.m_time_agg_idx[pkg_idx]);
-                double network = role.m_sample_agg->sample_epoch_last(role.m_network_agg_idx[pkg_idx]);
-                double ignore = role.m_sample_agg->sample_epoch_last(role.m_ignore_agg_idx[pkg_idx]);
-                double balanced_epoch_runtime =  total - network - ignore;
+                const double total = role.m_sample_agg->sample_epoch_last(role.m_time_agg_idx[pkg_idx]);
+                const double network = role.m_sample_agg->sample_epoch_last(role.m_network_agg_idx[pkg_idx]);
+                const double ignore = role.m_sample_agg->sample_epoch_last(role.m_ignore_agg_idx[pkg_idx]);
+                const double balanced_epoch_runtime =  total - network - ignore;
                 package.is_step_complete = package.is_out_of_bounds ||
                                            balancer->is_target_met(balanced_epoch_runtime);
                 package.power_slack = balancer->power_slack();
@@ -616,7 +616,7 @@ namespace geopm
 
     void PowerBalancerAgent::init(int level, const std::vector<int> &fan_in, bool is_level_root)
     {
-        bool is_tree_root = (level == (int)fan_in.size());
+        const bool is_tree_root = (level == (int)fan_in.size());
         if (level == 0) {
             m_role = std::make_shared<LeafRole>(m_platform_io,
                                                 m_platform_topo,
@@ -772,9 +772,9 @@ namespace geopm
 
     std::string PowerBalancerAgent::format_step_count(double step)
     {
-        int64_t step_count = step;
-        int64_t step_type = step_count % M_NUM_STEP;
-        int64_t loop_count = step_count / M_NUM_STEP;
+        const int64_t step_count = step;
+        const int64_t step_type = step_count % M_NUM_STEP;
+        const int64_t loop_count = step_count / M_NUM_STEP;
         std::string result(std::to_string(loop_count));
         switch (step_type) {
             case M_STEP_SEND_DOWN_LIMIT:

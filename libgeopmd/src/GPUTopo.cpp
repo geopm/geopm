@@ -37,7 +37,7 @@ namespace geopm
         }
 
         try {
-            std::string accel_path = "/sys/class/accel";
+            const std::string accel_path = "/sys/class/accel";
             if (access(accel_path.c_str(), R_OK) == 0) {
                 AccelTopo = std::make_unique<DrmGpuTopo>(accel_path);
             }
@@ -92,7 +92,7 @@ namespace geopm
 
     const GPUTopo &gpu_topo(void)
     {
-        static std::unique_ptr<GPUTopo> instance = make_unique_gpu_topo();
+        static const std::unique_ptr<GPUTopo> instance = make_unique_gpu_topo();
         return *instance;
     }
 }

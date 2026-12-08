@@ -98,7 +98,7 @@ namespace geopm
                 std::cout << "Executing " << m_array_len * m_num_progress_updates << " array length stream triadd."  << std::endl << std::flush;
             }
             ModelRegion::region_enter();
-            double scalar = 3.0;
+            const double scalar = 3.0;
             for (uint64_t i = 0; i < m_num_progress_updates; ++i) {
                 ModelRegion::loop_enter(i);
 #ifdef GEOPM_ENABLE_OMPT

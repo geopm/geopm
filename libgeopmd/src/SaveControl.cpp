@@ -80,7 +80,7 @@ namespace geopm
                                          {"setting", ss.setting}});
             }
         }
-        Json json_obj(json_settings);
+        const Json json_obj(json_settings);
         return json_obj.dump();
     }
 
@@ -89,7 +89,7 @@ namespace geopm
     {
         std::vector<m_setting_s> result;
         std::string err;
-        Json root = Json::parse(json_string, err);
+        const Json root = Json::parse(json_string, err);
         if (!err.empty() || !root.is_array()) {
             throw Exception("SaveControlImp::settings(): Expected a JSON array, unable to parse: " + err,
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -100,10 +100,10 @@ namespace geopm
                                 GEOPM_ERROR_INVALID, __FILE__, __LINE__);
             }
             const auto &jss_map = jss.object_items();
-            std::vector<std::string> required_keys = {"name",
-                                                      "domain_type",
-                                                      "domain_idx",
-                                                      "setting"};
+            const std::vector<std::string> required_keys = {"name",
+                                                            "domain_type",
+                                                            "domain_idx",
+                                                            "setting"};
             if (jss_map.size() != required_keys.size()) {
                 throw Exception("SaveControlImp::Settings(): JSON object representing m_setting_s must have four fields",
                                 GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -186,15 +186,15 @@ namespace geopm
                              const PlatformTopo &topo)
     {
         std::vector<m_setting_s> result;
-        std::string prefix = io_group.name() + "::";
+        const std::string prefix = io_group.name() + "::";
         for (const auto &name : io_group.control_names()) {
             if (string_begins_with(name, prefix)) {
-                int dom_type = io_group.control_domain_type(name);
-                int num_dom = topo.num_domain(dom_type);
+                const int dom_type = io_group.control_domain_type(name);
+                const int num_dom = topo.num_domain(dom_type);
                 for (int dom_idx = 0; dom_idx != num_dom; ++dom_idx) {
-                    double setting = io_group.read_signal(name,
-                                                          dom_type,
-                                                          dom_idx);
+                    const double setting = io_group.read_signal(name,
+                                                                dom_type,
+                                                                dom_idx);
                     result.push_back({name,
                                       dom_type,
                                       dom_idx,

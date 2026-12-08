@@ -32,13 +32,13 @@ namespace geopm
 
     void ProcessRegionAggregatorImp::update(void)
     {
-        geopm_time_s time_zero = geopm::time_zero();
+        const geopm_time_s time_zero = geopm::time_zero();
         auto records = m_app_sampler.get_records();
         for (const auto &rec: records) {
             if (rec.event == EVENT_REGION_ENTRY) {
                 int process = rec.process;
                 uint64_t region_hash = rec.signal;
-                double entry_time = geopm_time_diff(&time_zero, &(rec.time));
+                const double entry_time = geopm_time_diff(&time_zero, &(rec.time));
                 auto proc = m_region_info.emplace(std::piecewise_construct,
                                                   std::forward_as_tuple(process),
                                                   std::forward_as_tuple());
@@ -48,9 +48,9 @@ namespace geopm
                 region.first->second.last_entry_time = entry_time;
             }
             else if (rec.event == EVENT_REGION_EXIT) {
-                int process = rec.process;
-                uint64_t region_hash = rec.signal;
-                double exit_time = geopm_time_diff(&time_zero, &(rec.time));
+                const int process = rec.process;
+                const uint64_t region_hash = rec.signal;
+                const double exit_time = geopm_time_diff(&time_zero, &(rec.time));
                 auto proc = m_region_info.find(process);
                 if (proc == m_region_info.end()) {
                     throw Exception("ProcessRegionAggregator: region exit without entry",
@@ -66,7 +66,7 @@ namespace geopm
             }
             else if (rec.event == EVENT_SHORT_REGION) {
                 int process = rec.process;
-                int short_idx = rec.signal;
+                const int short_idx = rec.signal;
                 auto short_region = m_app_sampler.get_short_region(short_idx);
                 uint64_t region_hash = short_region.hash;
 

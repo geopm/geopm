@@ -11,7 +11,7 @@ namespace geopm
 {
     const GEOPMBenchConfig &geopmbench_config(void)
     {
-        static GEOPMBenchConfigImp instance;
+        static const GEOPMBenchConfigImp instance;
         return instance;
     }
 

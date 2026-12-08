@@ -48,7 +48,7 @@ static int main_imp(int argc, char **argv)
                       "values to be set for each policy in a comma-separated list");
     parser.add_example_usage("");
     parser.add_example_usage("[-a AGENT] [-p POLICY0,POLICY1,...]");
-    bool early_exit = parser.parse(argc, argv);
+    const bool early_exit = parser.parse(argc, argv);
     if (early_exit) {
         return 0;
     }
@@ -73,12 +73,12 @@ static int main_imp(int argc, char **argv)
     char *policy_vals_ptr = nullptr;
 
     try {
-        std::string agent = parser.get_value("agent");
+        const std::string agent = parser.get_value("agent");
         if (agent != "") {
             strncpy(agent_str, agent.c_str(), GEOPMAGENT_STRING_LENGTH - 1);
             agent_ptr = agent_str;
         }
-        std::string policy = parser.get_value("policy");
+        const std::string policy = parser.get_value("policy");
         if (parser.get_value("policy") != "") {
             strncpy(policy_vals_str, policy.c_str(), GEOPMAGENT_STRING_LENGTH - 1);
             policy_vals_ptr = policy_vals_str;
@@ -166,12 +166,12 @@ static int main_imp(int argc, char **argv)
         int policy_count = 0;
         if (!err) {
             if (num_policy) {
-                char *tok = strtok(policy_vals_ptr, ",");
-                char *endptr = nullptr;
+                const char *tok = strtok(policy_vals_ptr, ",");
+                char *endptr = nullptr; // NOLINT(misc-const-correctness)  // strtod() requires char **
                 while (!err && tok != nullptr) {
                     policy_vals[policy_count] = strtod(tok, &endptr);
                     if (tok == endptr) {
-                        std::string policy_name = geopm::Agent::policy_names(agent_ptr).at(policy_count);
+                        const std::string policy_name = geopm::Agent::policy_names(agent_ptr).at(policy_count);
                         if (policy_name.find("HASH") != std::string::npos ||
                             policy_name.find("hash") != std::string::npos) {
                             policy_vals[policy_count] = geopm_crc32_str(tok);

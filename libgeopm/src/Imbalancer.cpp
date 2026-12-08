@@ -85,7 +85,7 @@ void Imbalancer::exit(void)
     if (m_delay_frac != 0.0) {
         struct geopm_time_s exit_time;
         geopm_time(&exit_time);
-        double delay = geopm_time_diff(&m_enter_time, &exit_time) * m_delay_frac;
+        const double delay = geopm_time_diff(&m_enter_time, &exit_time) * m_delay_frac;
         struct geopm_time_s loop_time;
         do {
             geopm_time(&loop_time);
@@ -96,7 +96,7 @@ void Imbalancer::exit(void)
 
 static Imbalancer &imbalancer(void)
 {
-    static char *config_path = getenv("IMBALANCER_CONFIG");
+    static const char *config_path = getenv("IMBALANCER_CONFIG");
     static Imbalancer instance(config_path ? std::string(config_path) : "");
     return instance;
 }

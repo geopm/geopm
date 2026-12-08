@@ -267,7 +267,7 @@ namespace geopm
                         }
                     }
                     if (do_push_signal == true) {
-                        int group_signal_idx = ii->push_signal(signal_name, domain_type, domain_idx);
+                        const int group_signal_idx = ii->push_signal(signal_name, domain_type, domain_idx);
                         result = m_active_signal.size();
                         m_existing_signal[sig_tup] = result;
                         m_active_signal.emplace_back(ii, group_signal_idx);
@@ -308,9 +308,9 @@ namespace geopm
                                                   int domain_idx)
     {
         int result = -1;
-        int base_domain_type = signal_domain_type(signal_name);
+        const int base_domain_type = signal_domain_type(signal_name);
         if (m_platform_topo.is_nested_domain(base_domain_type, domain_type)) {
-            std::set<int> base_domain_idx = m_platform_topo.domain_nested(base_domain_type,
+            const std::set<int> base_domain_idx = m_platform_topo.domain_nested(base_domain_type,
                                                                           domain_type, domain_idx);
             std::vector<int> signal_idx;
             for (auto it : base_domain_idx) {
@@ -326,7 +326,7 @@ namespace geopm
                                             int domain_idx,
                                             const std::vector<int> &sub_signal_idx)
     {
-        int result = m_active_signal.size();
+        const int result = m_active_signal.size();
         std::unique_ptr<CombinedSignal> combiner = geopm::make_unique<CombinedSignal>(agg_function(signal_name));
         register_combined_signal(result, sub_signal_idx, std::move(combiner));
         m_active_signal.emplace_back(nullptr, result);
@@ -338,7 +338,7 @@ namespace geopm
                                              int domain_idx,
                                              const std::vector<int> &sub_control_idx)
     {
-        int result = m_active_control.size();
+        const int result = m_active_control.size();
         double factor = 1.0;
         if (!sub_control_idx.empty() &&
             !is_control_adjust_same(control_name)) {
@@ -414,7 +414,7 @@ namespace geopm
                         }
                     }
                     if (do_push_control == true) {
-                        int group_control_idx = ii->push_control(control_name, domain_type, domain_idx);
+                        const int group_control_idx = ii->push_control(control_name, domain_type, domain_idx);
                         result = m_active_control.size();
                         m_existing_control[ctl_tup] = result;
                         m_active_control.emplace_back(ii, group_control_idx);
@@ -455,9 +455,9 @@ namespace geopm
                                                    int domain_idx)
     {
         int result = -1;
-        int base_domain_type = control_domain_type(control_name);
+        const int base_domain_type = control_domain_type(control_name);
         if (m_platform_topo.is_nested_domain(base_domain_type, domain_type)) {
-            std::set<int> base_domain_idx = m_platform_topo.domain_nested(base_domain_type,
+            const std::set<int> base_domain_idx = m_platform_topo.domain_nested(base_domain_type,
                                                                           domain_type, domain_idx);
             std::vector<int> control_idx;
             for (auto it : base_domain_idx) {
@@ -503,7 +503,7 @@ namespace geopm
     {
         double result = NAN;
         auto &op_obj_pair = m_combined_signal.at(signal_idx);
-        std::vector<int> &operand_idx = op_obj_pair.first;
+        const std::vector<int> &operand_idx = op_obj_pair.first;
         auto &signal = op_obj_pair.second;
         std::vector<double> operands(operand_idx.size());
         for (size_t ii = 0; ii < operands.size(); ++ii) {
@@ -538,7 +538,7 @@ namespace geopm
                                         double setting)
     {
         auto &op_obj_pair = m_combined_control.at(control_idx);
-        std::vector<int> &operand_idx = op_obj_pair.first;
+        const std::vector<int> &operand_idx = op_obj_pair.first;
         auto &control = op_obj_pair.second;
         for (const auto &op : operand_idx) {
             adjust(op, control->adjust(setting));
@@ -618,9 +618,9 @@ namespace geopm
                                                      int domain_idx)
     {
         double result = NAN;
-        int base_domain_type = signal_domain_type(signal_name);
+        const int base_domain_type = signal_domain_type(signal_name);
         if (m_platform_topo.is_nested_domain(base_domain_type, domain_type)) {
-            std::set<int> base_domain_idx = m_platform_topo.domain_nested(base_domain_type,
+            const std::set<int> base_domain_idx = m_platform_topo.domain_nested(base_domain_type,
                                                                           domain_type, domain_idx);
             std::vector<double> values;
             for (auto idx : base_domain_idx) {
@@ -692,9 +692,9 @@ namespace geopm
                                                      int domain_idx,
                                                      double setting)
     {
-        int base_domain_type = control_domain_type(control_name);
+        const int base_domain_type = control_domain_type(control_name);
         if (m_platform_topo.is_nested_domain(base_domain_type, domain_type)) {
-            std::set<int> base_domain_idx = m_platform_topo.domain_nested(base_domain_type,
+            const std::set<int> base_domain_idx = m_platform_topo.domain_nested(base_domain_type,
                                                                           domain_type, domain_idx);
             if (!base_domain_idx.empty() &&
                 !is_control_adjust_same(control_name)) {
@@ -735,7 +735,7 @@ namespace geopm
     void PlatformIOImp::save_control(const std::string &save_dir)
     {
         for (auto &it : m_iogroup_list) {
-            std::string save_path = save_dir + '/' + it->name() + "-save-control.json";
+            const std::string save_path = save_dir + '/' + it->name() + "-save-control.json";
             it->save_control(save_path);
         }
     }
@@ -744,7 +744,7 @@ namespace geopm
     {
         std::string restore_errors;
         for (auto &it : m_iogroup_list) {
-            std::string save_path = save_dir + '/' + it->name() + "-save-control.json";
+            const std::string save_path = save_dir + '/' + it->name() + "-save-control.json";
             try {
                 it->restore_control(save_path);
             }
@@ -776,7 +776,6 @@ namespace geopm
 
     std::function<std::string(double)> PlatformIOImp::format_function(const std::string &signal_name) const
     {
-        std::function<std::string(double)> result;
         // PlatformIOImp forwards formatting request to underlying IOGroup
         auto iogroups = find_signal_iogroup(signal_name);
         if (iogroups.empty()) {
@@ -894,7 +893,7 @@ extern "C" {
             result[0] = '\0';
         }
         try {
-            std::set<std::string> name_set = geopm::platform_io().signal_names();
+            const std::set<std::string> name_set = geopm::platform_io().signal_names();
             err = geopm_pio_name_set_idx(name_idx, result_max, name_set, result);
         }
         catch (...) {
@@ -924,7 +923,7 @@ extern "C" {
             result[0] = '\0';
         }
         try {
-            std::set<std::string> name_set = geopm::platform_io().control_names();
+            const std::set<std::string> name_set = geopm::platform_io().control_names();
             err = geopm_pio_name_set_idx(name_idx, result_max, name_set, result);
         }
         catch (...) {
@@ -1124,7 +1123,7 @@ extern "C" {
     {
         int err = 0;
         try {
-            std::string description_string = geopm::platform_io().signal_description(signal_name);
+            const std::string description_string = geopm::platform_io().signal_description(signal_name);
             description[description_max - 1] = '\0';
             strncpy(description, description_string.c_str(), description_max);
             if (description[description_max - 1] != '\0') {
@@ -1144,7 +1143,7 @@ extern "C" {
     {
         int err = 0;
         try {
-            std::string description_string = geopm::platform_io().control_description(control_name);
+            const std::string description_string = geopm::platform_io().control_description(control_name);
             description[description_max - 1] = '\0';
             strncpy(description, description_string.c_str(), description_max);
             if (description[description_max - 1] != '\0') {
@@ -1243,7 +1242,7 @@ extern "C" {
         int err = 0;
         try {
             auto format_func = geopm::string_format_type_to_function(format_type);
-            std::string result_cxx = format_func(signal);
+            const std::string result_cxx = format_func(signal);
             result[result_max - 1] = '\0';
             strncpy(result, result_cxx.c_str(), result_max);
             if (result[result_max - 1] != '\0') {

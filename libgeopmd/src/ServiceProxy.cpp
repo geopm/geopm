@@ -57,7 +57,7 @@ namespace geopm
     void ServiceProxyImp::platform_get_user_access(std::vector<std::string> &signal_names,
                                                    std::vector<std::string> &control_names)
     {
-        std::shared_ptr<SDBusMessage> bus_message =
+        const std::shared_ptr<SDBusMessage> bus_message =
             m_bus->call_method("PlatformGetUserAccess");
 
         bus_message->enter_container(SDBusMessage::M_MESSAGE_TYPE_STRUCT, "asas");
@@ -73,16 +73,16 @@ namespace geopm
         std::shared_ptr<SDBusMessage> bus_message =
             m_bus->make_call_message("PlatformGetSignalInfo");
         bus_message->append_strings(signal_names);
-        std::shared_ptr<SDBusMessage> bus_reply = m_bus->call_method(std::move(bus_message));
+        const std::shared_ptr<SDBusMessage> bus_reply = m_bus->call_method(std::move(bus_message));
         bus_reply->enter_container(SDBusMessage::M_MESSAGE_TYPE_ARRAY, "(ssiiii)");
         bus_reply->enter_container(SDBusMessage::M_MESSAGE_TYPE_STRUCT, "ssiiii");
         while (bus_reply->was_success()) {
             std::string name = bus_reply->read_string();
             std::string description = bus_reply->read_string();
-            int domain = bus_reply->read_integer();
-            int aggregation = bus_reply->read_integer();
-            int string_format = bus_reply->read_integer();
-            int behavior = bus_reply->read_integer();
+            const int domain = bus_reply->read_integer();
+            const int aggregation = bus_reply->read_integer();
+            const int string_format = bus_reply->read_integer();
+            const int behavior = bus_reply->read_integer();
             bus_reply->exit_container();
             result.push_back({std::move(name), std::move(description), domain, aggregation,
                               string_format, behavior});
@@ -99,13 +99,13 @@ namespace geopm
         std::shared_ptr<SDBusMessage> bus_message =
             m_bus->make_call_message("PlatformGetControlInfo");
         bus_message->append_strings(control_names);
-        std::shared_ptr<SDBusMessage> bus_reply = m_bus->call_method(std::move(bus_message));
+        const std::shared_ptr<SDBusMessage> bus_reply = m_bus->call_method(std::move(bus_message));
         bus_reply->enter_container(SDBusMessage::M_MESSAGE_TYPE_ARRAY, "(ssi)");
         bus_reply->enter_container(SDBusMessage::M_MESSAGE_TYPE_STRUCT, "ssi");
         while (bus_reply->was_success()) {
             std::string name = bus_reply->read_string();
             std::string description = bus_reply->read_string();
-            int domain = bus_reply->read_integer();
+            const int domain = bus_reply->read_integer();
             bus_reply->exit_container();
             result.push_back({std::move(name), std::move(description), domain});
             bus_reply->enter_container(SDBusMessage::M_MESSAGE_TYPE_STRUCT, "ssi");
@@ -142,7 +142,7 @@ namespace geopm
         }
         bus_message->close_container();
 
-        std::shared_ptr<SDBusMessage> bus_reply = m_bus->call_method(std::move(bus_message));
+        const std::shared_ptr<SDBusMessage> bus_reply = m_bus->call_method(std::move(bus_message));
         bus_reply->enter_container(SDBusMessage::M_MESSAGE_TYPE_STRUCT, "is");
         server_pid = bus_reply->read_integer();
         server_key = bus_reply->read_string();
@@ -158,10 +158,10 @@ namespace geopm
                                                  int domain,
                                                  int domain_idx)
     {
-        std::shared_ptr<SDBusMessage> reply_message = m_bus->call_method("PlatformReadSignal",
-                                                                         signal_name,
-                                                                         domain,
-                                                                         domain_idx);
+        const std::shared_ptr<SDBusMessage> reply_message = m_bus->call_method("PlatformReadSignal",
+                                                                               signal_name,
+                                                                               domain,
+                                                                               domain_idx);
         return reply_message->read_double();
     }
 
@@ -184,7 +184,7 @@ namespace geopm
 
     std::string ServiceProxyImp::topo_get_cache(void)
     {
-        std::shared_ptr<SDBusMessage> reply_message = m_bus->call_method("TopoGetCache");
+        const std::shared_ptr<SDBusMessage> reply_message = m_bus->call_method("TopoGetCache");
         return reply_message->read_string();
     }
 
@@ -204,8 +204,8 @@ namespace geopm
     std::vector<int> ServiceProxyImp::platform_get_profile_pids(const std::string &profile_name)
     {
         std::vector<int> result;
-        std::shared_ptr<SDBusMessage> bus_reply = m_bus->call_method("PlatformGetProfilePids",
-                                                                     profile_name);
+        const std::shared_ptr<SDBusMessage> bus_reply = m_bus->call_method("PlatformGetProfilePids",
+                                                                           profile_name);
         bus_reply->enter_container(SDBusMessage::M_MESSAGE_TYPE_ARRAY, "i");
         int pid = bus_reply->read_integer();
         while (bus_reply->was_success()) {

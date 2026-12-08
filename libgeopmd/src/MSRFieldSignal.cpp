@@ -61,8 +61,8 @@ namespace geopm
 
     double MSRFieldSignal::convert_raw_value(double val) const
     {
-        uint64_t field = geopm_signal_to_field(val);
-        uint64_t subfield = (field & m_mask) >> m_shift;
+        const uint64_t field = geopm_signal_to_field(val);
+        const uint64_t subfield = (field & m_mask) >> m_shift;
         double result = NAN;
 
         uint64_t float_y = 0, float_z = 0;

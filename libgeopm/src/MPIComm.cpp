@@ -267,7 +267,7 @@ namespace geopm
 
     size_t MPIComm::window_create(size_t size, void *base)
     {
-        CommWindow *win_handle = new CommWindow(m_comm, base, size);
+        const CommWindow *win_handle = new CommWindow(m_comm, base, size);
         m_windows.insert((size_t) win_handle);
         return (size_t ) win_handle;
     }
@@ -293,7 +293,7 @@ namespace geopm
 
     void MPIComm::coordinate(int rank, std::vector<int> &coord) const
     {
-        size_t in_size = coord.size();
+        const size_t in_size = coord.size();
         if (m_maxdims != in_size) {
             std::stringstream ex_str;
             ex_str << "input coord size (" << in_size << ") != m_maxdims (" << m_maxdims << ")";

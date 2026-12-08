@@ -26,8 +26,8 @@ namespace geopm
             throw Exception("LevelZeroGPUTopo: Refusing to create a topology cache file while ZE_AFFINITY_MASK environment variable is set",
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        int num_gpu = m_levelzero_device_pool.num_gpu(GEOPM_DOMAIN_GPU);
-        int num_gpu_chip = m_levelzero_device_pool.num_gpu(GEOPM_DOMAIN_GPU_CHIP);
+        const int num_gpu = m_levelzero_device_pool.num_gpu(GEOPM_DOMAIN_GPU);
+        const int num_gpu_chip = m_levelzero_device_pool.num_gpu(GEOPM_DOMAIN_GPU_CHIP);
 
         if (num_gpu == 0 || num_gpu_chip == 0) {
 #ifdef GEOPM_DEBUG
@@ -36,16 +36,16 @@ namespace geopm
         }
         else {
             m_cpu_affinity_ideal.resize(num_gpu);
-            int num_cpu_per_gpu = num_cpu / num_gpu;
+            const int num_cpu_per_gpu = num_cpu / num_gpu;
 
             m_cpu_affinity_ideal_chip.resize(num_gpu_chip);
-            int num_chip_per_gpu = num_gpu_chip / num_gpu;
+            const int num_chip_per_gpu = num_gpu_chip / num_gpu;
 
             // TODO: Add ideal CPU to GPU affinitization that isn't a simple split if needed.
             //       This may come from a call to oneAPI, LevelZero, etc
             for (int gpu_idx = 0; gpu_idx <  num_gpu; ++gpu_idx) {
-                size_t gpu_chip_index = gpu_idx * static_cast<size_t>(num_chip_per_gpu);
-                int end_cpu_idx = (gpu_idx + 1) * num_cpu_per_gpu;
+                const size_t gpu_chip_index = gpu_idx * static_cast<size_t>(num_chip_per_gpu);
+                const int end_cpu_idx = (gpu_idx + 1) * num_cpu_per_gpu;
                 for (int cpu_idx = gpu_idx * num_cpu_per_gpu, chip_idx = 0;
                      cpu_idx < end_cpu_idx;
                      ++cpu_idx) {
@@ -63,7 +63,7 @@ namespace geopm
                 for (int cpu_idx = num_cpu_per_gpu * num_gpu, gpu_idx = 0;
                      cpu_idx < num_cpu; ++cpu_idx) {
                     m_cpu_affinity_ideal.at(gpu_idx % num_gpu).insert(cpu_idx);
-                    size_t gpu_chip_index = gpu_idx * static_cast<size_t>(num_chip_per_gpu);
+                    const size_t gpu_chip_index = gpu_idx * static_cast<size_t>(num_chip_per_gpu);
                     m_cpu_affinity_ideal_chip.at(gpu_chip_index).insert(cpu_idx);
                     ++gpu_idx;
                 }

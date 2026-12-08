@@ -68,7 +68,7 @@ namespace geopm
                                    GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
 
-        size_t rows = input.size();
+        const size_t rows = input.size();
         std::vector<TensorOneD> tensor_vec(rows);
         for (size_t idx = 0; idx < rows; ++idx) {
             tensor_vec[idx] = TensorOneD(input[idx]);
@@ -150,9 +150,9 @@ namespace geopm
     void TensorTwoD::set_data(const std::vector<TensorOneD> &data)
     {
         m_mat = data;
-        size_t rows = data.size();
+        const size_t rows = data.size();
         if (rows > 1) {
-            size_t cols = data[0].get_dim();
+            const size_t cols = data[0].get_dim();
             for (size_t idx = 1; idx < rows; ++idx) {
                 if (data[idx].get_dim() != cols) {
                     throw Exception("TensorTwoD::" + std::string(__func__) +

@@ -25,7 +25,7 @@ namespace geopm
     NVMLGPUTopo::NVMLGPUTopo(const NVMLDevicePool &device_pool, const int num_cpu)
         : m_nvml_device_pool(device_pool)
     {
-        unsigned int num_gpu = m_nvml_device_pool.num_gpu();
+        const unsigned int num_gpu = m_nvml_device_pool.num_gpu();
         if (num_gpu == 0) {
             std::cerr << "Warning: <geopm> NVMLGPUTopo: No NVML GPUs detected.\n";
         }

@@ -82,7 +82,7 @@ namespace geopm
 
     void CPUActivityAgent::init_platform_io(void)
     {
-        int scalability_signal_domain = m_platform_io.signal_domain_type("MSR::CPU_SCALABILITY_RATIO");
+        const int scalability_signal_domain = m_platform_io.signal_domain_type("MSR::CPU_SCALABILITY_RATIO");
 
         // If the frequency control domain does not contain the scalabilty domain
         // (i.e. the scalability domain is coarser than the freq domain) use the
@@ -192,8 +192,8 @@ namespace geopm
                                           std::to_string(entry_idx);
             if (ALL_NAMES.count(KEY_NAME) != 0 &&
                 ALL_NAMES.count(VAL_NAME) != 0) {
-                double uncore_freq = m_platform_io.read_signal(KEY_NAME, GEOPM_DOMAIN_BOARD, 0);
-                double max_mem_bw = m_platform_io.read_signal(VAL_NAME, GEOPM_DOMAIN_BOARD, 0);
+                const double uncore_freq = m_platform_io.read_signal(KEY_NAME, GEOPM_DOMAIN_BOARD, 0);
+                const double max_mem_bw = m_platform_io.read_signal(VAL_NAME, GEOPM_DOMAIN_BOARD, 0);
                 if (!std::isnan(uncore_freq) && !std::isnan(max_mem_bw) &&
                     uncore_freq != 0 && max_mem_bw != 0) {
                     m_qm_max_rate[uncore_freq] = max_mem_bw;
@@ -269,7 +269,7 @@ namespace geopm
         double f_core_range = m_freq_core_max - m_freq_core_efficient;
         double f_uncore_range = m_freq_uncore_max - m_freq_uncore_efficient;
 
-        double phi = in_policy[M_POLICY_CPU_PHI];
+        const double phi = in_policy[M_POLICY_CPU_PHI];
 
         // Default phi = 0.5 case is full fe to fmax range
         // Core
@@ -316,7 +316,7 @@ namespace geopm
         std::vector<double> uncore_freq_request;
 
         for (int domain_idx = 0; domain_idx < M_NUM_PACKAGE; ++domain_idx) {
-            double uncore_freq = (double) m_uncore_freq_status.at(domain_idx).value;
+            const double uncore_freq = (double) m_uncore_freq_status.at(domain_idx).value;
 
             /////////////////////////////////////////////
             // L3 Total External Bandwidth Measurement //
@@ -370,7 +370,7 @@ namespace geopm
                 scalability = 1.0;
             }
 
-            double core_req = m_resolved_f_core_efficient + f_core_range * scalability;
+            const double core_req = m_resolved_f_core_efficient + f_core_range * scalability;
             core_freq_request.push_back(core_req);
         }
 

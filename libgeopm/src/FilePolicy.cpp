@@ -35,7 +35,7 @@ namespace geopm
 
         // Begin JSON parse
         std::string err;
-        Json root = Json::parse(json_str, err);
+        const Json root = Json::parse(json_str, err);
         if (!err.empty() || !root.is_object()) {
             throw Exception("FilePolicy::" + std::string(__func__) + "(): detected a malformed json config file: " + err,
                             GEOPM_ERROR_FILE_PARSE, __FILE__, __LINE__);
@@ -50,7 +50,7 @@ namespace geopm
                 policy_value_map.emplace(obj.first, obj.second.number_value());
             }
             else if (obj.second.type() == Json::STRING) {
-                std::string tmp_val = obj.second.string_value();
+                const std::string tmp_val = obj.second.string_value();
                 if (tmp_val.compare("NAN") == 0 || tmp_val.compare("NaN") == 0 || tmp_val.compare("nan") == 0) {
                     policy_value_map.emplace(obj.first, NAN);
                 }

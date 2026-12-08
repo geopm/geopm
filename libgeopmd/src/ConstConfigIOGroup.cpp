@@ -332,14 +332,14 @@ namespace geopm
 
     void ConstConfigIOGroup::parse_config_json(const std::string &config)
     {
-        Json root = construct_config_json_obj(config);
+        const Json root = construct_config_json_obj(config);
 
         auto signals = root.object_items();
         for (const auto &signal : signals) {
             std::string name = signal.first;
-            size_t at_idx = name.find('@');
+            const size_t at_idx = name.find('@');
             if (at_idx != std::string::npos) {
-                std::string hostname = name.substr(at_idx + 1);
+                const std::string hostname = name.substr(at_idx + 1);
                 if (hostname != M_THIS_HOST)
                     continue;
                 name = name.substr(0, at_idx);
@@ -349,16 +349,16 @@ namespace geopm
             const std::string full_name = M_SIGNAL_PREFIX + name;
 
             auto properties = signal.second.object_items();
-            int units = IOGroup::string_to_units(
+            const int units = IOGroup::string_to_units(
                     properties["units"].string_value());
-            int domain_type = PlatformTopo::domain_name_to_type(
+            const int domain_type = PlatformTopo::domain_name_to_type(
                     properties["domain"].string_value());
             auto agg_func = Agg::name_to_function(
                     properties["aggregation"].string_value());
 
             std::vector<double> values;
-            bool values_provided = properties.find("values") != properties.end();
-            bool is_common_value_provided = properties.find("common_value") != properties.end();
+            const bool values_provided = properties.find("values") != properties.end();
+            const bool is_common_value_provided = properties.find("common_value") != properties.end();
             if (values_provided && is_common_value_provided) {
                 // Only one field is required
                 throw Exception("ConstConfigIOGroup::parse_config_json(): "
@@ -484,7 +484,7 @@ namespace geopm
                 required_keys[prop.first] = true;
             }
         }
-        size_t missing = required_keys.size() - properties_found;
+        const size_t missing = required_keys.size() - properties_found;
         if (missing > 0) {
             std::ostringstream err_msg;
             size_t added = 0;

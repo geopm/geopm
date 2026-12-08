@@ -95,14 +95,14 @@ namespace geopm
                 if (m_do_ctl_local) {
                     m_report_name += "-" + geopm::hostname();
                 }
-                std::ofstream test_open(m_report_name);
+                const std::ofstream test_open(m_report_name);
                 if (!test_open.good()) {
                     std::cerr << "Warning: <geopm> Unable to open report file '" << m_report_name
                               << "' for writing: " << strerror(errno) << std::endl;
                 }
                 else {
 #ifdef GEOPM_DEBUG
-                    int err =
+                    const int err =
 #else
                     (void) !
 #endif
@@ -160,7 +160,7 @@ namespace geopm
             return;
         }
 
-        int rank = comm->rank();
+        const int rank = comm->rank();
         std::ofstream common_report;
         if (!rank) {
             common_report.open(m_report_name);
@@ -170,12 +170,12 @@ namespace geopm
             common_report << create_header(agent_name, m_profile_name, agent_report_header);
         }
 
-        std::string host_report = create_report(application_io.region_name_set(),
-                                                get_max_memory(),
-                                                tree_comm.overhead_send(),
-                                                agent_host_report,
-                                                agent_region_report);
-        std::string full_report = gather_report(host_report, std::move(comm));
+        const std::string host_report = create_report(application_io.region_name_set(),
+                                                      get_max_memory(),
+                                                      tree_comm.overhead_send(),
+                                                      agent_host_report,
+                                                      agent_region_report);
+        const std::string full_report = gather_report(host_report, std::move(comm));
 
         if (!rank) {
             common_report << full_report;
@@ -220,7 +220,7 @@ namespace geopm
                 policy_str = m_policy_path;
             }
         }
-        std::vector<std::pair<std::string, std::string> > header {
+        const std::vector<std::pair<std::string, std::string> > header {
             {"GEOPM Version", geopm_version()},
             {"Start Time", m_start_time},
             {"Profile", profile_name},
@@ -260,8 +260,8 @@ namespace geopm
                            m_proc_region_agg != nullptr,
                            "ReporterImp::create_report(): region set is not empty, but region aggregator pointer is null");
         for (const auto &region : region_name_set) {
-            uint64_t region_hash = geopm_crc32_str(region.c_str());
-            double count = m_proc_region_agg->get_count_average(region_hash);
+            const uint64_t region_hash = geopm_crc32_str(region.c_str());
+            const double count = m_proc_region_agg->get_count_average(region_hash);
             if (count > 0) {
                 region_ordered.push_back({region,
                                           region_hash,
@@ -337,8 +337,8 @@ namespace geopm
         auto region_data = get_region_data(GEOPM_REGION_HASH_APP);
         yaml_write(report, M_INDENT_TOTALS_FIELD, region_data);
         // Controller overhead
-        uint64_t mpi_init_thread_hash = geopm_crc32_str("MPI_Init_thread");
-        double mpi_startup = m_proc_region_agg->get_runtime_average(mpi_init_thread_hash);
+        const uint64_t mpi_init_thread_hash = geopm_crc32_str("MPI_Init_thread");
+        const double mpi_startup = m_proc_region_agg->get_runtime_average(mpi_init_thread_hash);
 
         std::vector<std::pair<std::string, double> > overhead {
             {"GEOPM startup (s)", m_sample_delay},
@@ -362,14 +362,14 @@ namespace geopm
         std::vector<char> report_buffer;
         std::vector<size_t> buffer_size_array;
         std::vector<off_t> buffer_displacement;
-        int num_ranks = comm->num_rank();
+        const int num_ranks = comm->num_rank();
         buffer_size_array.resize(num_ranks);
         buffer_displacement.resize(num_ranks);
         comm->gather(&buffer_size, sizeof(size_t), buffer_size_array.data(),
                      sizeof(size_t), 0);
 
         if (comm->rank() == 0) {
-            int full_report_size = std::accumulate(buffer_size_array.begin(), buffer_size_array.end(), 0) + 1;
+            const int full_report_size = std::accumulate(buffer_size_array.begin(), buffer_size_array.end(), 0) + 1;
             report_buffer.resize(full_report_size);
             buffer_displacement[0] = 0;
             for (int i = 1; i < num_ranks; ++i) {
@@ -398,22 +398,22 @@ namespace geopm
         auto divide = [this](uint64_t hash, const std::vector<std::string> &sig) -> double
         {
             GEOPM_DEBUG_ASSERT(sig.size() == 2, "Wrong number of signals for divide()");
-            double numerator = m_sample_agg->sample_region(m_sync_signal_idx[sig[0]], hash);
-            double denominator = m_sample_agg->sample_region(m_sync_signal_idx[sig[1]], hash);
+            const double numerator = m_sample_agg->sample_region(m_sync_signal_idx[sig[0]], hash);
+            const double denominator = m_sample_agg->sample_region(m_sync_signal_idx[sig[1]], hash);
             return denominator == 0 ? 0.0 : numerator / denominator;
         };
         auto divide_pct = [this](uint64_t hash, const std::vector<std::string> &sig) -> double
         {
             GEOPM_DEBUG_ASSERT(sig.size() == 2, "Wrong number of signals for divide_pct()");
-            double numerator = m_sample_agg->sample_region(m_sync_signal_idx[sig[0]], hash);
-            double denominator = m_sample_agg->sample_region(m_sync_signal_idx[sig[1]], hash);
+            const double numerator = m_sample_agg->sample_region(m_sync_signal_idx[sig[0]], hash);
+            const double denominator = m_sample_agg->sample_region(m_sync_signal_idx[sig[1]], hash);
             return denominator == 0 ? 0.0 : 100.0 * numerator / denominator;
         };
         auto divide_sticker_scale = [this](uint64_t hash, const std::vector<std::string> &sig) -> double
         {
             GEOPM_DEBUG_ASSERT(sig.size() == 2, "Wrong number of signals for divide_sticker_scale()");
-            double numerator = m_sample_agg->sample_region(m_sync_signal_idx[sig[0]], hash);
-            double denominator = m_sample_agg->sample_region(m_sync_signal_idx[sig[1]], hash);
+            const double numerator = m_sample_agg->sample_region(m_sync_signal_idx[sig[0]], hash);
+            const double denominator = m_sample_agg->sample_region(m_sync_signal_idx[sig[1]], hash);
             return denominator == 0 ? 0.0 : m_sticker_freq * numerator / denominator;
         };
 
@@ -437,7 +437,7 @@ namespace geopm
         };
 
         auto all_names = m_platform_io.signal_names();
-        std::vector<m_sync_field_s> conditional_sync_fields = {
+        const std::vector<m_sync_field_s> conditional_sync_fields = {
             {"gpu-energy (J)", {"GPU_ENERGY"}, sample_only},
             {"gpu-power (W)", {"GPU_POWER"}, sample_only},
             {"gpu-core-energy (J)", {"GPU_CORE_ENERGY"}, sample_only},
@@ -491,7 +491,7 @@ namespace geopm
 
         // sync fields as initialized in init_sync_fields
         for (const auto &field : m_sync_fields) {
-            double value = field.func(region_hash, field.supporting_signals);
+            const double value = field.func(region_hash, field.supporting_signals);
             if (!std::isnan(value)) { // Remove nan fields
                 result.push_back({field.field_label, value});
             }
@@ -513,13 +513,13 @@ namespace geopm
         status_buffer[8191] = '\0';
         const char *proc_path = "/proc/self/status";
 
-        int fd = open(proc_path, O_RDONLY);
+        const int fd = open(proc_path, O_RDONLY);
         if (fd == -1) {
             throw Exception("ReporterImp::get_max_memory(): Unable to open " + std::string(proc_path),
                             errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
 
-        ssize_t num_read = read(fd, status_buffer, 8191);
+        const ssize_t num_read = read(fd, status_buffer, 8191);
         if (num_read == -1) {
             (void)close(fd);
             throw Exception("ReporterImp::get_max_memory(): Unable to read " + std::string(proc_path),
@@ -527,7 +527,7 @@ namespace geopm
         }
         status_buffer[num_read] = '\0';
 
-        int err = close(fd);
+        const int err = close(fd);
         if (err) {
             throw Exception("ReporterImp::get_max_memory(): Unable to close " + std::string(proc_path),
                             errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
@@ -541,7 +541,7 @@ namespace geopm
             getline(proc_stream, line);
             if (line.find(key) == 0) {
                 max_memory = line.substr(key.length());
-                size_t off = max_memory.find_first_not_of(" \t");
+                const size_t off = max_memory.find_first_not_of(" \t");
                 if (off != std::string::npos) {
                     max_memory = max_memory.substr(off);
                 }
@@ -552,26 +552,26 @@ namespace geopm
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
         // expect kibibyte units
-        size_t len = max_memory.size();
+        const size_t len = max_memory.size();
         if (max_memory.substr(len - 2) != "kB") {
             throw Exception("ReporterImp::get_max_memory(): HWM not in units of kB",
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        double max_memory_bytes = std::stod(max_memory.substr(0, len - 2));
+        const double max_memory_bytes = std::stod(max_memory.substr(0, len - 2));
         return max_memory_bytes;
     }
 
     void ReporterImp::yaml_write(std::ostream &os, int indent_level,
                                  const std::string &val)
     {
-        std::string indent(indent_level * M_SPACES_INDENT, ' ');
+        const std::string indent(indent_level * M_SPACES_INDENT, ' ');
         os << indent << val << std::endl;
     }
 
     void ReporterImp::yaml_write(std::ostream &os, int indent_level,
                                  const std::vector<std::pair<std::string, std::string> > &data)
     {
-        std::string indent(indent_level * M_SPACES_INDENT, ' ');
+        const std::string indent(indent_level * M_SPACES_INDENT, ' ');
         for (const auto &kv : data) {
             os << indent << kv.first << ": " << kv.second << std::endl;
         }
@@ -580,7 +580,7 @@ namespace geopm
     void ReporterImp::yaml_write(std::ostream &os, int indent_level,
                                  const std::vector<std::pair<std::string, double> > &data)
     {
-        std::string indent(indent_level * M_SPACES_INDENT, ' ');
+        const std::string indent(indent_level * M_SPACES_INDENT, ' ');
         for (const auto &kv: data) {
             os << indent << kv.first << ": " << kv.second << std::endl;
         }

@@ -42,7 +42,7 @@ static std::set<int> linux_cpumask_buf_to_int_set(const std::string &cpumask_buf
             throw geopm::Exception("linux_cpumask_buf_to_int_set: malformed cpumask: " + cpumask_buf,
                                    GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        int next_segment_cpu_offset = cpu_offset + MAX_CPUS_PER_CPUMASK_SEGMENT;
+        const int next_segment_cpu_offset = cpu_offset + MAX_CPUS_PER_CPUMASK_SEGMENT;
         while (cpu_offset < next_segment_cpu_offset) {
             if (bitmask_segment & 1) {
                 mapped_cpus.insert(cpu_offset);
@@ -129,10 +129,10 @@ static DriverCards get_cards_from_most_frequent_driver(const CardVector &all_car
             else {
                 // If there are the same number of cards, pick from the driver priority list
                 // Lowest index in priority list wins
-                int lhs_priority = std::find(driver_priority.begin(), driver_priority.end(), lhs.first) -
-                                   driver_priority.begin();
-                int rhs_priority = std::find(driver_priority.begin(), driver_priority.end(), rhs.first) -
-                                   driver_priority.begin();
+                const int lhs_priority = std::find(driver_priority.begin(), driver_priority.end(), lhs.first) -
+                                         driver_priority.begin();
+                const int rhs_priority = std::find(driver_priority.begin(), driver_priority.end(), rhs.first) -
+                                         driver_priority.begin();
                 if (lhs_priority > rhs_priority) {
                     return true;
                 }
@@ -276,8 +276,8 @@ namespace geopm
         }
 
         std::set<int> result = {};
-        int gpu_count = m_cpu_affinity_by_gpu.size();
-        int chip_count = m_gpu_by_gpu_chip.size();
+        const int gpu_count = m_cpu_affinity_by_gpu.size();
+        const int chip_count = m_gpu_by_gpu_chip.size();
         std::vector<int> chips;
         int gpu_idx = idx;
 
@@ -300,13 +300,13 @@ namespace geopm
                                 std::to_string(idx) + " is out of range",
                                 GEOPM_ERROR_INVALID, __FILE__, __LINE__);
             }
-            int chip_idx = idx;
+            const int chip_idx = idx;
             chips.push_back(chip_idx);
             gpu_idx = m_gpu_by_gpu_chip[chip_idx];
         }
         std::vector<int> cpu_affinity(m_cpu_affinity_by_gpu[gpu_idx].begin(), m_cpu_affinity_by_gpu[gpu_idx].end());
-        int counter_max = cpu_affinity.size();
-        int counter_inc = chip_count / m_num_numa;
+        const int counter_max = cpu_affinity.size();
+        const int counter_inc = chip_count / m_num_numa;
         for (auto &chip_idx : chips) {
             for (int counter = chip_idx % counter_inc; counter < counter_max; counter += counter_inc ) {
                 result.insert(cpu_affinity[counter]);

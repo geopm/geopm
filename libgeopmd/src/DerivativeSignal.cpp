@@ -67,24 +67,24 @@ namespace geopm
         // derivative with noisy data.
         double result = NAN;
         if (num_fit >= 2) {
-            size_t buf_size = history.size();
+            const size_t buf_size = history.size();
             double A = 0.0, B = 0.0, C = 0.0, D = 0.0;
-            double E = 1.0 / num_fit;
-            double time_0 = history.value(buf_size - num_fit).time;
+            const double E = 1.0 / num_fit;
+            const double time_0 = history.value(buf_size - num_fit).time;
             const double sig_0 = history.value(buf_size - num_fit).sample;
             for (size_t buf_off = buf_size - num_fit;
                  buf_off < buf_size; ++buf_off) {
-                double tt = history.value(buf_off).time;
-                double dt = tt - time_0;
-                double sig = history.value(buf_off).sample - sig_0;
+                const double tt = history.value(buf_off).time;
+                const double dt = tt - time_0;
+                const double sig = history.value(buf_off).sample - sig_0;
                 A += dt * sig;
                 B += dt;
                 C += sig;
                 D += dt * dt;
             }
 
-            double ssxx = D - B * B * E;
-            double ssxy = A - B * C * E;
+            const double ssxx = D - B * B * E;
+            const double ssxy = A - B * C * E;
             if (ssxx != 0) {
                 result = ssxy / ssxx;
             }
@@ -101,12 +101,12 @@ namespace geopm
             throw Exception("setup_batch() must be called before sample().",
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        double time = m_time_sig->sample();
-        size_t history_size = m_history.size();
+        const double time = m_time_sig->sample();
+        const size_t history_size = m_history.size();
         // Check if this is the first call ever to sample() (history_size == 0)
         // Or check if this is the first call to sample() since the last call to read_batch()
         if (history_size == 0ULL || m_last_time != time) {
-            double signal = m_y_sig->sample();
+            const double signal = m_y_sig->sample();
             m_last_result = compute_next(m_history, m_derivative_num_fit, time, signal, m_nan_replace);
             m_last_time = time;
         }
@@ -119,8 +119,8 @@ namespace geopm
         CircularBuffer<m_sample_s> temp_history(M_NUM_SAMPLE_HISTORY);
         int num_fit = 0;
         for (int ii = 0; ii < M_NUM_SAMPLE_HISTORY; ++ii) {
-            double signal = m_y_sig->read();
-            double time = m_time_sig->read();
+            const double signal = m_y_sig->read();
+            const double time = m_time_sig->read();
             result = compute_next(temp_history, num_fit, time, signal, m_nan_replace);
             if (ii < M_NUM_SAMPLE_HISTORY - 1) {
                 usleep(m_sleep_time * 1e6);

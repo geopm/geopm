@@ -96,7 +96,7 @@ namespace geopm
 
     const PlatformTopo &platform_topo(void)
     {
-        static PlatformTopoImp instance;
+        static const PlatformTopoImp instance;
         return instance;
     }
 
@@ -117,7 +117,7 @@ namespace geopm
             result = ServiceProxy::make_unique();
         }
         catch (const Exception &ex) {
-            std::string err_msg(ex.what());
+            const std::string err_msg(ex.what());
             if (err_msg.find("Failed to open system bus") == std::string::npos &&
                 err_msg.find("SDBus is not enabled in this build") == std::string::npos) {
                 throw;
@@ -200,7 +200,7 @@ namespace geopm
             throw Exception("PlatformTopoImp::domain_cpus(): domain_type out of range",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        int num_dom = num_domain(domain_type);
+        const int num_dom = num_domain(domain_type);
         if (domain_idx < 0 || domain_idx >= num_dom) {
             throw Exception("PlatformTopoImp::domain_cpus(): domain_idx out of range",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -255,7 +255,7 @@ namespace geopm
                                     int cpu_idx) const
     {
         int result = -1;
-        int num_cpu = num_domain(GEOPM_DOMAIN_CPU);
+        const int num_cpu = num_domain(GEOPM_DOMAIN_CPU);
 
         if (domain_type < 0 || domain_type >= GEOPM_NUM_DOMAIN) {
             throw Exception("PlatformTopoImp::domain_idx(): domain_type out of range",
@@ -380,7 +380,7 @@ namespace geopm
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
         std::set<int> inner_domain_idx;
-        std::set<int> cpus = domain_cpus(outer_domain, outer_idx);
+        const std::set<int> cpus = domain_cpus(outer_domain, outer_idx);
         for (auto cc : cpus) {
             inner_domain_idx.insert(domain_idx(inner_domain, cc));
         }
@@ -469,12 +469,12 @@ namespace geopm
         }
 
         if (is_file_ok == false) {
-            std::string tmp_string = cache_file_name + "XXXXXX";
+            const std::string tmp_string = cache_file_name + "XXXXXX";
             char tmp_path[PATH_MAX];
             tmp_path[PATH_MAX - 1] = '\0';
             strncpy(tmp_path, tmp_string.c_str(), PATH_MAX - 1);
-            mode_t orig_mask = umask(S_IRGRP | S_IWGRP | S_IXGRP | S_IROTH | S_IWOTH | S_IXOTH);
-            int tmp_fd = mkstemp(tmp_path);
+            const mode_t orig_mask = umask(S_IRGRP | S_IWGRP | S_IXGRP | S_IROTH | S_IWOTH | S_IXOTH);
+            const int tmp_fd = mkstemp(tmp_path);
             umask(orig_mask);
             if (tmp_fd == -1) {
                 throw Exception("PlatformTopo::create_cache(): Could not create temp file: ",
@@ -500,13 +500,13 @@ namespace geopm
             if (gtopo.num_gpu() != 0) {
                 std::ofstream cache_stream;
                 cache_stream.open(tmp_path, std::ios_base::app);
-                std::vector<int> gpu_domains = {
+                const std::vector<int> gpu_domains = {
                     GEOPM_DOMAIN_GPU,
                     GEOPM_DOMAIN_GPU_CHIP
                 };
                 for (const auto &domain_type : gpu_domains) {
-                    std::string short_name = gpu_short_name(domain_type);
-                    int num_domain = gtopo.num_gpu(domain_type);
+                    const std::string short_name = gpu_short_name(domain_type);
+                    const int num_domain = gtopo.num_gpu(domain_type);
                     for (int domain_idx = 0; domain_idx != num_domain; ++domain_idx) {
                         cache_stream << "GPU " << short_name << domain_idx << " CPU(s):";
                         std::string delim = " ";
@@ -566,7 +566,7 @@ namespace geopm
             throw Exception("PlatformTopoImp: Unable to convert strings to numbers when parsing lscpu output: " + std::string(ex.what()),
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        int total_cores_expected_online = num_package * core_per_package * thread_per_core;
+        const int total_cores_expected_online = num_package * core_per_package * thread_per_core;
         if (total_cores_expected_online != atoi(values[0].c_str())) {
             // Check how many CPUs are actually online
             std::string online_cpu_mask = values[4];
@@ -622,7 +622,7 @@ namespace geopm
             }
         }
         if (numa_map.empty()) {
-            int num_cpu = m_num_package * m_core_per_package * m_thread_per_core;
+            const int num_cpu = m_num_package * m_core_per_package * m_thread_per_core;
             numa_map.push_back({});
             for (int cpu_idx = 0; cpu_idx != num_cpu; ++cpu_idx) {
                 numa_map[0].insert(cpu_idx);
@@ -635,7 +635,7 @@ namespace geopm
     {
         std::vector<std::set<int> > gpu_map;
         bool is_domain_found = true;
-        std::string short_name = gpu_short_name(domain_type);
+        const std::string short_name = gpu_short_name(domain_type);
         for (int domain_idx = 0; is_domain_found; ++domain_idx) {
             std::ostringstream gpu_key;
             gpu_key << "GPU " << short_name << domain_idx << " CPU(s)";
@@ -673,13 +673,13 @@ namespace geopm
         struct geopm_time_s current_time;
         geopm_time_real(&current_time);
 
-        unsigned int last_boot_time = current_time.t.tv_sec - si.uptime;
+        const unsigned int last_boot_time = current_time.t.tv_sec - si.uptime;
         if (static_cast<unsigned int>(file_stat.st_mtime) < last_boot_time) {
             return false; // file is older than last boot
         }
         else {
-            mode_t expected_perms = S_IRUSR | S_IWUSR; // 0o600
-            mode_t actual_perms = file_stat.st_mode & ~S_IFMT;
+            const mode_t expected_perms = S_IRUSR | S_IWUSR; // 0o600
+            const mode_t actual_perms = file_stat.st_mode & ~S_IFMT;
             if (expected_perms == actual_perms) {
                 return true; // file has been created since boot with the right permissions
             }
@@ -691,7 +691,6 @@ namespace geopm
 
     std::string PlatformTopoImp::read_lscpu(void)
     {
-        std::string result;
         // Early return for root user
         if (geopm::has_cap_sys_admin()) {
             create_cache(M_SERVICE_CACHE_FILE_NAME);
@@ -703,8 +702,8 @@ namespace geopm
                 return m_service_proxy->topo_get_cache();
             }
             catch (const Exception &ex) {
-                std::string err_msg = ex.what();
-                std::string key = "Failed to call sd-bus function";
+                const std::string err_msg = ex.what();
+                const std::string key = "Failed to call sd-bus function";
                 if (err_msg.find(key) == std::string::npos) {
                     throw;
                 }
@@ -724,16 +723,16 @@ namespace geopm
 
     void PlatformTopoImp::lscpu(std::map<std::string, std::string> &lscpu_map)
     {
-        std::string lscpu_contents = read_lscpu();
+        const std::string lscpu_contents = read_lscpu();
         std::istringstream lscpu_stream (lscpu_contents);
 
         std::string line;
         while (std::getline(lscpu_stream, line)) {
-            size_t colon_pos = line.find(":");
+            const size_t colon_pos = line.find(":");
             if (colon_pos != std::string::npos) {
                 std::string key(line.substr(0, colon_pos));
                 std::string value(line.substr(colon_pos + 1));
-                size_t data_pos = value.find_first_not_of(" \t");
+                const size_t data_pos = value.find_first_not_of(" \t");
                 if (data_pos &&
                     data_pos != std::string::npos) {
                     // Trim leading white space
@@ -789,8 +788,8 @@ extern "C"
         int result = GEOPM_ERROR_INVALID;
         try {
             if (geopm::platform_topo().is_nested_domain(inner_domain, outer_domain)) {
-                int num_inner_domain = geopm::platform_topo().num_domain(inner_domain);
-                int num_outer_domain = geopm::platform_topo().num_domain(outer_domain);
+                const int num_inner_domain = geopm::platform_topo().num_domain(inner_domain);
+                const int num_outer_domain = geopm::platform_topo().num_domain(outer_domain);
                 if (num_outer_domain > 0 && num_inner_domain > 0) {
                     result = num_inner_domain / num_outer_domain;
                 }
@@ -808,10 +807,10 @@ extern "C"
     {
         int err = 0;
         try {
-            int num_domain_nested_ref = geopm_topo_num_domain_nested(inner_domain, outer_domain);
+            const int num_domain_nested_ref = geopm_topo_num_domain_nested(inner_domain, outer_domain);
             if (num_domain_nested_ref > 0 &&
                 num_domain_nested == (size_t)num_domain_nested_ref) {
-                std::set<int> nested_set(geopm::platform_topo().domain_nested(inner_domain, outer_domain, outer_idx));
+                const std::set<int> nested_set(geopm::platform_topo().domain_nested(inner_domain, outer_domain, outer_idx));
                 if (nested_set.size() == (size_t)num_domain_nested) {
                     int idx = 0;
                     for (const auto &domain : nested_set) {
@@ -839,7 +838,7 @@ extern "C"
     {
         int err = 0;
         try {
-            std::string domain_name_string = geopm::platform_topo().domain_type_to_name(domain_type);
+            const std::string domain_name_string = geopm::platform_topo().domain_type_to_name(domain_type);
             domain_name[domain_name_max - 1] = '\0';
             strncpy(domain_name, domain_name_string.c_str(), domain_name_max);
             if (domain_name[domain_name_max - 1] != '\0') {

@@ -78,7 +78,7 @@ namespace geopm
            throw Exception("SampleAggregatorImp::push_signal_total(): called after update()",
                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        int result = m_platform_io.push_signal(signal_name, domain_type, domain_idx);
+        const int result = m_platform_io.push_signal(signal_name, domain_type, domain_idx);
         auto bad_it = m_avg_signal.find(result);
         if (bad_it != m_avg_signal.end()) {
            throw Exception("SampleAggregatorImp::push_signal_total(): signal already pushed for average",
@@ -110,7 +110,7 @@ namespace geopm
            throw Exception("SampleAggregatorImp::push_signal_average(): called after update()",
                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        int result = m_platform_io.push_signal(signal_name, domain_type, domain_idx);
+        const int result = m_platform_io.push_signal(signal_name, domain_type, domain_idx);
         auto bad_it = m_sum_signal.find(result);
         if (bad_it != m_sum_signal.end()) {
            throw Exception("SampleAggregatorImp::push_signal_average(): signal already pushed for total",
@@ -215,7 +215,7 @@ namespace geopm
     {
         int result = 0;
         if (m_period_duration) {
-            double time = m_platform_io.sample(m_time_idx);
+            const double time = m_platform_io.sample(m_time_idx);
             result = static_cast<int>(time / m_period_duration);
         }
         return result;
@@ -223,14 +223,14 @@ namespace geopm
 
     void SampleAggregatorImp::update_total(void)
     {
-        int period = get_period();
+        const int period = get_period();
         // Update all of the sum aggregators
         for (auto &signal_it : m_sum_signal) {
-            int signal_idx = signal_it.first;
+            const int signal_idx = signal_it.first;
             m_sum_signal_s &signal = signal_it.second;
-            double sample = m_platform_io.sample(signal_idx);
-            uint64_t hash = sample_to_hash(m_platform_io.sample(signal.region_hash_idx));
-            int epoch_count = m_platform_io.sample(signal.epoch_count_idx);
+            const double sample = m_platform_io.sample(signal_idx);
+            const uint64_t hash = sample_to_hash(m_platform_io.sample(signal.region_hash_idx));
+            const int epoch_count = m_platform_io.sample(signal.epoch_count_idx);
             if (!m_is_updated) {
                 // On first call just initialize the signal values
                 signal.sample_last = sample;
@@ -274,15 +274,15 @@ namespace geopm
 
     void SampleAggregatorImp::update_average(void)
     {
-        int period = get_period();
+        const int period = get_period();
         // Update all of the average aggregators
         for (auto &signal_it : m_avg_signal) {
-            int signal_idx = signal_it.first;
+            const int signal_idx = signal_it.first;
             m_avg_signal_s &signal = signal_it.second;
-            double time = m_platform_io.sample(m_time_idx);
-            double sample = m_platform_io.sample(signal_idx);
-            uint64_t hash = sample_to_hash(m_platform_io.sample(signal.region_hash_idx));
-            int epoch_count = m_platform_io.sample(signal.epoch_count_idx);
+            const double time = m_platform_io.sample(m_time_idx);
+            const double sample = m_platform_io.sample(signal_idx);
+            const uint64_t hash = sample_to_hash(m_platform_io.sample(signal.region_hash_idx));
+            const int epoch_count = m_platform_io.sample(signal.epoch_count_idx);
             if (!m_is_updated) {
                 // On first call just initialize the signal values
                 signal.time_last = 0.0;
@@ -292,7 +292,7 @@ namespace geopm
             }
             else {
                 // Measure the time change since the last update
-                double delta = time - signal.time_last;
+                const double delta = time - signal.time_last;
                 // Update that application totals
                 signal.app_accum->update(delta, sample);
                 // If we have observed our first epoch, update epoch totals

@@ -130,7 +130,7 @@ extern "C"
         int err = 0;
         // All threads call through to thread_post()
         try {
-            int cpu = geopm::Profile::get_cpu();
+            const int cpu = geopm::Profile::get_cpu();
             geopm::Profile::default_profile().thread_post(cpu);
         }
         catch (...) {

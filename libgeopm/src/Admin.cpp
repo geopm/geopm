@@ -38,7 +38,7 @@ namespace geopm
     void Admin::main(int argc, const char **argv, std::ostream &std_out, std::ostream &std_err)
     {
         OptionParser par = parser(std_out, std_err);
-        bool early_exit = par.parse(argc, argv);
+        const bool early_exit = par.parse(argc, argv);
         if (!early_exit) {
             auto pos_args = par.get_positional_args();
             if (!pos_args.empty()) {
@@ -123,10 +123,10 @@ namespace geopm
     {
         std::map<std::string, std::string> default_map =
             Environment::parse_environment_file(m_default_config_path);
-        std::map<std::string, std::string> override_map =
+        const std::map<std::string, std::string> override_map =
             Environment::parse_environment_file(m_override_config_path);
         // Check for parameters that are defined in both files
-        std::vector<std::string> overlap = dup_keys(default_map, override_map);
+        const std::vector<std::string> overlap = dup_keys(default_map, override_map);
         if (!overlap.empty()) {
             throw Exception("Admin::check_node: "
                             "parameter(s) defined in both the override and default files: \"" +
@@ -155,7 +155,7 @@ namespace geopm
         auto agent_it = config_map.find("GEOPM_AGENT");
         auto policy_it = config_map.find("GEOPM_POLICY");
         if (agent_it != config_map.end()) {
-            std::string agent_name = agent_it->second;
+            const std::string agent_name = agent_it->second;
             policy_names = Agent::policy_names(agent_name);
             if (policy_it != config_map.end()) {
                 FilePolicy file_policy(policy_it->second, policy_names);

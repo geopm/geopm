@@ -292,7 +292,7 @@ namespace geopm
 
             // Calculated step size if there are 2 or more supported frequencies
             if (supported_frequency.size() >= 2) {
-                double step = (double) (supported_frequency.back() - supported_frequency.front())
+                const double step = (double) (supported_frequency.back() - supported_frequency.front())
                               / (supported_frequency.size() - 1);
 
                 m_frequency_step.push_back(step);
@@ -505,7 +505,7 @@ namespace geopm
         std::map<pid_t,double> gpu_pid_map;
 
         for (int gpu_idx = 0; gpu_idx < m_platform_topo.num_domain(GEOPM_DOMAIN_GPU); ++gpu_idx) {
-            std::vector<int> active_process_list = m_nvml_device_pool.active_process_list(gpu_idx);
+            const std::vector<int> active_process_list = m_nvml_device_pool.active_process_list(gpu_idx);
             for (auto proc_itr : active_process_list) {
                 // If a process is associated with multiple GPUs we have no good means of
                 // signaling the user beyond providing an error value (NAN).
@@ -524,8 +524,8 @@ namespace geopm
     double NVMLIOGroup::cpu_gpu_affinity(int cpu_idx, std::map<pid_t, double> process_map) const
     {
         double result = -1;
-        size_t num_cpu = m_platform_topo.num_domain(GEOPM_DOMAIN_CPU);
-        size_t alloc_size = CPU_ALLOC_SIZE(num_cpu);
+        const size_t num_cpu = m_platform_topo.num_domain(GEOPM_DOMAIN_CPU);
+        const size_t alloc_size = CPU_ALLOC_SIZE(num_cpu);
 	auto proc_cpuset = make_cpu_set(num_cpu, {});
         if (proc_cpuset == nullptr) {
             throw Exception("NVMLIOGroup::" + std::string(__func__) +
@@ -533,7 +533,7 @@ namespace geopm
                             ENOMEM, __FILE__, __LINE__);
         }
         for (auto &proc : process_map) {
-            int err = sched_getaffinity(proc.first, alloc_size, proc_cpuset.get());
+            const int err = sched_getaffinity(proc.first, alloc_size, proc_cpuset.get());
             if (err == EINVAL || err == EFAULT) {
                 throw Exception("NVMLIOGroup::" + std::string(__func__) +
                                 ": failed to get affinity mask for process: " +
@@ -898,13 +898,13 @@ namespace geopm
     void NVMLIOGroup::save_control(const std::string &save_path)
     {
         std::vector<SaveControl::m_setting_s> settings;
-        int num_domains = m_platform_topo.num_domain(GEOPM_DOMAIN_GPU);
+        const int num_domains = m_platform_topo.num_domain(GEOPM_DOMAIN_GPU);
         for (int domain_idx = 0; domain_idx < num_domains; ++domain_idx) {
             settings.push_back({M_NAME_PREFIX + "GPU_CORE_FREQUENCY_RESET_CONTROL",
                                 GEOPM_DOMAIN_GPU,
                                 domain_idx,
                                 0});
-            double curr_value = read_signal(M_NAME_PREFIX + "GPU_POWER_LIMIT_CONTROL",
+            const double curr_value = read_signal(M_NAME_PREFIX + "GPU_POWER_LIMIT_CONTROL",
                                             GEOPM_DOMAIN_GPU, domain_idx);
             settings.push_back({M_NAME_PREFIX + "GPU_POWER_LIMIT_CONTROL",
                                 GEOPM_DOMAIN_GPU,

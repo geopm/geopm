@@ -77,13 +77,11 @@ namespace geopm
         std::string short_options;
 
         for (const auto &conf : m_bool_opts) {
-            std::string name = conf.first;
             const struct m_opt_parse_s<bool> &opt = conf.second;
             short_options += opt.short_form;
             long_options.push_back({opt.long_form.c_str(), no_argument, nullptr, opt.short_form});
         }
         for (const auto &conf : m_str_opts) {
-            std::string name = conf.first;
             const struct m_opt_parse_s<std::string> &opt = conf.second;
             short_options += opt.short_form;
             short_options += ":";
@@ -252,7 +250,6 @@ namespace geopm
             tmp << left;
             left = std::string(col1, ' ');
         }
-        std::string right = "";
         while (description.size() > col2 - col1) {
             auto end = description.find_last_of(" ", col2 - col1);
             auto sub = description.substr(0, end);

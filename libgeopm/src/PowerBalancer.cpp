@@ -182,7 +182,7 @@ namespace geopm
 
     double PowerBalancerImp::power_slack(void)
     {
-        double result = m_power_cap - m_power_limit;
+        const double result = m_power_cap - m_power_limit;
         if (result == 0.0) {
             m_trial_delta /= 2.0;
             if (m_trial_delta < M_MIN_TRIAL_DELTA) {

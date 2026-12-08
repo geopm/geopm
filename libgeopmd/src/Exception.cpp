@@ -42,7 +42,7 @@ extern "C"
     void geopm_error_message(int error_value, char *error_message, size_t message_size)
     {
         if (message_size != 0) {
-            std::string msg(geopm::ErrorMessage::get().message_last(error_value));
+            const std::string msg(geopm::ErrorMessage::get().message_last(error_value));
             error_message[message_size - 1] = '\0';
             strncpy(error_message, msg.c_str(), message_size - 1);
         }
@@ -72,7 +72,7 @@ namespace geopm
 #ifdef GEOPM_DEBUG
             do_print = true;
 #endif
-            std::string message(ex.what());
+            const std::string message(ex.what());
             if (ex_geopm) {
                 err = ex_geopm->err_value();
             }
@@ -158,7 +158,7 @@ namespace geopm
         if (num_copy > GEOPM_MESSAGE_MAX - 1) {
             num_copy = GEOPM_MESSAGE_MAX - 1;
         }
-        std::lock_guard<std::mutex> guard(m_lock);
+        const std::lock_guard<std::mutex> guard(m_lock);
         std::copy_n(error_message.data(), num_copy, m_error_message);
         m_error_message[num_copy] = '\0';
         m_error_value = error_value;
@@ -167,7 +167,7 @@ namespace geopm
     std::string ErrorMessage::message_last(int error_value)
     {
         {
-            std::lock_guard<std::mutex> guard(m_lock);
+            const std::lock_guard<std::mutex> guard(m_lock);
             if (error_value == m_error_value) {
                 return m_error_message;
             }

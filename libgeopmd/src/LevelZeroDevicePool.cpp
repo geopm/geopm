@@ -79,8 +79,8 @@ namespace geopm
                             " of subdevices to be evenly divisible by the number of devices. ",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        int num_subdevice_per_device = num_gpu(GEOPM_DOMAIN_GPU_CHIP) /
-                                       num_gpu(GEOPM_DOMAIN_GPU);
+        const int num_subdevice_per_device = num_gpu(GEOPM_DOMAIN_GPU_CHIP) /
+                                             num_gpu(GEOPM_DOMAIN_GPU);
 
         device_idx = sub_idx / num_subdevice_per_device;
         check_idx_range(GEOPM_DOMAIN_GPU, device_idx);
@@ -284,8 +284,8 @@ namespace geopm
         static const uint64_t M_MAX_STEP = 1ULL << 48;
         static const uint64_t M_GLITCH_STEP = 1ULL << 32;
         static const uint64_t M_MAX_INCREMENT = 1ULL << 31;
-        uint64_t step = raw - state.last_raw;
-        bool is_wrap = raw < state.last_raw && step < M_MAX_INCREMENT;
+        const uint64_t step = raw - state.last_raw;
+        const bool is_wrap = raw < state.last_raw && step < M_MAX_INCREMENT;
         if (state.is_init && !is_wrap &&
             (raw < state.last_raw || step > M_MAX_STEP)) {
             if (restore_glitch &&
@@ -318,8 +318,8 @@ namespace geopm
         check_domain_exists(m_levelzero.engine_domain_count(dev_subdev_idx_pair.first, l0_domain),
                             __func__, __LINE__);
 
-        uint64_t active_timestamp =  m_levelzero.active_time_timestamp(dev_subdev_idx_pair.first, l0_domain,
-                                                                       dev_subdev_idx_pair.second);
+        const uint64_t active_timestamp =  m_levelzero.active_time_timestamp(dev_subdev_idx_pair.first, l0_domain,
+                                                                             dev_subdev_idx_pair.second);
         auto num_chip = num_gpu(GEOPM_DOMAIN_GPU_CHIP);
         auto &active_timestamp_state = m_active_timestamp_state.try_emplace(l0_domain, num_chip).first->second;
 
@@ -341,8 +341,8 @@ namespace geopm
         dev_subdev_idx_pair = subdevice_device_conversion(domain_idx);
         check_domain_exists(m_levelzero.engine_domain_count(dev_subdev_idx_pair.first, l0_domain),
                             __func__, __LINE__);
-        uint64_t active_time = m_levelzero.active_time(dev_subdev_idx_pair.first, l0_domain,
-                                                       dev_subdev_idx_pair.second);
+        const uint64_t active_time = m_levelzero.active_time(dev_subdev_idx_pair.first, l0_domain,
+                                                             dev_subdev_idx_pair.second);
 
         auto num_chip = num_gpu(GEOPM_DOMAIN_GPU_CHIP);
         auto &active_time_state = m_active_time_state.try_emplace(l0_domain, num_chip).first->second;

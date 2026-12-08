@@ -65,7 +65,7 @@ namespace geopm
         auto signal_info = service_proxy->platform_get_signal_info(signal_names);
         GEOPM_DEBUG_ASSERT(signal_info.size() == signal_names.size(),
                            "platform_get_signal_info() DBus interface returned the wrong size result");
-        int num_signal = signal_names.size();
+        const int num_signal = signal_names.size();
         for (int signal_idx = 0; signal_idx != num_signal; ++signal_idx) {
             result[signal_names[signal_idx]] = signal_info[signal_idx];
             result[M_PLUGIN_NAME + "::" + signal_names[signal_idx]] = signal_info[signal_idx];
@@ -82,7 +82,7 @@ namespace geopm
         auto control_info = service_proxy->platform_get_control_info(control_names);
         GEOPM_DEBUG_ASSERT(control_info.size() == control_names.size(),
                            "platform_get_control_info() DBus interface returned the wrong size result");
-        int num_control = control_names.size();
+        const int num_control = control_names.size();
         for (int control_idx = 0; control_idx != num_control; ++control_idx) {
             result[control_names[control_idx]] = control_info[control_idx];
             result[M_PLUGIN_NAME + "::" + control_names[control_idx]] = control_info[control_idx];
@@ -155,7 +155,7 @@ namespace geopm
             throw Exception("ServiceIOGroup::push_signal(): domain_idx out of range",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        std::string signal_name_strip = strip_plugin_name(signal_name);
+        const std::string signal_name_strip = strip_plugin_name(signal_name);
         if (signal_name_strip.size() >= GEOPM_NAME_MAX) {
             throw Exception("ServiceIOGroup::push_signal(): signal_name: " + signal_name + " is too long",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -186,7 +186,7 @@ namespace geopm
             throw Exception("ServiceIOGroup::push_control(): domain_idx out of range",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        std::string control_name_strip = strip_plugin_name(control_name);
+        const std::string control_name_strip = strip_plugin_name(control_name);
         if (control_name_strip.size() >= GEOPM_NAME_MAX) {
             throw Exception("ServiceIOGroup::push_control(): control_name: " + control_name + " is too long",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -266,7 +266,7 @@ namespace geopm
             throw Exception("ServiceIOGroup::read_signal(): domain_idx out of range",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        std::string signal_name_strip = strip_plugin_name(signal_name);
+        const std::string signal_name_strip = strip_plugin_name(signal_name);
         return m_service_proxy->platform_read_signal(signal_name_strip, domain_type, domain_idx);
     }
 
@@ -288,7 +288,7 @@ namespace geopm
             throw Exception("ServiceIOGroup::write_control(): domain_idx out of range",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        std::string control_name_strip = strip_plugin_name(control_name);
+        const std::string control_name_strip = strip_plugin_name(control_name);
         m_service_proxy->platform_write_control(control_name_strip, domain_type, domain_idx, setting);
     }
 

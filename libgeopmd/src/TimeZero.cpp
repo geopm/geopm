@@ -84,7 +84,7 @@ namespace geopm
     std::string time_curr_string(void)
     {
         char result[GEOPM_TIME_STRING_MAX];
-        int err = geopm_time_string(GEOPM_TIME_STRING_MAX, result);
+        const int err = geopm_time_string(GEOPM_TIME_STRING_MAX, result);
         if (err != 0) {
             throw Exception("geopm_time_to_string() call failed",
                             err, __FILE__, __LINE__);
@@ -119,7 +119,7 @@ extern "C"
             buf_size_u -= buf_off;
             buf_ptr += buf_off;
             int buf_off_s = 0;
-            int buf_size_s = buf_size_u;
+            const int buf_size_s = buf_size_u;
             buf_off_s = snprintf(buf_ptr, buf_size_u, ".%.9ld", time->t.tv_nsec);
             if (buf_off_s < 0 || buf_off_s >= buf_size_s) {
                 err = EINVAL;

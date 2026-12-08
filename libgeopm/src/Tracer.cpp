@@ -111,9 +111,9 @@ namespace geopm
                                 GEOPM_ERROR_LOGIC, __FILE__, __LINE__);
             }
 #endif
-           size_t num_sig = env_sig.size();
+            const size_t num_sig = env_sig.size();
             for (size_t sig_idx = 0; sig_idx != num_sig; ++sig_idx) {
-                int num_dom = m_platform_topo.num_domain(env_dom.at(sig_idx));
+                const int num_dom = m_platform_topo.num_domain(env_dom.at(sig_idx));
                 for (int dom_idx = 0; dom_idx != num_dom; ++dom_idx) {
                     base_columns.push_back({env_sig.at(sig_idx), env_dom.at(sig_idx), dom_idx, env_form.at(sig_idx)});
                 }
@@ -131,7 +131,7 @@ namespace geopm
                 m_csv->add_column(column_name, col.format);
             }
             // columns from agent; will be sampled by agent
-            size_t num_col = agent_cols.size();
+            const size_t num_col = agent_cols.size();
             for (size_t col_idx = 0; col_idx != num_col; ++col_idx) {
                 std::function<std::string(double)> format = col_formats.size() ? col_formats.at(col_idx) : string_format_double;
                 m_csv->add_column(agent_cols.at(col_idx), std::move(format));
@@ -195,8 +195,8 @@ namespace geopm
     std::vector<std::function<std::string(double)> > TracerImp::env_formats(void)
     {
         std::vector<std::function<std::string(double)> > result;
-        std::vector<std::string> signals = env_signals();
-        for (const auto &it : env_signals()) {
+        const std::vector<std::string> signals = env_signals();
+        for (const auto &it : signals) {
             result.push_back(m_platform_io.format_function(it));
         }
         return result;

@@ -192,8 +192,8 @@ namespace geopm
 
     void FrequencyGovernorImp::validate_policy(double &freq_min, double &freq_max) const
     {
-        double target_freq_min = std::isnan(freq_min) ? get_limit("CPU_FREQUENCY_MIN_AVAIL") : freq_min;
-        double target_freq_max = std::isnan(freq_max) ? get_limit("CPUINFO::FREQ_STICKER") : freq_max;
+        const double target_freq_min = std::isnan(freq_min) ? get_limit("CPU_FREQUENCY_MIN_AVAIL") : freq_min;
+        const double target_freq_max = std::isnan(freq_max) ? get_limit("CPUINFO::FREQ_STICKER") : freq_max;
         freq_min = target_freq_min;
         freq_max = target_freq_max;
 

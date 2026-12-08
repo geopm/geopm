@@ -47,8 +47,8 @@ namespace geopm
     {
         if (m_is_trace_enabled) {
             char time_cstr[GEOPM_TIME_STRING_MAX];
-            geopm_time_s time_0 = time_zero();
-            int err = geopm_time_to_string(&time_0, GEOPM_TIME_STRING_MAX, time_cstr);
+            const geopm_time_s time_0 = time_zero();
+            const int err = geopm_time_to_string(&time_0, GEOPM_TIME_STRING_MAX, time_cstr);
             if (err) {
                 throw Exception("geopm_time_to_string() failed",
                                 err, __FILE__, __LINE__);

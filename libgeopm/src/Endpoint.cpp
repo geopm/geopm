@@ -70,11 +70,11 @@ namespace geopm
     void EndpointImp::open(void)
     {
         if (m_policy_shmem == nullptr) {
-            size_t shmem_size = sizeof(struct geopm_endpoint_policy_shmem_s);
+            const size_t shmem_size = sizeof(struct geopm_endpoint_policy_shmem_s);
             m_policy_shmem = SharedMemory::make_unique_owner(m_path + shm_policy_postfix(), shmem_size);
         }
         if (m_sample_shmem == nullptr) {
-            size_t shmem_size = sizeof(struct geopm_endpoint_sample_shmem_s);
+            const size_t shmem_size = sizeof(struct geopm_endpoint_sample_shmem_s);
             m_sample_shmem = SharedMemory::make_unique_owner(m_path + shm_sample_postfix(), shmem_size);
         }
         auto lock_p = m_policy_shmem->get_scoped_lock();
@@ -130,9 +130,9 @@ namespace geopm
         auto lock = m_sample_shmem->get_scoped_lock();
         struct geopm_endpoint_sample_shmem_s *data = (struct geopm_endpoint_sample_shmem_s *) m_sample_shmem->pointer(); // Managed by shmem subsystem.
 
-        int num_sample = data->count;
+        const int num_sample = data->count;
         std::copy(data->values, data->values + data->count, sample.begin());
-        geopm_time_s ts = data->timestamp;
+        const geopm_time_s ts = data->timestamp;
         if (sample.size() != (size_t)num_sample) {
             throw Exception("EndpointImpUser::" + std::string(__func__) + "(): Data read from shmem does not match number of samples.",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -228,12 +228,12 @@ namespace geopm
         // check for agent
         char agent_name[GEOPM_ENDPOINT_AGENT_NAME_MAX];
         std::copy(data->agent, data->agent + GEOPM_ENDPOINT_AGENT_NAME_MAX, agent_name);
-        std::string agent = agent_name;
+        const std::string agent = agent_name;
         std::set<std::string> result;
         if (agent != "") {
             char hostlist_path[GEOPM_ENDPOINT_HOSTLIST_PATH_MAX];
             std::copy(data->hostlist_path, data->hostlist_path + GEOPM_ENDPOINT_HOSTLIST_PATH_MAX, hostlist_path);
-            std::string hostlist = read_file(hostlist_path);
+            const std::string hostlist = read_file(hostlist_path);
             auto temp = string_split(hostlist, "\n");
             result.insert(temp.begin(), temp.end());
             // remove any blank lines
@@ -301,7 +301,7 @@ int geopm_endpoint_agent(struct geopm_endpoint_c *endpoint,
     int err = 0;
     geopm::EndpointImp *end = (geopm::EndpointImp*)endpoint;
     try {
-        std::string agent = end->get_agent();
+        const std::string agent = end->get_agent();
         strncpy(agent_name, agent.c_str(), agent_name_max);
     }
     catch (...) {
@@ -358,7 +358,7 @@ int geopm_endpoint_profile_name(struct geopm_endpoint_c *endpoint,
     int err = 0;
     geopm::EndpointImp *end = (geopm::EndpointImp*)endpoint;
     try {
-        std::string profile = end->get_profile_name();
+        const std::string profile = end->get_profile_name();
         strncpy(profile_name, profile.c_str(), profile_name_max);
     }
     catch (...) {
@@ -373,7 +373,7 @@ int geopm_endpoint_num_node(struct geopm_endpoint_c *endpoint,
     int err = 0;
     geopm::EndpointImp *end = (geopm::EndpointImp*)endpoint;
     try {
-        std::set<std::string> hostlist = end->get_hostnames();
+        const std::set<std::string> hostlist = end->get_hostnames();
         *num_node = hostlist.size();
     }
     catch (...) {
@@ -390,7 +390,7 @@ int geopm_endpoint_node_name(struct geopm_endpoint_c *endpoint,
     int err = 0;
     try {
         geopm::EndpointImp *end = (geopm::EndpointImp*)endpoint;
-        std::set<std::string> temp = end->get_hostnames();
+        const std::set<std::string> temp = end->get_hostnames();
         std::vector<std::string> hostlist{temp.begin(), temp.end()};
         try {
             const std::string &host = hostlist.at(node_idx);
@@ -415,7 +415,7 @@ int geopm_endpoint_write_policy(struct geopm_endpoint_c *endpoint,
     int err = 0;
     geopm::EndpointImp *end = (geopm::EndpointImp*)endpoint;
     try {
-        std::vector<double> policy(policy_array, policy_array + agent_num_policy);
+        const std::vector<double> policy(policy_array, policy_array + agent_num_policy);
         end->write_policy(policy);
     }
     catch (...) {

@@ -39,7 +39,7 @@ namespace geopm
         : m_min_freq(min_freq)
         , m_max_freq(max_freq)
     {
-        std::string buf, err;
+        std::string err;
         std::ifstream ffile(fmap_path);
         if (!ffile.is_open()) {
             throw Exception("RegionHintRecommenderImp::" + std::string(__func__) +
@@ -48,7 +48,7 @@ namespace geopm
         }
 
         ffile.seekg(0, std::ios::end);
-        std::streampos length = ffile.tellg();
+        const std::streampos length = ffile.tellg();
         ffile.seekg(0, std::ios::beg);
 
         std::string fbuf;
@@ -56,7 +56,7 @@ namespace geopm
 
         std::getline(ffile, fbuf, '\0');
 
-        json11::Json fmap_json = json11::Json::parse(fbuf, err);
+        const json11::Json fmap_json = json11::Json::parse(fbuf, err);
         
         if (!err.empty()) {
             throw Exception("RegionHintRecommenderImp::" + std::string(__func__) +
@@ -107,7 +107,7 @@ namespace geopm
         double zz = 0;
         double freq = 0;
         for (const auto &[region_name, probability] : nn_output) {
-            size_t phi_idx =
+            const size_t phi_idx =
                 static_cast<size_t>(std::floor(phi * (m_freq_map.at(region_name).size() - 1)));
             // Converting to GHz to prevent overflow
             freq += exp(probability) * m_freq_map.at(region_name).at(phi_idx);

@@ -77,7 +77,7 @@ namespace geopm
     static std::string read_resource_attribute_fd(int fd)
     {
         char buf[SysfsDriver::M_IO_BUFFER_SIZE] = {0};
-        int read_bytes = read(fd, buf, sizeof buf - 1);
+        const int read_bytes = read(fd, buf, sizeof buf - 1);
         if (read_bytes < 0) {
             throw geopm::Exception("SysfsIOGroup failed to read signal",
                                    errno, __FILE__, __LINE__);
@@ -94,7 +94,7 @@ namespace geopm
     // Write a double to a cpufreq resource's opened sysfs attribute file.
     static void write_resource_attribute_fd(int fd, const std::string &value)
     {
-        int write_bytes = pwrite(fd, value.c_str(), value.length() + 1, 0);
+        const int write_bytes = pwrite(fd, value.c_str(), value.length() + 1, 0);
         if (write_bytes < 0) {
             throw geopm::Exception("SysfsIOGroup failed to write control, value: " + value,
                                    errno, __FILE__, __LINE__);
@@ -304,7 +304,7 @@ namespace geopm
 
     int SysfsIOGroup::push_driver_signal(const std::string &signal_name, int domain_type, int domain_idx)
     {
-        std::string cname = check_request(__func__, signal_name, "", domain_type, domain_idx);
+        const std::string cname = check_request(__func__, signal_name, "", domain_type, domain_idx);
         auto pushed_it = std::find_if(m_pushed_info_signal.begin(),
                                       m_pushed_info_signal.end(),
         [signal_name, domain_idx](const m_pushed_info_s &info) {
@@ -350,9 +350,9 @@ namespace geopm
                                           int domain_type,
                                           int domain_idx)
     {
-        std::string source_request = info.source_alias.empty() ? info.source_signal
+        const std::string source_request = info.source_alias.empty() ? info.source_signal
                                                                : info.source_alias;
-        int source_idx = push_driver_signal(source_request, domain_type, domain_idx);
+        const int source_idx = push_driver_signal(source_request, domain_type, domain_idx);
         auto pushed_it = std::find_if(m_pushed_info_signal.begin(),
                                       m_pushed_info_signal.end(),
         [signal_name, domain_idx](const m_pushed_info_s &entry) {
@@ -438,7 +438,7 @@ namespace geopm
                             "because batch writes have already been triggered.",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        std::string cname = check_request(__func__, "", control_name, domain_type, domain_idx);
+        const std::string cname = check_request(__func__, "", control_name, domain_type, domain_idx);
         auto pushed_it = std::find_if(m_pushed_info_control.begin(),
                                       m_pushed_info_control.end(),
         [control_name, domain_idx](const m_pushed_info_s &info) {
@@ -501,7 +501,7 @@ namespace geopm
                     throw geopm::Exception("SysfsIOGroup failed to read signal",
                                            errno, __FILE__, __LINE__);
                 }
-                size_t bytes_read = static_cast<size_t>(*info.last_io_return);
+                const size_t bytes_read = static_cast<size_t>(*info.last_io_return);
                 if (bytes_read >= info.buf.size()) {
                     throw geopm::Exception("SysfsIOGroup truncated read signal",
                                            GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
@@ -541,7 +541,7 @@ namespace geopm
 
             for (auto &info : m_pushed_info_control) {
                 if (info.do_write && !std::isnan(info.value)) {
-                    std::string setting = info.gen(info.value);
+                    const std::string setting = info.gen(info.value);
                     if (setting.length() >= info.buf.size()) {
                         throw geopm::Exception("SysfsIOGroup control value is too long",
                                                GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
@@ -603,7 +603,7 @@ namespace geopm
 
     double SysfsIOGroup::read_signal(const std::string &signal_name, int domain_type, int domain_idx)
     {
-        std::string cname = check_request(__func__, signal_name, "", domain_type, domain_idx);
+        const std::string cname = check_request(__func__, signal_name, "", domain_type, domain_idx);
         double result = NAN;
         auto derived_it = m_derived_signals.find(cname);
         if (derived_it != m_derived_signals.end()) {
@@ -618,7 +618,7 @@ namespace geopm
     double SysfsIOGroup::read_driver_signal(const std::string &canonical_name, int domain_idx) const
     {
         UniqueFd fd = open_resource_attribute(m_driver->attribute_path(canonical_name, domain_idx), false);
-        double read_value = m_driver->signal_parse(canonical_name)(read_resource_attribute_fd(fd.get()));
+        const double read_value = m_driver->signal_parse(canonical_name)(read_resource_attribute_fd(fd.get()));
         return read_value;
     }
 
@@ -635,14 +635,14 @@ namespace geopm
             return read_driver_signal(info.source_signal, domain_idx);
         };
         auto energy_signal = std::make_shared<LambdaSignal>(energy_fn, energy_fn);
-        DerivativeSignal derivative(time_signal, energy_signal, m_derivative_window, m_sleep_time);
+        const DerivativeSignal derivative(time_signal, energy_signal, m_derivative_window, m_sleep_time);
         return derivative.read();
     }
 
     // Write to the control immediately, bypassing write_batch()
     void SysfsIOGroup::write_control(const std::string &control_name, int domain_type, int domain_idx, double setting)
     {
-        std::string cname = check_request(__func__, "", control_name, domain_type, domain_idx);
+        const std::string cname = check_request(__func__, "", control_name, domain_type, domain_idx);
         UniqueFd fd = open_resource_attribute(m_driver->attribute_path(cname, domain_idx), true);
         write_resource_attribute_fd(fd.get(), m_driver->control_gen(cname)(setting));
     }
@@ -745,7 +745,7 @@ namespace geopm
             property = &m_signals.at(signal_name).get();
         }
         std::ostringstream result;
-        std::string cname = canonical_name(signal_name);
+        const std::string cname = canonical_name(signal_name);
         result << "    description: " << property->description << "\n"
                << ((signal_name != cname) ? "    alias_for: " + cname + "\n" : "")
                << "    units: " << IOGroup::units_to_string(property->units) << '\n'

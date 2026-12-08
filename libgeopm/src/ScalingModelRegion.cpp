@@ -39,7 +39,7 @@ namespace geopm
             m_array_len = (llc_size() / m_rank_per_node - m_llc_slop_size) / m_element_size; // Array is sized to fit 3 in the LLC with slop assuming one LLC per node
         }
 
-        size_t align = 4096;
+        const size_t align = 4096;
         for (auto &it : m_arrays) {
             it = make_aligned_buffer<double>(m_array_len, align, "ScalingModelRegion");
         }
@@ -64,7 +64,7 @@ namespace geopm
         bool do_cont = true;
         std::string contents;
         for (int cache_idx = 0; do_cont; ++cache_idx) {
-            std::ifstream fid(m_sysfs_cache_dir + "/index" + std::to_string(cache_idx) + "/size");
+            const std::ifstream fid(m_sysfs_cache_dir + "/index" + std::to_string(cache_idx) + "/size");
             if (fid.good()) {
                 std::stringstream ss;
                 ss << fid.rdbuf();
@@ -98,7 +98,7 @@ namespace geopm
 
     void ScalingModelRegion::run_atom(void)
     {
-        double scalar = 3.0;
+        const double scalar = 3.0;
 #ifdef GEOPM_ENABLE_OMPT
 #pragma omp parallel for
 #endif
@@ -120,20 +120,20 @@ namespace geopm
         geopm_prof_region("geopm_scaling_model_region_startup", GEOPM_REGION_HINT_IGNORE, &start_rid);
         geopm_prof_enter(start_rid);
         m_big_o = big_o_in;
-        size_t num_trial = 11;
-        size_t median_idx = num_trial / 2;
+        const size_t num_trial = 11;
+        const size_t median_idx = num_trial / 2;
         std::vector<double> atom_time(num_trial, 0.0);
         for (size_t trial_idx = 0; trial_idx != num_trial; ++trial_idx) {
             struct geopm_time_s time_0;
             geopm_time(&time_0);
-            size_t repeat = 10;
+            const size_t repeat = 10;
             for (size_t it = 0; it != repeat; ++it) {
                 run_atom();
             }
             atom_time[trial_idx] = geopm_time_since(&time_0) / repeat;
         }
         std::sort(atom_time.begin(), atom_time.end());
-        double median_atom_time = atom_time[median_idx];
+        const double median_atom_time = atom_time[median_idx];
         m_num_atom = big_o_in / median_atom_time;
         m_num_atom = m_num_atom ? m_num_atom : 1;
         m_norm = 1.0 / m_num_atom;

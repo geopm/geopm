@@ -26,7 +26,7 @@ namespace geopm
 
     std::vector<int> shared_object_version(void)
     {
-        geopm::Exception logic_error("geopm::plugin_load(): Could not parse GEOPM_ABI_VERSION: " GEOPM_ABI_VERSION,
+        const geopm::Exception logic_error("geopm::plugin_load(): Could not parse GEOPM_ABI_VERSION: " GEOPM_ABI_VERSION,
                                      GEOPM_ERROR_LOGIC, __FILE__, __LINE__);
         std::vector<int> abi_nums;
         try {

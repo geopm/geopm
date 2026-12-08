@@ -29,7 +29,7 @@ namespace geopm
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
         config_stream.seekg(0, std::ios::end);
-        size_t file_size = config_stream.tellg();
+        const size_t file_size = config_stream.tellg();
         if (file_size <= 0) {
             throw Exception("model_parse_config(): file empty or invalid: " + config_path,
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -41,7 +41,7 @@ namespace geopm
                              std::istreambuf_iterator<char>());
 
         std::string err;
-        Json root = Json::parse(config_string, err);
+        const Json root = Json::parse(config_string, err);
 
         if (!err.empty() || !root.is_object()) {
             throw Exception("model_parse_config(): malformed json configuration file",
@@ -51,8 +51,8 @@ namespace geopm
         std::vector<std::string> hostname;
         std::vector<double> imbalance;
         for (const auto &obj : root.object_items()) {
-            std::string key_string = obj.first;
-            Json val = obj.second;
+            const std::string key_string = obj.first;
+            const Json val = obj.second;
             if (key_string == "loop-count") {
                 if (val.is_number() && floor(val.number_value()) == val.number_value()) {
                     loop_count = val.number_value();
@@ -142,11 +142,11 @@ namespace geopm
             throw geopm::Exception("model_parse_config(): array length mismatch",
                                    GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        int num_host = hostname.size();
-        std::string this_hostname = geopm::hostname();
+        const int num_host = hostname.size();
+        const std::string this_hostname = geopm::hostname();
         for (int host_idx = 0; host_idx != num_host; ++host_idx) {
             if (hostname.at(host_idx) == this_hostname) {
-                int err = geopm_imbalancer_frac(imbalance.at(host_idx));
+                const int err = geopm_imbalancer_frac(imbalance.at(host_idx));
                 if (err) {
                     throw geopm::Exception("model_parse_confg(): imbalance fraction is negative",
                                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);

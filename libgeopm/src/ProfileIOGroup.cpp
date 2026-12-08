@@ -43,7 +43,7 @@ namespace geopm
         std::fill(m_per_cpu_sample[M_SIGNAL_REGION_HINT].begin(),
                   m_per_cpu_sample[M_SIGNAL_REGION_HINT].end(), NAN);
 
-        std::vector<std::pair<std::string, int> > aliases {
+        const std::vector<std::pair<std::string, int> > aliases {
             {"REGION_HASH", M_SIGNAL_REGION_HASH},
             {"REGION_HINT", M_SIGNAL_REGION_HINT},
             {"REGION_PROGRESS", M_SIGNAL_THREAD_PROGRESS},
@@ -116,7 +116,7 @@ namespace geopm
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
         m_is_pushed = true;
-        int signal_type = check_signal(signal_name, domain_type, domain_idx);
+        const int signal_type = check_signal(signal_name, domain_type, domain_idx);
 
         int signal_idx = 0;
         for (const auto &it : m_active_signal) {
@@ -165,7 +165,7 @@ namespace geopm
 
         for (int signal_type = M_SIGNAL_TIME_HINT_UNSET; signal_type < M_NUM_SIGNAL; ++signal_type) {
             if (m_do_read[signal_type]) {
-                uint64_t hint = signal_type_to_hint(signal_type);
+                const uint64_t hint = signal_type_to_hint(signal_type);
                 for (int idx = 0; idx < m_num_cpu; ++idx) {
                     m_per_cpu_sample[signal_type][idx] = m_application_sampler.cpu_hint_time(idx, hint);
                 }
@@ -230,8 +230,8 @@ namespace geopm
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
 
-        int cpu_idx = m_active_signal[signal_idx].domain_idx;
-        int signal_type = m_active_signal[signal_idx].signal_type;
+        const int cpu_idx = m_active_signal[signal_idx].domain_idx;
+        const int signal_type = m_active_signal[signal_idx].signal_type;
         GEOPM_DEBUG_ASSERT(cpu_idx >= 0 && cpu_idx < m_num_cpu,
                            "ProfileIOGroup:sample(): Signal was pushed with an "
                            "invalid cpu_idx");
@@ -249,8 +249,8 @@ namespace geopm
 
     double ProfileIOGroup::read_signal(const std::string &signal_name, int domain_type, int domain_idx)
     {
-        int signal_type = check_signal(signal_name, domain_type, domain_idx);
-        int cpu_idx = domain_idx;
+        const int signal_type = check_signal(signal_name, domain_type, domain_idx);
+        const int cpu_idx = domain_idx;
         double result = NAN;
         switch (signal_type) {
             case M_SIGNAL_REGION_HASH:
@@ -439,7 +439,7 @@ namespace geopm
             throw Exception("ProfileIOGroup::check_signal(): non-CPU domains are not supported",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        int cpu_idx = domain_idx;
+        const int cpu_idx = domain_idx;
         if (cpu_idx < 0 || cpu_idx >= m_platform_topo.num_domain(GEOPM_DOMAIN_CPU)) {
             throw Exception("ProfileIOGroup::check_signal(): domain index out of range",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);

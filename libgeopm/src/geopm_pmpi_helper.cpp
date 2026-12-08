@@ -100,7 +100,7 @@ extern "C" {
     uint64_t geopm_mpi_func_rid(const char *func_name)
     {
         uint64_t result = 0;
-        int err = geopm_prof_region(func_name, GEOPM_REGION_HINT_NETWORK, &result);
+        const int err = geopm_prof_region(func_name, GEOPM_REGION_HINT_NETWORK, &result);
         if (err) {
             result = 0;
         }
@@ -126,7 +126,7 @@ static int geopm_pmpi_init(const char *exec_name)
         gethostname(hostname, sizeof(hostname));
         printf("PID %d on %s ready for attach\n", getpid(), hostname);
         fflush(stdout);
-        volatile int cont = 0;
+        const volatile int cont = 0;
         while (!cont) {}
     }
 #endif
@@ -158,7 +158,7 @@ static int geopm_pmpi_init(const char *exec_name)
                 if (!err) {
                     err = geopm_ctl_run(g_ctl);
                 }
-                int err_final = MPI_Finalize();
+                const int err_final = MPI_Finalize();
                 err = err ? err : err_final;
                 exit(err);
             }
@@ -169,7 +169,7 @@ static int geopm_pmpi_init(const char *exec_name)
 
             int mpi_thread_level = 0;
             pthread_attr_t thread_attr;
-            int num_cpu = geopm_sched_num_cpu();
+            const int num_cpu = geopm_sched_num_cpu();
             cpu_set_t *cpu_set = CPU_ALLOC(num_cpu);
             if (nullptr == cpu_set) {
                 err = ENOMEM;
@@ -300,7 +300,7 @@ extern "C" {
         int tmp_err = 0;
         int pmpi_ctl = 0;
         int do_profile = 0;
-        geopm_time_s overhead_entry = geopm::time_curr();
+        const geopm_time_s overhead_entry = geopm::time_curr();
         err = geopm_env_pmpi_ctl(&pmpi_ctl);
         if (!err) {
             err = geopm_env_do_profile(&do_profile);
@@ -314,7 +314,7 @@ extern "C" {
         }
 
         if (!err && g_ctl && pmpi_ctl == geopm::Environment::M_CTL_PTHREAD) {
-            void *return_val = nullptr;
+            void *return_val = nullptr; // NOLINT(misc-const-correctness)  // pthread_join() requires void **
             err = pthread_join(g_ctl_thread, &return_val);
             err = err ? err : ((long)return_val);
         }

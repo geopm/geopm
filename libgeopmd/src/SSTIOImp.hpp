@@ -91,7 +91,7 @@ namespace geopm
                 size_t handled_commands = 0;
                 while (handled_commands < commands.size())
                 {
-                    size_t batch_size = std::min(
+                    const size_t batch_size = std::min(
                         static_cast<size_t>(m_batch_command_limit),
                         commands.size() - handled_commands);
 

@@ -50,10 +50,10 @@ namespace geopm
     {
         auto filtered = nan_filter(operand);
         double result = NAN;
-        size_t num_op = filtered.size();
+        const size_t num_op = filtered.size();
         if (num_op) {
-            size_t mid_idx = num_op / 2;
-            bool is_even = ((num_op % 2) == 0);
+            const size_t mid_idx = num_op / 2;
+            const bool is_even = ((num_op % 2) == 0);
             std::vector<double> operand_sorted(std::move(filtered));
             std::sort(operand_sorted.begin(), operand_sorted.end());
             result = operand_sorted[mid_idx];
@@ -156,9 +156,9 @@ namespace geopm
             for (auto &it : operand_squared) {
                 it *= it;
             }
-            double sum_squares = Agg::sum(operand_squared);
-            double aa = 1.0 / (filtered.size() - 1);
-            double bb = aa / filtered.size();
+            const double sum_squares = Agg::sum(operand_squared);
+            const double aa = 1.0 / (filtered.size() - 1);
+            const double bb = aa / filtered.size();
             result = std::sqrt(aa * sum_squares - bb * sum_squared);
         }
         else if (filtered.size() == 1) {

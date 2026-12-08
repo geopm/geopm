@@ -49,7 +49,7 @@ namespace geopm
         , m_dbus_interface("io.github.geopm")
         , m_dbus_timeout_usec(0)
     {
-        int err = sd_bus_open_system(&m_bus);
+        const int err = sd_bus_open_system(&m_bus);
         if (err < 0) {
             throw Exception("ServiceProxy: Failed to open system bus",
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
@@ -69,7 +69,7 @@ namespace geopm
         sd_bus_message *bus_reply = nullptr;
         sd_bus_error bus_error = SD_BUS_ERROR_NULL;
         auto bus_error_ptr = create_bus_error_ptr(&bus_error);
-        int err = sd_bus_call(m_bus,
+        const int err = sd_bus_call(m_bus,
                               message->get_sd_ptr(),
                               m_dbus_timeout_usec,
                               &bus_error,
@@ -84,7 +84,7 @@ namespace geopm
         sd_bus_error bus_error = SD_BUS_ERROR_NULL;
         auto bus_error_ptr = create_bus_error_ptr(&bus_error);
         sd_bus_message *bus_reply = nullptr;
-        int err = sd_bus_call_method(m_bus,
+        const int err = sd_bus_call_method(m_bus,
                                      m_dbus_destination,
                                      m_dbus_path,
                                      m_dbus_interface,
@@ -105,7 +105,7 @@ namespace geopm
         sd_bus_error bus_error = SD_BUS_ERROR_NULL;
         auto bus_error_ptr = create_bus_error_ptr(&bus_error);
         sd_bus_message *bus_reply = nullptr;
-        int err = sd_bus_call_method(m_bus,
+        const int err = sd_bus_call_method(m_bus,
                                      m_dbus_destination,
                                      m_dbus_path,
                                      m_dbus_interface,
@@ -128,7 +128,7 @@ namespace geopm
         sd_bus_error bus_error = SD_BUS_ERROR_NULL;
         auto bus_error_ptr = create_bus_error_ptr(&bus_error);
         sd_bus_message *bus_reply = nullptr;
-        int err = sd_bus_call_method(m_bus,
+        const int err = sd_bus_call_method(m_bus,
                                      m_dbus_destination,
                                      m_dbus_path,
                                      m_dbus_interface,
@@ -148,7 +148,7 @@ namespace geopm
         sd_bus_error bus_error = SD_BUS_ERROR_NULL;
         auto bus_error_ptr = create_bus_error_ptr(&bus_error);
         sd_bus_message *bus_reply = nullptr;
-        int err = sd_bus_call_method(m_bus,
+        const int err = sd_bus_call_method(m_bus,
                                      m_dbus_destination,
                                      m_dbus_path,
                                      m_dbus_interface,
@@ -168,7 +168,7 @@ namespace geopm
         sd_bus_error bus_error = SD_BUS_ERROR_NULL;
         auto bus_error_ptr = create_bus_error_ptr(&bus_error);
         sd_bus_message *bus_reply = nullptr;
-        int err = sd_bus_call_method(m_bus,
+        const int err = sd_bus_call_method(m_bus,
                                      m_dbus_destination,
                                      m_dbus_path,
                                      m_dbus_interface,
@@ -185,7 +185,7 @@ namespace geopm
         const std::string &member)
     {
         sd_bus_message *bus_message = nullptr;
-        int err = sd_bus_message_new_method_call(m_bus,
+        const int err = sd_bus_message_new_method_call(m_bus,
                                                  &bus_message,
                                                  m_dbus_destination,
                                                  m_dbus_path,

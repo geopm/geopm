@@ -90,16 +90,16 @@ namespace geopm
             if (trl_mode_it != items.end()) {
                 auto begin_bit = (int)(trl_mode_it->second["begin_bit"].number_value());
                 auto end_bit = (int)(trl_mode_it->second["end_bit"].number_value());
-                int function = MSR::string_to_function(
+                const int function = MSR::string_to_function(
                     trl_mode_it->second["function"].string_value());
-                double scalar = trl_mode_it->second["scalar"].number_value();
+                const double scalar = trl_mode_it->second["scalar"].number_value();
 
-                int num_domain = topo.num_domain(domain_type);
+                const int num_domain = topo.num_domain(domain_type);
                 int num_domain_with_writable_trl = 0;
                 for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
-                    std::set<int> cpus = topo.domain_nested(
+                    const std::set<int> cpus = topo.domain_nested(
                         GEOPM_DOMAIN_CPU, domain_type, domain_idx);
-                    int cpu_idx = *(cpus.begin());
+                    const int cpu_idx = *(cpus.begin());
                     auto platform_info_msr = std::make_shared<RawMSRSignal>(
                         msrio, cpu_idx, platform_info_offset);
                     auto trl_mode_signal = geopm::make_unique<MSRFieldSignal>(
@@ -189,8 +189,8 @@ namespace geopm
         auto custom_files = msr_data_files(EMIT_CONFIG_DEPRECATION_WARNING);
         for (const auto &filename : custom_files) {
             try {
-                SecurePath sp (filename);
-                std::string data = read_file(sp.secure_path());
+                const SecurePath sp (filename);
+                const std::string data = read_file(sp.secure_path());
                 parse_json_msrs(data);
             }
             catch (const geopm::Exception &ex) {
@@ -202,9 +202,9 @@ namespace geopm
         // the initializer if we want to use read_signal to determine capabilities
         // If HWP is not enabled, prune all related signals/controls
         if (m_cpuid->is_hwp_supported()) {
-            std::string signal_name = "MSR::PM_ENABLE:HWP_ENABLE";
-            int domain = signal_domain_type(signal_name);
-            int num_domain = m_platform_topo.num_domain(domain);
+            const std::string signal_name = "MSR::PM_ENABLE:HWP_ENABLE";
+            const int domain = signal_domain_type(signal_name);
+            const int num_domain = m_platform_topo.num_domain(domain);
             double pkg_enable = 0.0;
             for (int dom_idx = 0; dom_idx < num_domain; ++dom_idx) {
                 try {
@@ -382,14 +382,14 @@ namespace geopm
 
     void MSRIOGroup::register_temperature_signals(void)
     {
-        std::string max_name = "MSR::TEMPERATURE_TARGET:PROCHOT_MIN";
+        const std::string max_name = "MSR::TEMPERATURE_TARGET:PROCHOT_MIN";
         auto max_it = m_signal_available.find(max_name);
         if (max_it == m_signal_available.end()) {
             throw Exception("MSRIOGroup::register_temperature_signals(): " +
                             max_name + " not found",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        int max_domain = max_it->second.domain;
+        const int max_domain = max_it->second.domain;
         // mapping of high-level signal name to description and
         // underlying digital readout MSR
         struct temp_data
@@ -398,25 +398,25 @@ namespace geopm
             std::string description;
             std::string msr_name;
         };
-        std::vector<temp_data> temp_signals {
+        const std::vector<temp_data> temp_signals {
             {"CPU_CORE_TEMPERATURE", "Core temperature", "MSR::THERM_STATUS:DIGITAL_READOUT"},
             {"CPU_PACKAGE_TEMPERATURE", "Package temperature", "MSR::PACKAGE_THERM_STATUS:DIGITAL_READOUT"}
         };
         for (const auto &ts : temp_signals) {
-            std::string signal_name = ts.temp_name;
-            std::string msr_name = ts.msr_name;
+            const std::string signal_name = ts.temp_name;
+            const std::string msr_name = ts.msr_name;
             auto read_it = m_signal_available.find(msr_name);
             if (max_it != m_signal_available.end() &&
                 read_it != m_signal_available.end()) {
                 auto readings = read_it->second.signals;
-                int read_domain = read_it->second.domain;
-                int num_domain = m_platform_topo.num_domain(read_domain);
+                const int read_domain = read_it->second.domain;
+                const int num_domain = m_platform_topo.num_domain(read_domain);
                 GEOPM_DEBUG_ASSERT(num_domain == (int)readings.size(),
                                    "size of domain for " + msr_name +
                                    " does not match number of signals available.");
                 std::vector<std::shared_ptr<Signal> > result(num_domain);
                 for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
-                    int max_idx = *m_platform_topo.domain_nested(max_domain, read_domain, domain_idx).begin();
+                    const int max_idx = *m_platform_topo.domain_nested(max_domain, read_domain, domain_idx).begin();
                     auto max = max_it->second.signals[max_idx];
                     auto sub = readings[domain_idx];
                     result[domain_idx] = std::make_shared<DifferenceSignal>(max, sub);
@@ -437,8 +437,8 @@ namespace geopm
     void MSRIOGroup::register_power_signals(void)
     {
         // register time signal; domain board
-        std::string time_name = "MSR::TIME";
-        std::shared_ptr<Signal> time_sig = std::make_shared<TimeSignal>(m_time_zero, m_time_batch);
+        const std::string time_name = "MSR::TIME";
+        const std::shared_ptr<Signal> time_sig = std::make_shared<TimeSignal>(m_time_zero, m_time_batch);
         m_signal_available[time_name] = {std::vector<std::shared_ptr<Signal> >({time_sig}),
                                          GEOPM_DOMAIN_BOARD,
                                          IOGroup::M_UNITS_SECONDS,
@@ -456,7 +456,7 @@ namespace geopm
             std::string description;
             std::string msr_name;
         };
-        std::vector<power_data> power_signals {
+        const std::vector<power_data> power_signals {
             {"MSR::CPU_POWER",
              "Average package power over 40 ms or 8 control loop iterations.",
              "MSR::PKG_ENERGY_STATUS:ENERGY"},
@@ -468,13 +468,13 @@ namespace geopm
              "MSR::PLATFORM_ENERGY_STATUS:ENERGY"}
         };
         for (const auto &ps : power_signals) {
-            std::string signal_name = ps.power_name;
-            std::string msr_name = ps.msr_name;
+            const std::string signal_name = ps.power_name;
+            const std::string msr_name = ps.msr_name;
             auto read_it = m_signal_available.find(msr_name);
             if (read_it != m_signal_available.end()) {
                 auto readings = read_it->second.signals;
-                int energy_domain = read_it->second.domain;
-                int num_domain = m_platform_topo.num_domain(energy_domain);
+                const int energy_domain = read_it->second.domain;
+                const int num_domain = m_platform_topo.num_domain(energy_domain);
                 GEOPM_DEBUG_ASSERT(num_domain == (int)readings.size(),
                                    "size of domain for " + msr_name +
                                    " does not match number of signals available.");
@@ -518,10 +518,10 @@ namespace geopm
             throw Exception("MSRIOGroup::" + std::string(__func__) + "(): MSR::TIME signal unavailable",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        std::shared_ptr<Signal> time_sig = time_it->second.signals.at(0);
+        const std::shared_ptr<Signal> time_sig = time_it->second.signals.at(0);
 
-        int derivative_window = 8;
-        double sleep_time = 0.005;  // 5000 us
+        const int derivative_window = 8;
+        const double sleep_time = 0.005;  // 5000 us
 
         // Mapping of high-level signal name to description and
         // underlying CNT MSRs.  The domain will match that of the
@@ -533,7 +533,7 @@ namespace geopm
             std::string msr_name;
         };
 
-        std::vector<cnt_data> cnt_signals {
+        const std::vector<cnt_data> cnt_signals {
             {"MSR::PCNT_RATE",
                     "Average cpu pcnt rate over 8 control loop iterations (40ms if using geopmread)",
                     "MSR::PPERF:PCNT"},
@@ -549,13 +549,13 @@ namespace geopm
         // in testing this resulted in a noisy signal, so the derivative class
         // is used.
         for (const auto &ps : cnt_signals) {
-            std::string signal_name = ps.cnt_name;
-            std::string msr_name = ps.msr_name;
+            const std::string signal_name = ps.cnt_name;
+            const std::string msr_name = ps.msr_name;
             auto read_it = m_signal_available.find(msr_name);
             if (read_it != m_signal_available.end()) {
                 auto readings = read_it->second.signals;
-                int cnt_domain = read_it->second.domain;
-                int num_domain = m_platform_topo.num_domain(cnt_domain);
+                const int cnt_domain = read_it->second.domain;
+                const int num_domain = m_platform_topo.num_domain(cnt_domain);
                 GEOPM_DEBUG_ASSERT(num_domain == (int)readings.size(),
                                    "size of domain for " + msr_name +
                                    " does not match number of signals available.");
@@ -585,12 +585,12 @@ namespace geopm
         }
 
         // This block provides the ratio of PCNT_RATE over ACNT_RATE.
-        std::string signal_name = "MSR::CPU_SCALABILITY_RATIO";
-        std::string msr_name = "MSR::PCNT_RATE";
+        const std::string signal_name = "MSR::CPU_SCALABILITY_RATIO";
+        const std::string msr_name = "MSR::PCNT_RATE";
         auto read_it = signal_hidden.find(msr_name);
         if (read_it != signal_hidden.end()) {
-            int cnt_domain = read_it->second.domain;
-            int num_domain = m_platform_topo.num_domain(cnt_domain);
+            const int cnt_domain = read_it->second.domain;
+            const int num_domain = m_platform_topo.num_domain(cnt_domain);
             GEOPM_DEBUG_ASSERT(num_domain == (int)read_it->second.signals.size(),
                                "size of domain for " + msr_name +
                                " does not match number of signals available.");
@@ -625,7 +625,7 @@ namespace geopm
     void MSRIOGroup::register_rdt_signals(void)
     {
         // It may be necessary to wrap the initial rdt() call in this check
-        int domain = signal_domain_type("MSR::MISC_ENABLE:LIMIT_CPUID_MAXVAL");
+        const int domain = signal_domain_type("MSR::MISC_ENABLE:LIMIT_CPUID_MAXVAL");
         int num_domain = m_platform_topo.num_domain(domain);
         bool disable = false;
         for (int dom_idx = 0; dom_idx < num_domain; ++dom_idx) {
@@ -642,7 +642,7 @@ namespace geopm
         auto read_it = m_signal_available.find(msr_name);
         if (read_it != m_signal_available.end()) {
             auto readings = read_it->second.signals;
-            int ctr_domain = read_it->second.domain;
+            const int ctr_domain = read_it->second.domain;
             num_domain = m_platform_topo.num_domain(ctr_domain);
             GEOPM_DEBUG_ASSERT(num_domain == (int)readings.size(),
                                "size of domain for " + msr_name +
@@ -670,7 +670,7 @@ namespace geopm
             throw Exception("MSRIOGroup::" + std::string(__func__) + "(): MSR::TIME signal unavailable",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        std::shared_ptr<Signal> time_sig = time_it->second.signals.at(0);
+        const std::shared_ptr<Signal> time_sig = time_it->second.signals.at(0);
 
         msr_name = "MSR::QM_CTR_SCALED";
         signal_name = "MSR::QM_CTR_SCALED_RATE";
@@ -678,7 +678,7 @@ namespace geopm
         read_it = m_signal_available.find(msr_name);
         if (read_it != m_signal_available.end()) {
             auto readings = read_it->second.signals;
-            int ctr_domain = read_it->second.domain;
+            const int ctr_domain = read_it->second.domain;
             num_domain = m_platform_topo.num_domain(ctr_domain);
             GEOPM_DEBUG_ASSERT(num_domain == (int)readings.size(),
                                "size of domain for " + msr_name +
@@ -774,7 +774,7 @@ namespace geopm
 
         GEOPM_DEBUG_ASSERT(m_signal_available.at(signal_name).signals.size() == (size_t)m_platform_topo.num_domain(domain_type),
                            "Signal " + signal_name + " not correctly scoped to number of domains.");
-        std::shared_ptr<Signal> signal = m_signal_available.at(signal_name).signals[domain_idx];
+        const std::shared_ptr<Signal> signal = m_signal_available.at(signal_name).signals[domain_idx];
         // Check if signal was already pushed
         for (size_t ii = 0; !is_found && ii < m_signal_pushed.size(); ++ii) {
             GEOPM_DEBUG_ASSERT(m_signal_pushed[ii] != nullptr,
@@ -819,7 +819,7 @@ namespace geopm
         bool is_found = false;
         GEOPM_DEBUG_ASSERT(m_control_available.at(control_name).controls.size() == (size_t)m_platform_topo.num_domain(domain_type),
                            "Control " + control_name + " not correctly scoped to number of domains.");
-        std::shared_ptr<Control> control = m_control_available.at(control_name).controls[domain_idx];
+        const std::shared_ptr<Control> control = m_control_available.at(control_name).controls[domain_idx];
         // Check if control was already pushed
         for (size_t ii = 0; !is_found && ii < m_control_pushed.size(); ++ii) {
             GEOPM_DEBUG_ASSERT(m_control_pushed[ii] != nullptr,
@@ -836,11 +836,11 @@ namespace geopm
             control->setup_batch();
 
             if (control_name == "CPU_POWER_LIMIT_CONTROL" || control_name == "MSR::PKG_POWER_LIMIT:PL1_POWER_LIMIT") {
-                int enable_idx = push_control("MSR::PKG_POWER_LIMIT:PL1_LIMIT_ENABLE", domain_type, domain_idx);
+                const int enable_idx = push_control("MSR::PKG_POWER_LIMIT:PL1_LIMIT_ENABLE", domain_type, domain_idx);
                 m_power_control_enable_idx[result] = enable_idx;
             }
             else if (control_name == "BOARD_POWER_LIMIT_CONTROL" || control_name == "MSR::PLATFORM_POWER_LIMIT:PL1_POWER_LIMIT") {
-                int enable_idx = push_control("MSR::PLATFORM_POWER_LIMIT:PL1_LIMIT_ENABLE", domain_type, domain_idx);
+                const int enable_idx = push_control("MSR::PLATFORM_POWER_LIMIT:PL1_LIMIT_ENABLE", domain_type, domain_idx);
                 m_power_control_enable_idx[result] = enable_idx;
             }
         }
@@ -896,7 +896,7 @@ namespace geopm
         auto it = m_power_control_enable_idx.find(control_idx);
         if (it != m_power_control_enable_idx.end()) {
             // If setting power limit to 0, disable the limit-enable bit, otherwise enable the bit
-            double enable_val = (setting != 0.0) ? 1.0 : 0.0;
+            const double enable_val = (setting != 0.0) ? 1.0 : 0.0;
             m_control_pushed[it->second]->adjust(enable_val);
         }
 
@@ -918,7 +918,7 @@ namespace geopm
             throw Exception("MSRIOGroup::read_signal(): domain_idx out of range",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        std::shared_ptr<Signal> ref_sig = m_signal_available.at(signal_name).signals[domain_idx];
+        const std::shared_ptr<Signal> ref_sig = m_signal_available.at(signal_name).signals[domain_idx];
         return ref_sig->read();
     }
 
@@ -941,14 +941,14 @@ namespace geopm
         }
 
         if (control_name == "CPU_POWER_LIMIT_CONTROL" || control_name == "MSR::PKG_POWER_LIMIT:PL1_POWER_LIMIT") {
-            double enable_val = (setting != 0.0) ? 1.0 : 0.0;
+            const double enable_val = (setting != 0.0) ? 1.0 : 0.0;
             write_control("MSR::PKG_POWER_LIMIT:PL1_LIMIT_ENABLE", domain_type, domain_idx, enable_val);
         }
         else if (control_name == "BOARD_POWER_LIMIT_CONTROL" || control_name == "MSR::PLATFORM_POWER_LIMIT:PL1_POWER_LIMIT") {
-            double enable_val = (setting != 0.0) ? 1.0 : 0.0;
+            const double enable_val = (setting != 0.0) ? 1.0 : 0.0;
             write_control("MSR::PLATFORM_POWER_LIMIT:PL1_LIMIT_ENABLE", domain_type, domain_idx, enable_val);
         }
-        std::shared_ptr<Control> control = m_control_available.at(control_name).controls[domain_idx];
+        const std::shared_ptr<Control> control = m_control_available.at(control_name).controls[domain_idx];
         control->write(setting);
     }
 
@@ -974,11 +974,11 @@ namespace geopm
 
     int MSRIOGroup::cpuid(void)
     {
-        static geopm::DeprecationWarning warn(__func__, "use Cpuid->cpuid() instead");
+        static const geopm::DeprecationWarning warn(__func__, "use Cpuid->cpuid() instead");
 #ifndef GEOPM_ENABLE_CPUID
         return 0;
 #else
-        uint32_t key = 1; //processor features
+        const uint32_t key = 1; //processor features
         uint32_t proc_info = 0;
         uint32_t model = 0;
         uint32_t family = 0;
@@ -1070,8 +1070,8 @@ namespace geopm
     void MSRIOGroup::check_control_pwrite(void)
     {
         try {
-            std::string test_control = "MSR::PERF_GLOBAL_CTRL:EN_FIXED_CTR0";
-            double value = read_signal(test_control, GEOPM_DOMAIN_CPU, 0);
+            const std::string test_control = "MSR::PERF_GLOBAL_CTRL:EN_FIXED_CTR0";
+            const double value = read_signal(test_control, GEOPM_DOMAIN_CPU, 0);
             write_control(test_control, GEOPM_DOMAIN_CPU, 0, value);
         }
         catch (const Exception &ex) {
@@ -1250,7 +1250,7 @@ namespace geopm
     {
         std::set<std::string> data_files;
         // search path for additional json files to parse
-        std::string env_msr_config_path(geopm::get_env("GEOPM_MSR_CONFIG_PATH"));
+        const std::string env_msr_config_path(geopm::get_env("GEOPM_MSR_CONFIG_PATH"));
         std::vector<std::string> config_dir_paths {GEOPM_CONFIG_PATH};
         if (!env_msr_config_path.empty()) {
             std::vector<std::string> dirs = string_split(env_msr_config_path, ":");
@@ -1262,7 +1262,7 @@ namespace geopm
         }
 
         // TODO some time after 3.0: Remove the deprecated GEOPM_PLUGIN_PATH check
-        std::string env_plugin_path(geopm::get_env("GEOPM_PLUGIN_PATH"));
+        const std::string env_plugin_path(geopm::get_env("GEOPM_PLUGIN_PATH"));
         std::vector<std::string> plugin_paths {GEOPM_DEFAULT_PLUGIN_PATH};
         if (!env_plugin_path.empty()) {
             std::vector<std::string> dirs = string_split(env_plugin_path, ":");
@@ -1303,7 +1303,7 @@ namespace geopm
             // Check the CPU frequency driver
             try {
                 scaling_driver = geopm::read_file("/sys/devices/system/cpu/cpu0/cpufreq/scaling_driver");
-                size_t cr_pos = scaling_driver.find('\n');
+                const size_t cr_pos = scaling_driver.find('\n');
                 scaling_driver = scaling_driver.substr(0, cr_pos);
                 if (scaling_driver != "acpi-cpufreq") {
                     do_print_warning = true;
@@ -1316,7 +1316,7 @@ namespace geopm
             // Check the CPU frequency governor
             try {
                 scaling_governor = geopm::read_file("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor");
-                size_t cr_pos = scaling_governor.find('\n');
+                const size_t cr_pos = scaling_governor.find('\n');
                 scaling_governor = scaling_governor.substr(0, cr_pos);
                 if (scaling_governor != "performance" && scaling_governor != "userspace") {
                     do_print_warning = true;
@@ -1340,7 +1340,7 @@ namespace geopm
             "CPU_POWER_LIMIT_CONTROL",
             "MSR::PKG_POWER_LIMIT:PL1_POWER_LIMIT"};
         static bool do_check_rapl_lock = true;
-        static std::string rapl_error = "Unable to control power when RAPL lock bit is set."
+        static const std::string rapl_error = "Unable to control power when RAPL lock bit is set."
                                         "  Check BIOS settings to ensure RAPL is enabled.";
 
         if (do_check_rapl_lock &&
@@ -1355,7 +1355,7 @@ namespace geopm
             "BOARD_POWER_LIMIT_CONTROL",
             "MSR::PLATFORM_POWER_LIMIT:PL1_POWER_LIMIT"};
         static bool do_check_platform_rapl_lock = true;
-        static std::string platform_rapl_error = "Unable to control platform power when PLATFORM RAPL lock bit is set."
+        static const std::string platform_rapl_error = "Unable to control platform power when PLATFORM RAPL lock bit is set."
                                                  "  Check BIOS settings to ensure RAPL is enabled.";
 
         if (do_check_platform_rapl_lock &&
@@ -1369,8 +1369,8 @@ namespace geopm
 
     void MSRIOGroup::check_control_lock(const std::string &lock_name, const std::string &error) {
         bool lock = false;
-        int domain = signal_domain_type(lock_name);
-        int num_domain = m_platform_topo.num_domain(domain);
+        const int domain = signal_domain_type(lock_name);
+        const int num_domain = m_platform_topo.num_domain(domain);
         for (int dom_idx = 0; dom_idx < num_domain; ++dom_idx) {
             lock |= (bool)read_signal(lock_name, domain, dom_idx);
         }
@@ -1407,13 +1407,13 @@ namespace geopm
         }
         // check for required keys
         for (const auto &key_check : required_key_map) {
-            std::string key = key_check.first;
-            json_checker key_param = key_check.second;
+            const std::string key = key_check.first;
+            const json_checker key_param = key_check.second;
             if (items.find(key) == items.end()) {
                 throw Exception("MSRIOGroup::" + std::string(__func__) + "(): \"" + key + "\" key is required " + loc_message,
                                 GEOPM_ERROR_INVALID, __FILE__, __LINE__);
             }
-            Json obj = root[key];
+            const Json obj = root[key];
             if (obj.type() != key_param.json_type || !key_param.is_valid(obj)) {
                 throw Exception("MSRIOGroup::" + std::string(__func__) + "(): \"" + key + "\" " + key_param.message + " " + loc_message,
                                 GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -1421,10 +1421,10 @@ namespace geopm
         }
         // check optional keys
         for (const auto &key_check : optional_key_map) {
-            std::string key = key_check.first;
-            json_checker key_param = key_check.second;
+            const std::string key = key_check.first;
+            const json_checker key_param = key_check.second;
             if (items.find(key) != items.end()) {
-                Json obj = root[key];
+                const Json obj = root[key];
                 if (obj.type() != key_param.json_type || !key_param.is_valid(obj)) {
                     throw Exception("MSRIOGroup::" + std::string(__func__) + "(): \"" + key + "\" " + key_param.message + " " + loc_message,
                                     GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -1477,7 +1477,7 @@ namespace geopm
 
     void MSRIOGroup::check_top_level(const Json &root)
     {
-        std::map<std::string, json_checker> top_level_keys = {
+        const std::map<std::string, json_checker> top_level_keys = {
             {"msrs", {Json::OBJECT, json_check_null_func, "must be an object"}}
         };
         check_expected_key_values(root, top_level_keys, {}, "at top level");
@@ -1490,7 +1490,7 @@ namespace geopm
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
         // expected keys for msr
-        std::map<std::string, json_checker> msr_keys = {
+        const std::map<std::string, json_checker> msr_keys = {
                 {"offset", {Json::STRING, json_check_is_valid_offset, "must be a hex string and non-zero"}},
                 {"domain", {Json::STRING, json_check_is_valid_domain, "must be a valid domain string"}},
                 {"fields", {Json::OBJECT, json_check_null_func, "must be an object"}}
@@ -1508,7 +1508,7 @@ namespace geopm
         }
 
         // expected keys for bitfield
-        std::map<std::string, json_checker> field_checker {
+        const std::map<std::string, json_checker> field_checker {
             {"begin_bit", {Json::NUMBER, json_check_is_integer, "must be an integer"}},
             {"end_bit", {Json::NUMBER, json_check_is_integer, "must be an integer"}},
             {"function", {Json::STRING, json_check_null_func, "must be a valid function string"}},
@@ -1518,7 +1518,7 @@ namespace geopm
             {"behavior", {Json::STRING, json_check_null_func, "must be a valid behavior string"}},
             {"aggregation", {Json::STRING, json_check_is_valid_aggregation, "must be a valid aggregation function name"}}
         };
-        std::map<std::string, json_checker> optional_field_checker {
+        const std::map<std::string, json_checker> optional_field_checker {
             {"description", {Json::STRING, json_check_null_func, "must be a string"}}
         };
         check_expected_key_values(msr_field, field_checker, optional_field_checker,
@@ -1528,8 +1528,8 @@ namespace geopm
     void MSRIOGroup::add_raw_msr_signal(const std::string &msr_name, int domain_type,
                                         uint64_t msr_offset)
     {
-        std::string raw_msr_signal_name = M_NAME_PREFIX + msr_name + "#";
-        int num_domain = m_platform_topo.num_domain(domain_type);
+        const std::string raw_msr_signal_name = M_NAME_PREFIX + msr_name + "#";
+        const int num_domain = m_platform_topo.num_domain(domain_type);
 #ifdef GEOPM_DEBUG
         if (num_domain == 0) {
             std::cerr << "Warning: <geopm> no components in domain for MSR "
@@ -1539,9 +1539,9 @@ namespace geopm
         std::vector<std::shared_ptr<Signal> > result;
         for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
             // get index of a single representative CPU for this domain
-            std::set<int> cpus = m_platform_topo.domain_nested(GEOPM_DOMAIN_CPU,
+            const std::set<int> cpus = m_platform_topo.domain_nested(GEOPM_DOMAIN_CPU,
                                                                domain_type, domain_idx);
-            int cpu_idx = *(cpus.begin());
+            const int cpu_idx = *(cpus.begin());
             std::shared_ptr<Signal> raw_msr =
                 std::make_shared<RawMSRSignal>(m_msrio, cpu_idx, msr_offset);
             result.push_back(std::move(raw_msr));
@@ -1567,8 +1567,8 @@ namespace geopm
                                           int behavior,
                                           const std::function<std::string(double)> &format_function)
     {
-        std::string raw_msr_signal_name = M_NAME_PREFIX + msr_name + "#";
-        int num_domain = m_platform_topo.num_domain(domain_type);
+        const std::string raw_msr_signal_name = M_NAME_PREFIX + msr_name + "#";
+        const int num_domain = m_platform_topo.num_domain(domain_type);
         std::vector<std::shared_ptr<Signal> > result_field_signal;
         for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
             auto raw_msr = m_signal_available.at(raw_msr_signal_name).signals[domain_idx];
@@ -1595,12 +1595,12 @@ namespace geopm
                                            int function, double scalar, int units,
                                            const std::string &description)
     {
-        int num_domain = m_platform_topo.num_domain(domain_type);
+        const int num_domain = m_platform_topo.num_domain(domain_type);
         std::vector<std::shared_ptr<Control> > result_field_control;
         try {
             for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
                 std::vector<std::shared_ptr<Control> > cpu_controls;
-                std::set<int> cpus = m_platform_topo.domain_nested(GEOPM_DOMAIN_CPU,
+                const std::set<int> cpus = m_platform_topo.domain_nested(GEOPM_DOMAIN_CPU,
                                                                    domain_type, domain_idx);
                 for (auto cpu_idx : cpus) {
                     cpu_controls.push_back(std::make_shared<MSRFieldControl>(
@@ -1629,7 +1629,7 @@ namespace geopm
     void MSRIOGroup::parse_json_msrs(const std::string &str)
     {
         std::string err;
-        Json root = Json::parse(str, err);
+        const Json root = Json::parse(str, err);
         if (!err.empty() || !root.is_object()) {
             throw Exception("MSRIOGroup::" + std::string(__func__) + "(): detected a malformed json string: " + err,
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -1651,36 +1651,36 @@ namespace geopm
         }
 
         for (const auto &msr : msr_obj) {
-            std::string msr_name = msr.first;
-            Json msr_root = msr.second;
+            const std::string msr_name = msr.first;
+            const Json msr_root = msr.second;
             check_msr_root(msr_root, msr_name);
 
             auto msr_data = msr_root.object_items();
-            uint64_t msr_offset = std::stoull(msr_data["offset"].string_value(), nullptr, 16);
-            int domain_type = PlatformTopo::domain_name_to_type(msr_data["domain"].string_value());
+            const uint64_t msr_offset = std::stoull(msr_data["offset"].string_value(), nullptr, 16);
+            const int domain_type = PlatformTopo::domain_name_to_type(msr_data["domain"].string_value());
 
             add_raw_msr_signal(msr_name, domain_type, msr_offset);
 
             /// Validate fields within MSR
             auto fields_obj = msr_data["fields"].object_items();
             for (const auto &field : fields_obj) {
-                std::string field_name = field.first;
-                Json field_root = field.second;
-                std::string msr_field_name = msr_name + ":" + field_name;
-                std::string sig_ctl_name = M_NAME_PREFIX + msr_field_name;
+                const std::string field_name = field.first;
+                const Json field_root = field.second;
+                const std::string msr_field_name = msr_name + ":" + field_name;
+                const std::string sig_ctl_name = M_NAME_PREFIX + msr_field_name;
 
                 check_msr_field(field_root, msr_name, field_name);
 
                 // field is valid, add to list
                 auto field_data = field.second.object_items();
-                int begin_bit = (int)(field_data["begin_bit"].number_value());
+                const int begin_bit = (int)(field_data["begin_bit"].number_value());
                 int end_bit = (int)(field_data["end_bit"].number_value());
-                int function = MSR::string_to_function(field_data["function"].string_value());
-                double scalar = field_data["scalar"].number_value();
-                int units = IOGroup::string_to_units(field_data["units"].string_value());
+                const int function = MSR::string_to_function(field_data["function"].string_value());
+                const double scalar = field_data["scalar"].number_value();
+                const int units = IOGroup::string_to_units(field_data["units"].string_value());
                 bool is_control = field_data["writeable"].bool_value();
                 int behavior = IOGroup::string_to_behavior(field_data["behavior"].string_value());
-                std::string agg_function = field_data["aggregation"].string_value();
+                const std::string agg_function = field_data["aggregation"].string_value();
                 // optional fields
                 std::string description = M_DEFAULT_DESCRIPTION;
                 if (field_data.find("description") != field_data.end()) {
@@ -1742,7 +1742,7 @@ namespace geopm
                                                std::shared_ptr<MSRIO> msrio)
     {
         std::string err;
-        Json root = Json::parse(str, err);
+        const Json root = Json::parse(str, err);
         if (!err.empty() || !root.is_object()) {
             throw Exception("MSRIOGroup::" + std::string(__func__) + "(): detected a malformed json string: " + err,
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -1764,25 +1764,25 @@ namespace geopm
         }
 
         for (const auto &msr : msr_obj) {
-            std::string msr_name = msr.first;
-            Json msr_root = msr.second;
+            const std::string msr_name = msr.first;
+            const Json msr_root = msr.second;
 
             check_msr_root(msr_root, msr_name);
 
             auto msr_data = msr.second.object_items();
-            uint64_t msr_offset = std::stoull(msr_data["offset"].string_value(), nullptr, 16);
+            const uint64_t msr_offset = std::stoull(msr_data["offset"].string_value(), nullptr, 16);
             auto fields_obj = msr_data["fields"].object_items();
             uint64_t combined_write_mask = 0;
             for (const auto &field : fields_obj) {
-                std::string field_name = field.first;
-                Json field_root = field.second;
-                std::string msr_field_name = msr_name + ":" + field_name;
+                const std::string field_name = field.first;
+                const Json field_root = field.second;
+                const std::string msr_field_name = msr_name + ":" + field_name;
 
                 check_msr_field(field_root, msr_name, field_name);
 
                 auto field_data = field.second.object_items();
-                int begin_bit = (int)(field_data["begin_bit"].number_value());
-                int end_bit = (int)(field_data["end_bit"].number_value());
+                const int begin_bit = (int)(field_data["begin_bit"].number_value());
+                const int end_bit = (int)(field_data["end_bit"].number_value());
                 bool is_control = field_data["writeable"].bool_value();
 
                 if (is_trl_writable &&
@@ -1804,9 +1804,9 @@ namespace geopm
     {
         std::map<uint64_t, std::string> offset_result_map;
         for (const auto &kv : allowlist_data) {
-            uint64_t msr_offset = kv.first;
-            uint64_t write_mask = kv.second.first;
-            std::string msr_name = kv.second.second;
+            const uint64_t msr_offset = kv.first;
+            const uint64_t write_mask = kv.second.first;
+            const std::string msr_name = kv.second.second;
             std::ostringstream line;
             line << std::setfill('0') << std::hex
                  << "0x" << std::setw(8) << msr_offset << "   "
@@ -1871,7 +1871,7 @@ extern "C" {
         int err = 0;
         result[result_max - 1] = '\0';
         try {
-            std::string allowlist = geopm::MSRIOGroup::msr_allowlist(geopm_read_cpuid());
+            const std::string allowlist = geopm::MSRIOGroup::msr_allowlist(geopm_read_cpuid());
             strncpy(result, allowlist.c_str(), result_max);
             if (result[result_max - 1] != '\0') {
                 result[result_max - 1] = '\0';

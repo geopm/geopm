@@ -14,7 +14,7 @@ static void __attribute__((constructor, unused)) geopm_lib_init(void)
 {
     if (geopm::environment().do_profile()) {
         try {
-            geopm_time_s zero = geopm::time_zero();
+            const geopm_time_s zero = geopm::time_zero();
             auto &prof = geopm::Profile::default_profile();
             // If this is a forked process, it will need to call
             // connect() since DefaultProfile constructor was called

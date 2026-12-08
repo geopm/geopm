@@ -48,7 +48,7 @@ namespace geopm
         m_endpoint->wait_for_agent_attach(timeout);
         auto agent = m_endpoint->get_agent();
         if (agent != "") {
-            std::string profile_name = m_endpoint->get_profile_name();
+            const std::string profile_name = m_endpoint->get_profile_name();
             auto policy = m_policystore->get_best(agent, profile_name);
             m_endpoint->write_policy(policy);
         }
