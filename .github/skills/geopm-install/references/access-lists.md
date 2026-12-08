@@ -175,6 +175,8 @@ Signals, so the result can be measured and the search space discovered:
 | `CPU_FREQUENCY_STATUS` | observed frequency |
 | `CPU_FREQUENCY_MIN_AVAIL`, `CPU_FREQUENCY_STICKER`, `CPU_FREQUENCY_STEP` | auto-detected `cpu-freq` bounds (the max is the **sticker**, not `CPU_FREQUENCY_MAX_AVAIL`) |
 | `CPU_UNCORE_FREQUENCY_MAX_CONTROL` | `uncore-freq` max bound (read back as a signal) |
+| `UNCORE::INITIAL_MIN_FREQ_KHZ` | `uncore-freq` default minimum, with no fallback: without it a plain `--sweep uncore-freq` fails and `--list-controls` shows `n/a` for its MIN |
+| `UNCORE::INITIAL_MAX_FREQ_KHZ` | the `uncore-freq` hardware maximum that a sweep is checked against |
 | `CPU_POWER_MIN_AVAIL`, `CPU_POWER_MAX_AVAIL`, `CPU_POWER_LIMIT_DEFAULT` | auto-detected `cpu-power` bounds |
 | `GPU_CORE_FREQUENCY_MIN_AVAIL`, `GPU_CORE_FREQUENCY_MAX_AVAIL`, `GPU_CORE_FREQUENCY_STEP` | auto-detected `gpu-freq` bounds |
 | `GPU_POWER_LIMIT_CONTROL`, `LEVELZERO::GPU_POWER_LIMIT_MIN_AVAIL`, `LEVELZERO::GPU_POWER_LIMIT_DEFAULT` | auto-detected `gpu-power` bounds |
@@ -183,6 +185,16 @@ Signals, so the result can be measured and the search space discovered:
 Omitting the `*_AVAIL` and `*_STEP` signals is a subtle failure: `geopmopt`
 still runs, but the affected dimension reports `n/a` bounds and cannot be
 swept.
+
+The hardware limits a frequency sweep is checked against
+(`CPU_FREQUENCY_MAX_AVAIL`, `UNCORE::INITIAL_MIN_FREQ_KHZ`,
+`UNCORE::INITIAL_MAX_FREQ_KHZ`, `GPU_CORE_FREQUENCY_MIN_AVAIL`,
+`GPU_CORE_FREQUENCY_MAX_AVAIL`) behave differently: when one cannot be read,
+`geopmopt` logs a warning and skips the checks that need it. The exception is
+`UNCORE::INITIAL_MIN_FREQ_KHZ`, which is also the `uncore-freq` default minimum.
+The `UNCORE::INITIAL_*` signals come from world-readable sysfs files and were
+readable without a grant on the node where this was checked; the generator
+still lists them so the set of bounds signals is complete.
 
 ## Apply and verify
 
