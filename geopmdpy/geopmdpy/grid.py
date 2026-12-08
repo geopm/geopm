@@ -4,6 +4,7 @@
 #
 import sys
 import json
+import logging
 import os
 import math
 import re
@@ -13,6 +14,8 @@ from argparse import ArgumentParser
 from typing import Optional, Union, List, Tuple
 
 """ControlGrid class for managing geopmwrite configurations."""
+
+logger = logging.getLogger(__name__)
 
 # Constants that are used to define the control grid
 _DEFAULT_POWER_MAX = 6000
@@ -32,6 +35,17 @@ _MAX_PREFETCH_DISABLE_LEVEL = len(_PREFETCHER_CONTROL_SEQUENCE)
 # sweeps force the "performance" governor to make the requested value stick.
 _GOVERNOR_CONTROL = "CPU_FREQUENCY_GOVERNOR_CONTROL"
 _GOVERNOR_PERFORMANCE = 0
+
+
+class _PositiveSignal(str):
+    """A signal name whose NaN or non-positive reading counts as unavailable.
+
+    As a default range key that is not part of a tuple of fallbacks there is
+    nothing to fall back to, so an unavailable reading is an error that says how
+    to continue, see ControlGrid._get_range().
+    """
+
+
 _CLI_FLAG_TO_CONTROL = {
     "cpu_frequency": (
         "CPU_FREQUENCY_MAX_CONTROL",
@@ -41,7 +55,8 @@ _CLI_FLAG_TO_CONTROL = {
     ),
     "cpu_uncore_frequency": (
         "CPU_UNCORE_FREQUENCY_MAX_CONTROL",
-        "CPU_FREQUENCY_MIN_AVAIL",
+        # The uncore has its own minimum, which is not the core minimum, so there is no fallback.
+        _PositiveSignal("UNCORE::INITIAL_MIN_FREQ_KHZ"),
         "CPU_UNCORE_FREQUENCY_MAX_CONTROL", # The current limit is read dynamically and used as the maximum value because it reflects the hardware's current configuration.
         "CPU_FREQUENCY_STEP",
     ),
@@ -126,6 +141,31 @@ _PREFERRED_ALIAS = {
     "board_power": "board-power",
     "prefetch_disable": "prefetch",
 }
+# Signals for the hardware minimum, maximum and native step that frequency
+# sweeps are validated against, and whether a step off the native step is an
+# error.  A GPU step is only the average spacing of the driver's clock list.
+_FREQUENCY_HARDWARE_LIMITS = {
+    "cpu_frequency": (
+        "CPU_FREQUENCY_MIN_AVAIL",
+        "CPU_FREQUENCY_MAX_AVAIL",
+        "CPU_FREQUENCY_STEP",
+        True,
+    ),
+    "cpu_uncore_frequency": (
+        "UNCORE::INITIAL_MIN_FREQ_KHZ",
+        "UNCORE::INITIAL_MAX_FREQ_KHZ",
+        "CPU_FREQUENCY_STEP",
+        True,
+    ),
+    "gpu_frequency": (
+        "GPU_CORE_FREQUENCY_MIN_AVAIL",
+        "GPU_CORE_FREQUENCY_MAX_AVAIL",
+        "GPU_CORE_FREQUENCY_STEP",
+        False,
+    ),
+}
+# Largest distance, in native steps, from a whole number that still counts as one.
+_STEP_TOLERANCE = 1e-6
 
 # Matches a numeric value with an optional sign and alphabetic unit suffix.
 _QUANTITY_RE = re.compile(
@@ -327,8 +367,10 @@ def add_grid_cli_arguments(parser: ArgumentParser) -> None:
              "control's native domain and bounds default to auto-detected "
              "values. For cpu-freq the default maximum is the sticker (base) "
              "frequency, not the turbo max, and a performance-governor control "
-             "is added to the generated configuration. See --list-controls for "
-             "names, domains, and units.",
+             "is added to the generated configuration. Frequency ranges must "
+             "lie within the hardware range and on its step; otherwise the "
+             "hardware limits and a valid alternative are reported. See "
+             "--list-controls for names, domains, and units.",
     )
     parser.add_argument(
         "--list-controls",
@@ -355,6 +397,57 @@ def prefetch_settings(level: int) -> List[Tuple[str, int]]:
         disable = 1 if level > idx else 0
         settings.append((control_name, disable))
     return settings
+
+def _format_frequency(hertz: float, separator: str = " ") -> str:
+    """Render a frequency in the largest unit that keeps the number at or above 1."""
+    for suffix, scale in (("GHz", 1e9), ("MHz", 1e6), ("kHz", 1e3)):
+        if hertz >= scale:
+            return f"{hertz / scale:.10g}{separator}{suffix}"
+    return f"{hertz:.10g}{separator}Hz"
+
+def _is_whole(value: float) -> bool:
+    return abs(value - round(value)) <= _STEP_TOLERANCE
+
+def _neighbouring_steps(value: float, anchor: float, native: float,
+                        hw_min: Optional[float], hw_max: Optional[float]) -> List[float]:
+    """Return the steps on either side of an off-grid value that lie in the hardware range."""
+    position = (value - anchor) / native
+    candidates = (anchor + math.floor(position) * native,
+                  anchor + math.ceil(position) * native)
+    return [step for step in candidates
+            if step > 0
+            and (hw_min is None or step >= hw_min)
+            and (hw_max is None or step <= hw_max)]
+
+def _closest_valid_range(minimum: float, maximum: float, step: float,
+                         hw_min: Optional[float], hw_max: Optional[float],
+                         native: Optional[float], anchor: float) -> Optional[Tuple[float, float, float]]:
+    """Find the largest valid (min, max, step) inside the requested range.
+
+    The minimum is rounded up and the maximum and step are rounded down, so the
+    result never reaches beyond what was requested or beyond the hardware range.
+    Without a native step only the hardware range and the divisibility of the
+    span are enforced.
+
+    Returns:
+        The (min, max, step) triple, or None if no grid point lies inside both
+        the requested and the hardware range.
+    """
+    low = minimum if hw_min is None else max(minimum, hw_min)
+    high = maximum if hw_max is None else min(maximum, hw_max)
+    if native is None:
+        first, last, new_step = low, high, step
+    else:
+        first = max(anchor + math.ceil((low - anchor) / native - _STEP_TOLERANCE) * native, native)
+        last = anchor + math.floor((high - anchor) / native + _STEP_TOLERANCE) * native
+        new_step = max(math.floor(step / native + _STEP_TOLERANCE), 1) * native
+    if first > last:
+        return None
+    span = last - first
+    if span > 0:
+        new_step = min(new_step, span)
+        last = first + math.floor(span / new_step + _STEP_TOLERANCE) * new_step
+    return first, last, new_step
 
 class ControlGrid:
     """
@@ -510,6 +603,10 @@ class ControlGrid:
             index (int): Index of the range value to retrieve (1: min, 2: max, 3: step).
         Returns:
             float: The requested range value for the specified control.
+        Raises:
+            RuntimeError: If the value cannot be read.  A default that is a lone
+                _PositiveSignal has no fallback, so the error names the signal and
+                the --sweep that avoids it.
         """
         if control_name not in _CLI_FLAG_TO_CONTROL:
             raise ValueError(f"Control {control_name} is not recognized.")
@@ -521,7 +618,20 @@ class ControlGrid:
         if index == 3 and 'step' in override:
             return override['step']
         key = _CLI_FLAG_TO_CONTROL[control_name][index]
-        return self._resolve_range_value(key, domain)
+        try:
+            return self._resolve_range_value(key, domain)
+        except RuntimeError as err:
+            if not isinstance(key, _PositiveSignal):
+                raise
+            alias = _PREFERRED_ALIAS[control_name]
+            name = ("minimum", "maximum", "step")[index - 1]
+            raise RuntimeError(
+                f"{alias}: the default {name} {key} is not usable\n"
+                f"  cause: {err}\n"
+                f"  The installed libgeopmd may not provide this signal, or the access list "
+                f"may not grant it; check with: geopmread {key} {domain} 0\n"
+                f"  To sweep anyway, give the {name} explicitly: "
+                f"--sweep {alias}@{domain}=MIN:MAX[:STEP]") from err
 
     def _resolve_range_value(self, key, domain: Union[int, str]) -> float:
         """
@@ -542,18 +652,28 @@ class ControlGrid:
             If `key` is a tuple, each element is treated as a candidate key. The method recursively attempts
             to resolve each candidate in order. The first candidate that does not raise a RuntimeError is used,
             and its value is returned. If all candidates fail, the last RuntimeError is raised. If the tuple is empty,
-            a ValueError is raised.
+            a ValueError is raised. A _PositiveSignal candidate also fails if it reads NaN or a value that is not
+            positive.
 
         Raises:
             RuntimeError: If all tuple candidates fail with a RuntimeError.
             ValueError: If no valid value is found for a tuple key.
             TypeError: If the key is of an unsupported type.
         """
+        return self._resolve_range(key, domain)[0]
+
+    def _resolve_range(self, key, domain: Union[int, str]) -> Tuple[float, str]:
+        """Resolve a range value like _resolve_range_value() and name where it came from.
+
+        Returns:
+            Tuple[float, str]: The value and the signal it was read from, or "default"
+            for a constant.
+        """
         if isinstance(key, tuple):
             last_error = None
             for candidate in key:
                 try:
-                    return self._resolve_range_value(candidate, domain)
+                    return self._resolve_range(candidate, domain)
                 except RuntimeError as err:
                     last_error = err
                     continue
@@ -561,13 +681,31 @@ class ControlGrid:
                 raise last_error
             raise ValueError("No valid value found for range tuple")
         if isinstance(key, (int, float)):
-            return key
+            return key, "default"
         if isinstance(key, str):
             try:
-                return pio.read_signal(key, domain, 0)
+                value = pio.read_signal(key, domain, 0)
             except RuntimeError:
-                return pio.read_signal(key, 0, 0)
+                value = pio.read_signal(key, 0, 0)
+            if isinstance(key, _PositiveSignal) and not (math.isfinite(value) and value > 0):
+                raise RuntimeError(f"{key} reads {value}, which is not a usable limit")
+            return value, str(key)
         raise TypeError(f"Unsupported range key type: {type(key)}")
+
+    def _range_source(self, control_name: str, index: int, domain: str) -> str:
+        """Name where a range value comes from: "--sweep" or the signal it is read from."""
+        if ('min', 'max', 'step')[index - 1] in self.range_overrides.get(control_name, {}):
+            return "--sweep"
+        # The step is read at the board domain, see get_step()
+        return self._resolve_range(_CLI_FLAG_TO_CONTROL[control_name][index],
+                                   'board' if index == 3 else domain)[1]
+
+    def _read_hardware_limit(self, signal: str, domain: Union[int, str]) -> Optional[float]:
+        """Read a hardware limit, or return None if it is unreadable, NaN or not positive."""
+        try:
+            return self._resolve_range_value(_PositiveSignal(signal), domain)
+        except RuntimeError:
+            return None
 
     def get_dimensions(self) -> List[tuple]:
         """Get the dimensions of the control grid.
@@ -577,10 +715,16 @@ class ControlGrid:
 
     def get_dimension_grid(self, dimension_idx: int) -> List[float]:
         """Get the grid values for a specific dimension.
+
+        The range of a frequency dimension is also validated against the
+        hardware, see _get_frequency_grid().
+
         Args:
             dimension_idx (int): Index of the dimension to retrieve.
         Returns:
             list[float]: List of grid values for the specified dimension.
+        Raises:
+            ValueError: If the range is not a valid grid for the control.
         """
         control = self.control_name[dimension_idx]
         domain = self.domain_type[dimension_idx]
@@ -591,6 +735,8 @@ class ControlGrid:
             raise ValueError(f"Grid for {control} has a non-positive step size.")
         if maximum < minimum:
             raise ValueError(f"Grid for {control} has maximum less than minimum.")
+        if control in _FREQUENCY_HARDWARE_LIMITS:
+            return self._get_frequency_grid(control, domain, minimum, maximum, step)
         span = maximum - minimum
         if math.isclose(span, 0.0, rel_tol=1e-9, abs_tol=1e-12):
             # Zero-span: return a single value grid
@@ -604,21 +750,159 @@ class ControlGrid:
             raise ValueError(f"Grid for {control} has no steps.")
         return [minimum + idx * step for idx in range(num_step)]
 
+    # Frequency sweeps are validated against the hardware (issue #4087).  An
+    # "error" stops the run before anything is written; a "warning" only logs.
+    # A hardware limit that is unreadable, 0 or NaN is treated as unknown.
+    #
+    # |                                          | cpu-freq                    | uncore-freq                                                      | gpu-freq                         |
+    # |------------------------------------------|-----------------------------|------------------------------------------------------------------|----------------------------------|
+    # | Hardware range from                      | CPU_FREQUENCY_MIN/MAX_AVAIL | UNCORE::INITIAL_MIN/MAX_FREQ_KHZ when readable                   | GPU_CORE_FREQUENCY_MIN/MAX_AVAIL |
+    # | Default min, if not in --sweep           | CPU_FREQUENCY_MIN_AVAIL     | UNCORE::INITIAL_MIN_FREQ_KHZ; error if unknown, no fallback      | GPU_CORE_FREQUENCY_MIN_AVAIL     |
+    # | 1. Step is a multiple of the native step | error                       | error                                                            | warning                          |
+    # | 2. Min and max within hardware range     | error                       | error; if the range can't be read, skip with a warning           | error                            |
+    # | 3. Min on the hardware step              | error                       | error; if the range can't be read, require a multiple of 100 MHz | warning                          |
+    # | 4. Max - min divides evenly by the step  | error (as today)            | error                                                            | error                            |
+    # | Output values rounded to exact steps     | yes                         | yes                                                              | no                               |
+    def _get_frequency_grid(self, control: str, domain: str, minimum: float,
+                            maximum: float, step: float) -> List[float]:
+        """Validate a frequency sweep against the hardware and build its grid.
+
+        Args:
+            control (str): A key of _FREQUENCY_HARDWARE_LIMITS.
+            domain (str): Name of the domain where the control applies.
+            minimum (float): Minimum of the sweep in Hz.
+            maximum (float): Maximum of the sweep in Hz.
+            step (float): Step of the sweep in Hz.
+        Returns:
+            list[float]: The grid values.  Controls that enforce the native step
+            get whole multiples of it, so the values carry no rounding error.
+        Raises:
+            ValueError: If the sweep cannot be applied exactly.  The message lists
+                every failed check, the hardware limits, and a valid alternative.
+        """
+        alias = _PREFERRED_ALIAS[control]
+        min_signal, max_signal, step_signal, enforce_step = _FREQUENCY_HARDWARE_LIMITS[control]
+        hw_min = self._read_hardware_limit(min_signal, domain)
+        hw_max = self._read_hardware_limit(max_signal, domain)
+        native = self._read_hardware_limit(step_signal, 'board')
+        unknown = [f"{name} ({signal})" for name, limit, signal in
+                   (("minimum", hw_min, min_signal), ("maximum", hw_max, max_signal),
+                    ("step", native, step_signal)) if limit is None]
+        if unknown:
+            logger.warning(f"{alias}: not checking against hardware limits that are unreadable "
+                           f"or 0: {', '.join(unknown)}")
+        # Without a hardware minimum the step grid starts at 0
+        anchor = hw_min if hw_min is not None else 0.0
+        fmt = _format_frequency
+
+        def named(label: str, value: float, index: int) -> str:
+            source = self._range_source(control, index, domain)
+            origin = "" if source == "--sweep" else f" (auto-detected from {source})"
+            return f"{label} {fmt(value)}{origin}"
+
+        values = ((1, "min", minimum), (2, "max", maximum))
+        failures = []  # (is_error, text), in the order of the checks
+        if native is not None and (not _is_whole(step / native) or round(step / native) < 1):
+            failures.append((enforce_step, f"{named('step', step, 3)} is not a multiple of "
+                                           f"the native step {fmt(native)}"))
+        out_of_range = set()
+        for index, label, value in values:
+            if hw_min is not None and value < hw_min and not math.isclose(value, hw_min, rel_tol=1e-9):
+                failures.append((True, f"{named(label, value, index)} is below the hardware "
+                                       f"minimum {fmt(hw_min)}"))
+                out_of_range.add(label)
+            elif hw_max is not None and value > hw_max and not math.isclose(value, hw_max, rel_tol=1e-9):
+                failures.append((True, f"{named(label, value, index)} is above the hardware "
+                                       f"maximum {fmt(hw_max)}"))
+                out_of_range.add(label)
+        off_grid = set()
+        if native is not None:
+            for index, label, value in values:
+                if label in out_of_range or _is_whole((value - anchor) / native):
+                    continue
+                near = [fmt(neighbour) for neighbour in
+                        _neighbouring_steps(value, anchor, native, hw_min, hw_max)]
+                hint = ""
+                if len(near) == 2:
+                    hint = f"; the nearest valid values are {near[0]} and {near[1]}"
+                elif near:
+                    hint = f"; the nearest valid value is {near[0]}"
+                failures.append((enforce_step, f"{named(label, value, index)} is not on the "
+                                               f"hardware step grid{hint}"))
+                off_grid.add(label)
+        span = maximum - minimum
+        count = 0
+        if not math.isclose(span, 0.0, rel_tol=1e-9, abs_tol=1e-12):
+            count = int(round(span / step))
+            # An off-grid min or max already explains an uneven division
+            if (not (enforce_step and off_grid)
+                    and not math.isclose(span / step, count, rel_tol=1e-9, abs_tol=1e-12)):
+                failures.append((True, f"max - min ({fmt(span)}) is not evenly divisible by "
+                                       f"step size {fmt(step)}"))
+        if failures:
+            self._report_frequency_failures(alias, domain, (minimum, maximum, step), failures,
+                                            ((hw_min, min_signal), (hw_max, max_signal), (native, step_signal)),
+                                            native if enforce_step else None, anchor)
+        if enforce_step and native is not None:
+            first = round((minimum - anchor) / native)
+            stride = round(step / native)
+            return [anchor + (first + idx * stride) * native for idx in range(count + 1)]
+        return [minimum + idx * step for idx in range(count + 1)]
+
+    @staticmethod
+    def _report_frequency_failures(alias: str, domain: str, request: Tuple[float, float, float],
+                                   failures: List[Tuple[bool, str]],
+                                   limits: Tuple[Tuple[Optional[float], str], ...],
+                                   native: Optional[float], anchor: float) -> None:
+        """Raise ValueError if any failure is an error, otherwise log them as a warning.
+
+        Args:
+            alias (str): The --sweep name of the control.
+            domain (str): Name of the domain where the control applies.
+            request (tuple): The requested (min, max, step) in Hz.
+            failures (list): (is_error, text) pairs describing each failed check.
+            limits (tuple): (value, signal) pairs for the hardware min, max and step.
+            native (float): Native step used to build a valid alternative, or None
+                if the step is not enforced or not known.
+            anchor (float): Frequency where the native step grid starts.
+        """
+        def token(hertz: float) -> str:
+            return _format_frequency(hertz, "")
+
+        def sweep(triple: Tuple[float, float, float]) -> str:
+            return f"--sweep {alias}@{domain}=" + ":".join(token(value) for value in triple)
+
+        hardware = ", ".join(
+            f"{label} {_format_frequency(value) if value is not None else 'unknown'} ({signal})"
+            for label, (value, signal) in zip(("min", "max", "step"), limits))
+        lines = [f"  {text}" for _, text in failures] + [f"  hardware: {hardware}"]
+        if not any(is_error for is_error, _ in failures):
+            logger.warning("\n".join([f"{sweep(request)} may not match the hardware steps:"] + lines))
+            return
+        closest = _closest_valid_range(*request, limits[0][0], limits[1][0], native, anchor)
+        if closest is not None:
+            lines.append(f"  closest valid: {sweep(closest)}")
+        raise ValueError("\n".join([f"{sweep(request)} cannot be applied exactly:"] + lines))
+
     def _get_grid_data(self) -> List[dict]:
         """Get the grid data for all dimensions.
         Returns:
             list[dict]: A list of dictionaries containing control, domain type, domain index, and
                         settings for each dimension.
         """
-        grid_data = [
-            {
+        grids = {}
+        grid_data = []
+        for idx, (control, domain_type, domain_idx) in enumerate(self.get_dimensions()):
+            # Every instance of a control in a domain has the same grid; build it
+            # once so a frequency sweep is validated and warned about once.
+            if (control, domain_type) not in grids:
+                grids[(control, domain_type)] = self.get_dimension_grid(idx)
+            grid_data.append({
                 "control": _CLI_FLAG_TO_CONTROL[control][0],
                 "domain": domain_type,
                 "domain_idx": domain_idx,
-                "settings": self.get_dimension_grid(idx)
-            }
-            for idx, (control, domain_type, domain_idx) in enumerate(self.get_dimensions())
-        ]
+                "settings": list(grids[(control, domain_type)])
+            })
         return grid_data
 
     def get_grid_data(self) -> List[dict]:
