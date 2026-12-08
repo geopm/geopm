@@ -134,6 +134,10 @@ Control Parameters
          hardware: min 800 MHz (UNCORE::INITIAL_MIN_FREQ_KHZ), max 2.5 GHz (UNCORE::INITIAL_MAX_FREQ_KHZ), step 100 MHz (CPU_FREQUENCY_STEP)
          closest valid: --sweep uncore-freq@board=800MHz:2.4GHz:800MHz
 
+    A hardware limit is read at every instance of its domain, such as every
+    package or GPU, and the sweep is checked against the range they have in
+    common: the highest minimum and the lowest maximum.
+
     The ``gpu-freq`` step is only the average spacing of the driver's supported
     clocks, so a step or minimum that is off it produces a warning instead of an
     error. A hardware limit that cannot be read, or that reads 0, is skipped

@@ -42,7 +42,8 @@ class _PositiveSignal(str):
 
     As a default range key that is not part of a tuple of fallbacks there is
     nothing to fall back to, so an unavailable reading is an error that says how
-    to continue, see ControlGrid._get_range().
+    to continue, see ControlGrid._get_range().  Such a default is read at every
+    instance of the signal's domain and is the value that is valid on all of them.
     """
 
 
@@ -405,6 +406,13 @@ def _format_frequency(hertz: float, separator: str = " ") -> str:
             return f"{hertz / scale:.10g}{separator}{suffix}"
     return f"{hertz:.10g}{separator}Hz"
 
+def _sweep_token(hertz: float) -> str:
+    """Render a frequency for a --sweep argument, in Hz if a unit would lose precision."""
+    token = _format_frequency(hertz, "")
+    if math.isfinite(hertz) and math.isclose(parse_quantity(token, "frequency"), hertz, rel_tol=1e-13):
+        return token
+    return repr(hertz)
+
 def _is_whole(value: float) -> bool:
     return abs(value - round(value)) <= _STEP_TOLERANCE
 
@@ -448,6 +456,21 @@ def _closest_valid_range(minimum: float, maximum: float, step: float,
         new_step = min(new_step, span)
         last = first + math.floor(span / new_step + _STEP_TOLERANCE) * new_step
     return first, last, new_step
+
+def _read_instances(signal: str) -> List[float]:
+    """Read a signal at every instance of its own domain.
+
+    Raises:
+        RuntimeError: If the signal cannot be read, or any reading is NaN or not positive.
+    """
+    domain_type = pio.signal_domain_type(signal)
+    readings = [pio.read_signal(signal, domain_type, idx)
+                for idx in range(topo.num_domain(domain_type))]
+    unusable = [value for value in readings if not (math.isfinite(value) and value > 0)]
+    if not readings or unusable:
+        raise RuntimeError(f"{signal} reads {unusable[0] if unusable else 'nothing'}, "
+                           f"which is not a usable limit")
+    return readings
 
 class ControlGrid:
     """
@@ -619,6 +642,10 @@ class ControlGrid:
             return override['step']
         key = _CLI_FLAG_TO_CONTROL[control_name][index]
         try:
+            if isinstance(key, _PositiveSignal):
+                # The value that is valid on every instance: the highest minimum or lowest maximum
+                readings = _read_instances(key)
+                return max(readings) if index == 1 else min(readings)
             return self._resolve_range_value(key, domain)
         except RuntimeError as err:
             if not isinstance(key, _PositiveSignal):
@@ -700,10 +727,11 @@ class ControlGrid:
         return self._resolve_range(_CLI_FLAG_TO_CONTROL[control_name][index],
                                    'board' if index == 3 else domain)[1]
 
-    def _read_hardware_limit(self, signal: str, domain: Union[int, str]) -> Optional[float]:
-        """Read a hardware limit, or return None if it is unreadable, NaN or not positive."""
+    @staticmethod
+    def _read_limits(signal: str) -> Optional[List[float]]:
+        """Read a hardware limit at every instance, or return None if it is unreadable, NaN or not positive."""
         try:
-            return self._resolve_range_value(_PositiveSignal(signal), domain)
+            return _read_instances(signal)
         except RuntimeError:
             return None
 
@@ -753,6 +781,10 @@ class ControlGrid:
     # Frequency sweeps are validated against the hardware (issue #4087).  An
     # "error" stops the run before anything is written; a "warning" only logs.
     # A hardware limit that is unreadable, 0 or NaN is treated as unknown.
+    # Each hardware limit is read at every instance of its signal's domain and the
+    # range common to all of them is used: the highest minimum and the lowest
+    # maximum.  For cpu-freq and uncore-freq the minima must be a whole number of
+    # native steps apart, so that one step grid is valid on every instance.
     #
     # |                                          | cpu-freq                    | uncore-freq                                                      | gpu-freq                         |
     # |------------------------------------------|-----------------------------|------------------------------------------------------------------|----------------------------------|
@@ -782,23 +814,39 @@ class ControlGrid:
         """
         alias = _PREFERRED_ALIAS[control]
         min_signal, max_signal, step_signal, enforce_step = _FREQUENCY_HARDWARE_LIMITS[control]
-        hw_min = self._read_hardware_limit(min_signal, domain)
-        hw_max = self._read_hardware_limit(max_signal, domain)
-        native = self._read_hardware_limit(step_signal, 'board')
+        fmt = _format_frequency
+        mins = self._read_limits(min_signal)
+        maxs = self._read_limits(max_signal)
+        steps = self._read_limits(step_signal)
+        # The range common to every instance is valid on all of them
+        hw_min = max(mins) if mins else None
+        hw_max = min(maxs) if maxs else None
+        native = max(steps) if steps else None
         unknown = [f"{name} ({signal})" for name, limit, signal in
                    (("minimum", hw_min, min_signal), ("maximum", hw_max, max_signal),
                     ("step", native, step_signal)) if limit is None]
         if unknown:
             logger.warning(f"{alias}: not checking against hardware limits that are unreadable "
                            f"or 0: {', '.join(unknown)}")
+        if enforce_step and mins and native is not None:
+            if any(not _is_whole((hw_min - value) / native) for value in mins):
+                raise ValueError(
+                    f"{alias}: no value is on the hardware step grid of every instance, because "
+                    f"{min_signal} reads {', '.join(fmt(value) for value in sorted(set(mins)))}, "
+                    f"which are not a whole number of native steps ({fmt(native)}) apart")
         # Without a hardware minimum the step grid starts at 0
         anchor = hw_min if hw_min is not None else 0.0
-        fmt = _format_frequency
 
         def named(label: str, value: float, index: int) -> str:
             source = self._range_source(control, index, domain)
             origin = "" if source == "--sweep" else f" (auto-detected from {source})"
             return f"{label} {fmt(value)}{origin}"
+
+        def limit_source(signal: str, readings: Optional[List[float]], pick: str) -> str:
+            distinct = sorted(set(readings or ()))
+            if len(distinct) < 2:
+                return signal
+            return f"{signal}, {pick} of {', '.join(fmt(value) for value in distinct)}"
 
         values = ((1, "min", minimum), (2, "max", maximum))
         failures = []  # (is_error, text), in the order of the checks
@@ -815,7 +863,6 @@ class ControlGrid:
                 failures.append((True, f"{named(label, value, index)} is above the hardware "
                                        f"maximum {fmt(hw_max)}"))
                 out_of_range.add(label)
-        off_grid = set()
         if native is not None:
             for index, label, value in values:
                 if label in out_of_range or _is_whole((value - anchor) / native):
@@ -829,25 +876,28 @@ class ControlGrid:
                     hint = f"; the nearest valid value is {near[0]}"
                 failures.append((enforce_step, f"{named(label, value, index)} is not on the "
                                                f"hardware step grid{hint}"))
-                off_grid.add(label)
         span = maximum - minimum
         count = 0
         if not math.isclose(span, 0.0, rel_tol=1e-9, abs_tol=1e-12):
             count = int(round(span / step))
-            # An off-grid min or max already explains an uneven division
-            if (not (enforce_step and off_grid)
-                    and not math.isclose(span / step, count, rel_tol=1e-9, abs_tol=1e-12)):
+            if not math.isclose(span / step, count, rel_tol=1e-9, abs_tol=1e-12):
                 failures.append((True, f"max - min ({fmt(span)}) is not evenly divisible by "
                                        f"step size {fmt(step)}"))
         if failures:
-            self._report_frequency_failures(alias, domain, (minimum, maximum, step), failures,
-                                            ((hw_min, min_signal), (hw_max, max_signal), (native, step_signal)),
-                                            native if enforce_step else None, anchor)
+            self._report_frequency_failures(
+                alias, domain, (minimum, maximum, step), failures,
+                ((hw_min, limit_source(min_signal, mins, "highest")),
+                 (hw_max, limit_source(max_signal, maxs, "lowest")),
+                 (native, limit_source(step_signal, steps, "highest"))),
+                native if enforce_step else None, anchor)
         if enforce_step and native is not None:
             first = round((minimum - anchor) / native)
+            if count == 0:
+                return [anchor + first * native]
             stride = round(step / native)
             return [anchor + (first + idx * stride) * native for idx in range(count + 1)]
-        return [minimum + idx * step for idx in range(count + 1)]
+        # A GPU with a single clock reports a NaN step, which no value may be multiplied by
+        return [minimum] if count == 0 else [minimum + idx * step for idx in range(count + 1)]
 
     @staticmethod
     def _report_frequency_failures(alias: str, domain: str, request: Tuple[float, float, float],
@@ -866,11 +916,8 @@ class ControlGrid:
                 if the step is not enforced or not known.
             anchor (float): Frequency where the native step grid starts.
         """
-        def token(hertz: float) -> str:
-            return _format_frequency(hertz, "")
-
         def sweep(triple: Tuple[float, float, float]) -> str:
-            return f"--sweep {alias}@{domain}=" + ":".join(token(value) for value in triple)
+            return f"--sweep {alias}@{domain}=" + ":".join(_sweep_token(value) for value in triple)
 
         hardware = ", ".join(
             f"{label} {_format_frequency(value) if value is not None else 'unknown'} ({signal})"
@@ -894,7 +941,8 @@ class ControlGrid:
         grid_data = []
         for idx, (control, domain_type, domain_idx) in enumerate(self.get_dimensions()):
             # Every instance of a control in a domain has the same grid; build it
-            # once so a frequency sweep is validated and warned about once.
+            # once so a frequency sweep is validated and warned about once.  A
+            # frequency grid is checked against the range common to all instances.
             if (control, domain_type) not in grids:
                 grids[(control, domain_type)] = self.get_dimension_grid(idx)
             grid_data.append({
