@@ -177,6 +177,15 @@ Control Parameters
        governor) so the requested frequency is honored rather than treated as a
        cap under another governor.
 
+    .. note::
+
+       If the step cannot span the auto-detected range of a power sweep, the
+       auto-detected bound is rounded inward to a whole number of steps from
+       the other bound. When both are auto-detected, the maximum stays and the
+       minimum moves. For ``cpu-power`` the maximum is the TDP, so half of a
+       225 W TDP, 112.5 W, becomes 113 W. A step larger than the range is
+       rejected, and bounds given to ``--sweep`` are used as written.
+
 --list-controls  .. _list-controls option:
 
     Print a table of the available control names, their native domain, units,

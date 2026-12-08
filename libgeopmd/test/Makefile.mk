@@ -105,6 +105,7 @@ test_geopm_test_SOURCES = test/GPUTopoNullTest.cpp \
                           test/SysfsIOGroupTest.cpp \
                           test/TimeIOGroupTest.cpp \
                           test/UniqueFdTest.cpp \
+                          test/ZeroFallbackSignalTest.cpp \
                           # end
 
 test_geopm_test_LDADD = libgeopmd.la
