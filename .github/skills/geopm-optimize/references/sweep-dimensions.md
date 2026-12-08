@@ -134,13 +134,13 @@ dimension becomes unusable.
 | `prefetch` | 0 | 4 | 1 |
 
 `uncore-freq`'s minimum is the uncore's own hardware minimum, not the core
-minimum, and it has no fallback. If the packages report different minima, the
-default is the highest one. If `UNCORE::INITIAL_MIN_FREQ_KHZ` is
-unavailable (the installed libgeopmd does not provide it, or it is not granted)
-or reads 0, `--list-controls` prints the minimum as `n/a` and a sweep without an
-explicit `MIN` fails with an error that names the signal. Give `MIN` explicitly
-(`--sweep uncore-freq=MIN:MAX`) to sweep anyway; the range is then checked
-against the hardware limits that can be read.
+minimum, and it has no fallback. It is read at every package, and the default is
+the highest minimum. If `UNCORE::INITIAL_MIN_FREQ_KHZ` is unavailable at any
+package (the installed libgeopmd does not provide it, or it is not granted) or
+reads 0 there, `--list-controls` prints the minimum as `n/a` and a sweep without
+an explicit `MIN` fails with an error that names the signal. Give `MIN`
+explicitly (`--sweep uncore-freq=MIN:MAX`) to sweep anyway; the range is then
+checked against the hardware limits that can be read.
 
 Three consequences worth knowing:
 
@@ -359,13 +359,19 @@ Error: --sweep uncore-freq@board=800MHz:2.5GHz:850MHz cannot be applied exactly:
 
 A hardware limit is read at every instance of its domain, such as every package
 or GPU, and the sweep is checked against the range they have in common: the
-highest minimum and the lowest maximum.
+highest minimum and the lowest maximum. An instance whose limit cannot be read,
+or reads 0 or NaN, is left out with a warning that names the signal, and the
+readable instances are still checked.
 
 The `gpu-freq` step is only the average spacing of the driver's clock list, so
 a GPU step or minimum off it produces a warning, not an error. A hardware limit
-that cannot be read, or that reads 0, is skipped with a warning. The default
-minimum of `uncore-freq` is the exception, see
-[Where the bounds come from](#where-the-bounds-come-from).
+that cannot be read at any instance is skipped with a warning.
+
+A default minimum, maximum, or step that `--sweep` does not give must be a
+positive number. If it reads NaN or 0, as the `gpu-freq` defaults can when GPUs
+that differ are read at `board`, the sweep is an error that names the signal and
+shows how to give the value explicitly. The default minimum of `uncore-freq` is
+stricter, see [Where the bounds come from](#where-the-bounds-come-from).
 
 Note that `--list-metrics` returns before sweeps are parsed, so it cannot be
 used to check sweep syntax. Use a real invocation, or
