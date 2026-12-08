@@ -263,9 +263,15 @@ Causes, in order of likelihood:
    and on hosts whose only DRM device is a management or VGA controller.
 2. The bounds signals are not granted. `cpu-freq` needs
    `CPU_FREQUENCY_MIN_AVAIL`, `CPU_FREQUENCY_STICKER` (grid.py's default
-   maximum, not `CPU_FREQUENCY_MAX_AVAIL`), and `CPU_FREQUENCY_STEP`; without
-   them the dimension collapses to `n/a` even though the control itself is
-   writable.
+   maximum, not `CPU_FREQUENCY_MAX_AVAIL`), and `CPU_FREQUENCY_STEP`;
+   `uncore-freq` needs `UNCORE::INITIAL_MIN_FREQ_KHZ` (its default minimum,
+   with no fallback to the core minimum) and the signal form of
+   `CPU_UNCORE_FREQUENCY_MAX_CONTROL`. Without them the dimension collapses to
+   `n/a` even though the control itself is writable. If
+   `UNCORE::INITIAL_MIN_FREQ_KHZ` is missing from `geopmaccess --all`, the
+   installed libgeopmd does not provide the UNCORE IOGroup: use a build that
+   does (see [rolling-dev-packages.md](rolling-dev-packages.md)), or give
+   `--sweep uncore-freq` an explicit MIN.
 3. GEOPM was built without the relevant support, for example no LevelZero or
    NVML for GPU dimensions.
 4. The domain resolved, but the bound itself is degenerate (most often
