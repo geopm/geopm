@@ -61,6 +61,30 @@ class TestGeopmgridListControls(unittest.TestCase):
                 alias, proc.stdout,
                 msg=f'{alias} missing from --list-controls output')
 
+    def test_cpu_power_lower_bound_is_usable(self):
+        """The cpu-power lower bound is a usable limit, never 0 W (#4088).
+
+        A CPU_POWER_MIN_AVAIL of 0 means the platform did not report a
+        minimum, and the grid would write a 0 W package power cap.  The
+        service reports a fraction of the TDP instead.
+        """
+        proc = _run_grid('--list-controls')
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        # Columns: CONTROL DOMAIN UNITS MIN MAX STEP
+        rows = [line.split() for line in proc.stdout.splitlines()[1:]]
+        cpu_power = [row for row in rows if row and row[0] == 'cpu-power']
+        self.assertEqual(len(cpu_power), 1, msg=proc.stdout)
+        minimum, maximum = cpu_power[0][3], cpu_power[0][4]
+        if 'n/a' in (minimum, maximum):
+            self.skipTest('cpu-power bounds are unavailable on this platform')
+        # The MAX column is the TDP, and a minimum of 0 stays 0 without one
+        if float(maximum) <= 0.0:
+            self.skipTest('the platform reports no TDP to take a fraction of')
+        self.assertGreater(
+            float(minimum), 0.0,
+            msg=f'cpu-power lower bound is {minimum} W:\n{proc.stdout}')
+        self.assertLess(float(minimum), float(maximum), msg=proc.stdout)
+
 
 @gu.skip_unless_cpu_frequency_control()
 class TestGeopmgridSweep(unittest.TestCase):
