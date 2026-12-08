@@ -121,6 +121,13 @@ geopmread --version    # e.g. 3.2.1.dev380+gf1edf88d1f
 The suffix after `dev` is the commit, which is what makes a measurement
 reproducible.
 
+The same commit tells you whether a build has a given feature: from a checkout,
+`git merge-base --is-ancestor <commit-that-added-it> <hash>` exits 0 when it
+does. A live check is the final word, because the daemon and a virtual
+environment can come from different builds: `geopmread SIGNAL board 0`, or
+`geopmaccess --all | grep SIGNAL` for what the daemon supports. Do not assume it
+from a version recorded elsewhere, including the examples on this page.
+
 ## Reverting to a release
 
 ```bash
