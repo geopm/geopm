@@ -1659,8 +1659,7 @@ def main():
         print(listing)
         return 0
 
-    if not args.defer_write:
-        pio.save_control()
+    controls_saved = False
     try:
         # Remove leading '--' from launch command if present
         launch_command = args.launch
@@ -1742,6 +1741,11 @@ def main():
             config_file = args.output_file
         optimizer = BayesianOptimizer(control_grid, evaluator, config_file)
 
+        # Nothing above writes a control, so a rejected command line leaves the platform alone
+        if not args.defer_write:
+            pio.save_control()
+            controls_saved = True
+
         result = optimizer.optimize(
             spec=spec,
             trials=args.trials,
@@ -1770,7 +1774,7 @@ def main():
         logger.error(f"Error: {e}")
         err = 1
     finally:
-        if not args.defer_write:
+        if controls_saved:
             pio.restore_control()
     return err
 
