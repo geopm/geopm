@@ -64,7 +64,7 @@ namespace geopm
         }
 
         file.seekg(0, std::ios::end);
-        std::streampos length = file.tellg();
+        const std::streampos length = file.tellg();
         file.seekg(0, std::ios::beg);
 
         if (length >= M_MAX_NNET_SIZE) {
@@ -111,9 +111,9 @@ namespace geopm
 
         const auto &nnet_properties = nnet_json.object_items();
         const auto signal_it = nnet_properties.find("signal_inputs");
-        bool use_signal_it = (signal_it != nnet_properties.end());
+        const bool use_signal_it = (signal_it != nnet_properties.end());
         const auto delta_it = nnet_properties.find("delta_inputs");
-        bool use_delta_it = (delta_it != nnet_properties.end());
+        const bool use_delta_it = (delta_it != nnet_properties.end());
 
         size_t signal_inputs_size = 0;
         size_t delta_inputs_size = 0;
@@ -229,8 +229,8 @@ namespace geopm
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
 
-        TensorTwoD weights = json_to_TensorTwoD(obj[0]);
-        TensorOneD biases = json_to_TensorOneD(obj[1]);
+        const TensorTwoD weights = json_to_TensorTwoD(obj[0]);
+        const TensorOneD biases = json_to_TensorOneD(obj[1]);
         return m_nn_factory->createDenseLayer(weights, biases);
     }
 
@@ -248,7 +248,7 @@ namespace geopm
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
 
-        size_t vec_size = obj.array_items().size();
+        const size_t vec_size = obj.array_items().size();
         std::vector<double> vals(vec_size);
 
         for (size_t idx = 0; idx < vec_size; ++idx) {
@@ -283,7 +283,7 @@ namespace geopm
                                 ": Neural network weights is non-array-type.",
                                 GEOPM_ERROR_INVALID, __FILE__, __LINE__);
             }
-            size_t vec_size = obj[ridx].array_items().size();
+            const size_t vec_size = obj[ridx].array_items().size();
             std::vector<double> row(vec_size);
 
             for (size_t cidx = 0; cidx < vec_size; ++cidx) {

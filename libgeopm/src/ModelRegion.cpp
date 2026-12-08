@@ -30,7 +30,7 @@ namespace geopm
     bool ModelRegion::name_check(const std::string &name, const std::string &key)
     {
         bool result = false;
-        size_t key_size = key.size();
+        const size_t key_size = key.size();
         if (name.find(key) == 0 &&
             (name[key_size] == '\0' ||
              name[key_size] == '-')) {
@@ -43,9 +43,9 @@ namespace geopm
                                                            double big_o,
                                                            int verbosity)
     {
-        bool do_imbalance = (name.find("-imbalance") != std::string::npos);
+        const bool do_imbalance = (name.find("-imbalance") != std::string::npos);
         bool do_progress = (name.find("-progress") != std::string::npos);
-        bool do_unmarked = (name.find("-unmarked") != std::string::npos);
+        const bool do_unmarked = (name.find("-unmarked") != std::string::npos);
 
         if (do_unmarked) {
             do_progress = false;

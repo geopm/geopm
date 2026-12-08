@@ -51,7 +51,7 @@ namespace geopm
     std::set<uint64_t> ApplicationSampler::region_hash_network_once(void)
     {
         std::set<uint64_t> ret;
-        std::set<std::string> network_funcs {"MPI_Allgather",
+        const std::set<std::string> network_funcs {"MPI_Allgather",
                                              "MPI_Allgatherv",
                                              "MPI_Allreduce",
                                              "MPI_Alltoall",
@@ -160,7 +160,7 @@ namespace geopm
             // Record the location in the record buffer where this
             // process' data begins for updating the short region
             // event signals.
-            size_t record_offset = m_record_buffer.size();
+            const size_t record_offset = m_record_buffer.size();
             // Get data from the record log
             auto &proc_it = proc_map_it.second;
             proc_it.record_log->dump(proc_it.records, proc_it.short_regions);
@@ -252,8 +252,8 @@ namespace geopm
 
     void ApplicationSamplerImp::update_stop(void)
     {
-        bool is_active = m_num_registered != 0;
-        geopm_time_s zero = geopm::time_zero();
+        const bool is_active = m_num_registered != 0;
+        const geopm_time_s zero = geopm::time_zero();
         for (const auto &record : m_record_buffer) {
             if (record.event == EVENT_STOP_PROFILE) {
                 if (geopm_time_diff(&m_last_stop, &(record.time)) > 0) {
@@ -343,7 +343,7 @@ namespace geopm
     {
         std::map<int, m_process_s> result;
         for (const auto &pid : client_pids) {
-            std::string shmem_path = shmem_path_prof("record-log", pid, geteuid());
+            const std::string shmem_path = shmem_path_prof("record-log", pid, geteuid());
             std::shared_ptr<SharedMemory> record_log_shmem =
                 SharedMemory::make_unique_user(shmem_path, 0);
             if (record_log_shmem->size() < ApplicationRecordLog::buffer_size()) {
@@ -366,7 +366,7 @@ namespace geopm
 
     void ApplicationSamplerImp::connect_status(void)
     {
-        std::string shmem_path = shmem_path_prof("status", getpid(), geteuid());
+        const std::string shmem_path = shmem_path_prof("status", getpid(), geteuid());
         std::shared_ptr<SharedMemory> status_shmem =
             SharedMemory::make_unique_user(shmem_path, 0);
         if (status_shmem->size() < ApplicationStatus::buffer_size(m_num_cpu)) {
@@ -381,7 +381,7 @@ namespace geopm
         std::fill(m_is_cpu_active.begin(), m_is_cpu_active.end(), false);
         for (const auto &client_it : m_client_cpu_map) {
             const std::set<int> &cpu_set = client_it.second;
-            for (int cpu_idx : cpu_set) {
+            for (const int cpu_idx : cpu_set) {
                 m_is_cpu_active[cpu_idx] = true;
             }
         }
@@ -390,9 +390,9 @@ namespace geopm
         }
 
         // Try to pin the sampling thread to a free core
-        std::set<int> sampler_cpu_set = {sampler_cpu()};
+        const std::set<int> sampler_cpu_set = {sampler_cpu()};
         auto sampler_cpu_mask = make_cpu_set(m_num_cpu, sampler_cpu_set);
-        int err = sched_setaffinity(0, CPU_ALLOC_SIZE(m_num_cpu), sampler_cpu_mask.get());
+        const int err = sched_setaffinity(0, CPU_ALLOC_SIZE(m_num_cpu), sampler_cpu_mask.get());
         if (err) {
 #ifdef GEOPM_DEBUG
             std::cerr << "Warning: <geopm> Unable to affinitize sampling thread to CPU "
@@ -439,7 +439,7 @@ namespace geopm
     {
         double result = m_total_time;
         if (result == 0.0) {
-            geopm_time_s zero = geopm::time_zero();
+            const geopm_time_s zero = geopm::time_zero();
             result = geopm_time_since(&zero);
         }
         return result;
@@ -462,7 +462,7 @@ namespace geopm
         }
         catch (const geopm::Exception &ex) {
             // If /proc/self/cpuset is unavailable, fall back to all CPUs
-            int num_cpu = m_topo.num_domain(GEOPM_DOMAIN_CPU);
+            const int num_cpu = m_topo.num_domain(GEOPM_DOMAIN_CPU);
             for (int cpu_idx = 0; cpu_idx < num_cpu; ++cpu_idx) {
                 allowed_cpus.insert(cpu_idx);
             }
@@ -473,7 +473,7 @@ namespace geopm
     int ApplicationSamplerImp::sampler_cpu(void)
     {
         int result = m_num_cpu - 1;
-        int num_core = m_topo.num_domain(GEOPM_DOMAIN_CORE);
+        const int num_core = m_topo.num_domain(GEOPM_DOMAIN_CORE);
         std::set<int> allowed_cpus = get_cpuset_fallback();
         bool found_inactive_core = false;
         bool found_inactive_cpu = false;
@@ -485,7 +485,7 @@ namespace geopm
         }
         for (int core_idx = num_core - 1; core_idx != -1; --core_idx) {
             if (!is_core_active.at(core_idx)) {
-                std::set<int> inactive_cpu = m_topo.domain_nested(GEOPM_DOMAIN_CPU,
+                const std::set<int> inactive_cpu = m_topo.domain_nested(GEOPM_DOMAIN_CPU,
                                                                   GEOPM_DOMAIN_CORE,
                                                                   core_idx);
                 GEOPM_DEBUG_ASSERT(inactive_cpu.size() != 0,
@@ -512,7 +512,7 @@ namespace geopm
 #ifdef GEOPM_DEBUG
         std::cout << "Info: <geopm> ApplicationSampler::sampler_cpu(): The Controller will run on logical CPU " << result << std::endl;
 #endif
-        bool is_slow_monitor = (environment().agent() == "monitor" &&
+        const bool is_slow_monitor = (environment().agent() == "monitor" &&
                                 environment().period(MonitorAgent::M_WAIT_SEC) ==
                                 MonitorAgent::M_WAIT_SEC);
         if (!found_inactive_core && !is_slow_monitor) {

@@ -141,14 +141,14 @@ namespace geopm
                 // their values for the batch.
                 void set_sample(double) override
                 {
-                    double time = m_time_sig->sample();
-                    bool is_stale = m_has_last_time && time == m_last_time;
+                    const double time = m_time_sig->sample();
+                    const bool is_stale = m_has_last_time && time == m_last_time;
                     if (is_stale) {
                         m_last_result = m_nan_replace;
                     }
                     else {
                         // m_last_time is still the last non-stale time.
-                        double signal = m_y_sig->sample();
+                        const double signal = m_y_sig->sample();
                         if (m_was_stale &&
                             signal - m_last_signal > time - m_last_time) {
                             m_derivative_sig->reset();
@@ -1091,7 +1091,7 @@ namespace geopm
             // Level Zero metric (ZET) initialization is per GPU chip, so a metric
             // signal must be probed on every chip; other signals are homogeneous
             // and represented by chip 0.
-            bool is_metric = sv.first.find(":METRIC:") != std::string::npos;
+            const bool is_metric = sv.first.find(":METRIC:") != std::string::npos;
             std::vector<std::shared_ptr<Signal> > result;
             for (int domain_idx = 0;
                  domain_idx < m_platform_topo.num_domain(signal_domain_type(sv.first));
@@ -1106,7 +1106,7 @@ namespace geopm
                     // Non-metric signals are homogeneous, so only chip 0 is
                     // probed; metric signals are probed on every chip.
                     if ((domain_idx == 0 || is_metric) && sv.first.find("_RAS_") == std::string::npos) {
-                        double init_setting = sv.second.m_devpool_func(domain_idx);
+                        const double init_setting = sv.second.m_devpool_func(domain_idx);
                         if (init_setting == -1) {
                             warn_metric_pruned(is_metric, sv.first, domain_idx);
                             unsupported_signal_names.push_back(sv.first);
@@ -1228,8 +1228,8 @@ namespace geopm
     }
 
     void LevelZeroIOGroup::register_derivative_signals(void) {
-        int derivative_window = 8;
-        double sleep_time = 0.005;
+        const int derivative_window = 8;
+        const double sleep_time = 0.005;
 
         for (const auto &ds : m_derivative_signal_map) {
             auto read_it = m_signal_available.find(ds.second.m_base_name);
@@ -1237,8 +1237,8 @@ namespace geopm
             if (read_it != m_signal_available.end()
                 && time_it != m_signal_available.end()) {
                 auto readings = read_it->second.m_signals;
-                int domain = read_it->second.m_domain_type;
-                int num_domain = m_platform_topo.num_domain(domain);
+                const int domain = read_it->second.m_domain_type;
+                const int num_domain = m_platform_topo.num_domain(domain);
                 GEOPM_DEBUG_ASSERT(num_domain == (int)readings.size(),
                                    "size of domain for " + ds.second.m_base_name +
                                    " does not match number of signals available.");
@@ -1372,10 +1372,10 @@ namespace geopm
 
         // Guarantee base signal was pushed before any timestamp signals
         if (string_ends_with(signal_name, "_TIMESTAMP")) {
-            std::string base_signal_name = signal_name.substr(
+            const std::string base_signal_name = signal_name.substr(
                 0, signal_name.length() - strlen("_TIMESTAMP"));
 
-            std::shared_ptr<Signal> base_signal = m_signal_available.at(
+            const std::shared_ptr<Signal> base_signal = m_signal_available.at(
                 base_signal_name).m_signals.at(domain_idx);
             if (std::find(m_signal_pushed.begin(), m_signal_pushed.end(),
                           base_signal) == m_signal_pushed.end()) {
@@ -1383,12 +1383,12 @@ namespace geopm
             }
         }
 
-        std::shared_ptr<Signal> signal = m_signal_available.at(
-                                         signal_name).m_signals.at(domain_idx);
+        const std::shared_ptr<Signal> signal = m_signal_available.at(
+                                               signal_name).m_signals.at(domain_idx);
 
         // Check if signal was already pushed.
-        size_t signal_off = std::find(m_signal_pushed.begin(), m_signal_pushed.end(),
-                                      signal) -  m_signal_pushed.begin();
+        const size_t signal_off = std::find(m_signal_pushed.begin(), m_signal_pushed.end(),
+                                            signal) -  m_signal_pushed.begin();
         if (signal_off == m_signal_pushed.size()) {
             // If not pushed, add to pushed signals and configure for batch reads
             result = m_signal_pushed.size();
@@ -1485,7 +1485,7 @@ namespace geopm
                 m_signal_pushed[ii]->set_sample(m_signal_pushed[ii]->read());
             }
         }
-        for (int ii : m_derivative_signal_pushed_set) {
+        for (const int ii : m_derivative_signal_pushed_set) {
             m_signal_pushed[ii]->set_sample(NAN);
         }
     }
@@ -1633,16 +1633,16 @@ namespace geopm
 
         if (control_name == M_NAME_PREFIX + "GPU_CORE_FREQUENCY_MIN_CONTROL" ||
             control_name == "GPU_CORE_FREQUENCY_MIN_CONTROL") {
-            double curr_max = read_signal(M_NAME_PREFIX + "GPU_CORE_FREQUENCY_MAX_CONTROL",
-                                          domain_type, domain_idx);
+            const double curr_max = read_signal(M_NAME_PREFIX + "GPU_CORE_FREQUENCY_MAX_CONTROL",
+                                                domain_type, domain_idx);
             m_levelzero_device_pool.frequency_control(domain_type, domain_idx,
                                                       geopm::LevelZero::M_DOMAIN_COMPUTE,
                                                       setting / 1e6, curr_max / 1e6);
         }
         else if (control_name == M_NAME_PREFIX + "GPU_CORE_FREQUENCY_MAX_CONTROL" ||
                  control_name == "GPU_CORE_FREQUENCY_MAX_CONTROL") {
-            double curr_min = read_signal(M_NAME_PREFIX + "GPU_CORE_FREQUENCY_MIN_CONTROL",
-                                          domain_type, domain_idx);
+            const double curr_min = read_signal(M_NAME_PREFIX + "GPU_CORE_FREQUENCY_MIN_CONTROL",
+                                                domain_type, domain_idx);
             m_levelzero_device_pool.frequency_control(domain_type, domain_idx,
                                                       geopm::LevelZero::M_DOMAIN_COMPUTE,
                                                       curr_min / 1e6, setting / 1e6);
@@ -1784,7 +1784,7 @@ namespace geopm
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
 
-        signal_info signal = m_signal_available.at(signal_name);
+        const signal_info signal = m_signal_available.at(signal_name);
 
         std::ostringstream oss;
         oss << "    description: " << signal.m_description << "\n"
@@ -1803,7 +1803,7 @@ namespace geopm
                             control_name + "not valid for LevelZeroIOGroup",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        control_info control = m_control_available.at(control_name);
+        const control_info control = m_control_available.at(control_name);
 
         std::ostringstream oss;
         oss << "    description: " << control.m_description << "\n"

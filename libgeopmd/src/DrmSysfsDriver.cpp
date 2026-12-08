@@ -63,7 +63,7 @@ static hwmon_paths_s card_path_to_hwmon_paths(const std::string &card_path)
                                    GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
 
-        std::string hwmon_name = geopm::read_file(card_hwmon_oss.str() + "/" + hwmon_directory + "/name");
+        const std::string hwmon_name = geopm::read_file(card_hwmon_oss.str() + "/" + hwmon_directory + "/name");
         if (hwmon_name == HWMON_NAME_I915_CARD || hwmon_name == HWMON_NAME_XE_CARD) {
             result.m_card_paths.push_back(card_hwmon_oss.str() + "/" + hwmon_directory);
         }
@@ -151,7 +151,7 @@ namespace geopm
             }
 
             const std::string canonical_name = M_DRIVER_SIGNAL_PREFIX + "::" + cfg.name;
-            SysfsDriver::properties_s derived_prop{
+            const SysfsDriver::properties_s derived_prop{
                 canonical_name,
                 false,
                 "",
@@ -247,7 +247,7 @@ namespace geopm
             throw Exception("DrmSysfsDriver::signal_parse(): Unknown signal name: " + signal_name,
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        double scaling_factor = prop_it->second.scaling_factor;
+        const double scaling_factor = prop_it->second.scaling_factor;
         return [scaling_factor](const std::string &content) {
             double result = static_cast<double>(NAN);
             try {
@@ -268,7 +268,7 @@ namespace geopm
             throw Exception("DrmSysfsDriver::control_gen(): Unknown control name: " + control_name,
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        double scaling_factor = prop_it->second.scaling_factor;
+        const double scaling_factor = prop_it->second.scaling_factor;
         return [scaling_factor](double value) {
             return std::to_string(std::llround(value / scaling_factor));
         };

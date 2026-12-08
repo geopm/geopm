@@ -69,7 +69,7 @@ namespace geopm
         if (!geopm::string_begins_with(name, plugin_prefix)) {
             return result;
         }
-        size_t suffix_pos = name.rfind(".so.");
+        const size_t suffix_pos = name.rfind(".so.");
         if (suffix_pos == std::string::npos) {
             return result;
         }
@@ -78,8 +78,8 @@ namespace geopm
             return result;
         }
         try {
-            int major_num = std::stoi(suffix[0]);
-            int minor_num = std::stoi(suffix[1]);
+            const int major_num = std::stoi(suffix[0]);
+            const int minor_num = std::stoi(suffix[1]);
             if (major_num == so_version[0] &&
                 minor_num <= so_version[1]) {
                 result = true;
@@ -94,7 +94,7 @@ namespace geopm
 
     void plugin_load(const std::string &plugin_prefix)
     {
-        std::string env_plugin_path_str(geopm::get_env("GEOPM_PLUGIN_PATH"));
+        const std::string env_plugin_path_str(geopm::get_env("GEOPM_PLUGIN_PATH"));
         std::vector<std::string> plugin_paths {GEOPM_DEFAULT_PLUGIN_PATH};
         if (!env_plugin_path_str.empty()) {
             // load paths in reverse order from environment variable list
@@ -106,10 +106,10 @@ namespace geopm
         const auto so_version = geopm::shared_object_version();
         std::vector<std::shared_ptr<SecurePath>> plugins;
         for (const auto &path : plugin_paths) {
-            std::vector<std::string> files = geopm::list_directory_files(path);
+            const std::vector<std::string> files = geopm::list_directory_files(path);
             for (const auto &name : files) {
                 if (is_plugin(so_version, plugin_prefix, name)) {
-                    std::string full_path = path + "/" + name;
+                    const std::string full_path = path + "/" + name;
                     plugins.push_back(std::make_shared<SecurePath>(full_path));
                 }
             }
@@ -119,9 +119,9 @@ namespace geopm
 #ifdef GEOPM_DEBUG
                 // gdb will hang if we dlopen the secure file
                 std::cerr << "Warning: plugins are not being securely loaded due to --enable-debug compile option\n";
-                std::string dl_path = plugin->original_path();
+                const std::string dl_path = plugin->original_path();
 #else
-                std::string dl_path = plugin->secure_path();
+                const std::string dl_path = plugin->secure_path();
 #endif
                 void *dl_handle = dlopen(dl_path.c_str(), RTLD_NOW|RTLD_NODELETE);
                 if (dl_handle != nullptr) {

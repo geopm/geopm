@@ -15,7 +15,7 @@ namespace geopm
             throw Exception("SharedMemoryScopedLock(): mutex cannot be NULL",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        int err = pthread_mutex_lock(m_mutex); // Default mutex will block until this completes.
+        const int err = pthread_mutex_lock(m_mutex); // Default mutex will block until this completes.
         if (err) {
             throw Exception("SharedMemoryScopedLock(): pthread_mutex_lock() failed:", err, __FILE__, __LINE__);
         }
@@ -23,7 +23,7 @@ namespace geopm
 
     SharedMemoryScopedLock::~SharedMemoryScopedLock()
     {
-        int err = pthread_mutex_unlock(m_mutex);
+        const int err = pthread_mutex_unlock(m_mutex);
         if (err != 0) {
 #ifdef GEOPM_DEBUG
             std::cerr << "Warning: <geopm> pthread_mutex_unlock() failed with error: "

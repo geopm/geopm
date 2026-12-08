@@ -74,13 +74,13 @@ namespace geopm
         init_domain_indices(topo);
 
         if (freq_recommender.empty()) {
-            for (geopm_domain_e domain_type : m_domain_types) {
-                std::string fpath = get_env_value(M_FREQMAP_ENVNAME.at(domain_type));
+            for (const geopm_domain_e domain_type : m_domain_types) {
+                const std::string fpath = get_env_value(M_FREQMAP_ENVNAME.at(domain_type));
                 //Dividing by 1e9 to reduce chance of overflow issues when calculating
                 //recommended frequency
-                double min_freq = m_platform_io.read_signal(M_MIN_FREQ_SIGNAL_NAME.at(domain_type),
+                const double min_freq = m_platform_io.read_signal(M_MIN_FREQ_SIGNAL_NAME.at(domain_type),
                                                          GEOPM_DOMAIN_BOARD, 0)/M_FREQ_SCALING;
-                double max_freq = m_platform_io.read_signal(M_MAX_FREQ_SIGNAL_NAME.at(domain_type),
+                const double max_freq = m_platform_io.read_signal(M_MAX_FREQ_SIGNAL_NAME.at(domain_type),
                                                          GEOPM_DOMAIN_BOARD, 0)/M_FREQ_SCALING;
 
                 m_freq_recommender[domain_type] =
@@ -129,8 +129,8 @@ namespace geopm
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
 
-        for (geopm_domain_e domain_type : m_domain_types) {
-            int count = topo.num_domain(domain_type);
+        for (const geopm_domain_e domain_type : m_domain_types) {
+            const int count = topo.num_domain(domain_type);
             for (int domain_index=0; domain_index < count; ++domain_index) {
                 m_domains.push_back({domain_type, domain_index});
             }
@@ -230,7 +230,7 @@ namespace geopm
         m_do_write_batch = false;
 
         for (const m_domain_key_s domain_key : m_domains) {
-            double new_freq = M_FREQ_SCALING *
+            const double new_freq = M_FREQ_SCALING *
                 m_freq_recommender[domain_key.type]->recommend_frequency(m_net_map[domain_key]->last_output(),
                                                                          m_perf_energy_bias);
             if (!std::isnan(new_freq) &&
@@ -352,8 +352,8 @@ namespace geopm
 
     bool FFNetAgent::env_are_set(const std::string &nnet, const std::string &fmap) {
 
-        std::string nnet_str = geopm::get_env(nnet);
-        std::string fmap_str = geopm::get_env(fmap);
+        const std::string nnet_str = geopm::get_env(nnet);
+        const std::string fmap_str = geopm::get_env(fmap);
        
         return !nnet_str.empty() && !fmap_str.empty();
     }

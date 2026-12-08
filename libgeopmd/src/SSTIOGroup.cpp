@@ -678,8 +678,8 @@ namespace geopm
         uint16_t subcommand, const std::map<std::string, sst_signal_mailbox_field_s> &fields)
 
     {
-        int domain_type = GEOPM_DOMAIN_PACKAGE;
-        int num_domain = m_topo.num_domain(domain_type);
+        const int domain_type = GEOPM_DOMAIN_PACKAGE;
+        const int num_domain = m_topo.num_domain(domain_type);
 
         for (const auto &ff : fields) {
             const auto &field_name = ff.first;
@@ -690,12 +690,12 @@ namespace geopm
             auto &description = field_desc.description;
             auto behavior = field_desc.behavior;
             auto units = field_desc.units;
-            double multiplier = field_desc.multiplier;
+            const double multiplier = field_desc.multiplier;
             auto &agg_function = field_desc.agg_function;
 
             char hex[32];
             snprintf(hex, 32, "0x%05" PRIx32, request_data);
-            std::string raw_signal_name = raw_name + "_" + hex + "#";
+            const std::string raw_signal_name = raw_name + "_" + hex + "#";
 
             // add raw signal for every domain index
             auto it = m_signal_available.find(raw_signal_name);
@@ -703,7 +703,7 @@ namespace geopm
                 std::vector<std::shared_ptr<Signal> > signals;
                 for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
                     auto cpus = m_topo.domain_nested(GEOPM_DOMAIN_CPU, domain_type, domain_idx);
-                    int cpu_idx = *(cpus.begin());
+                    const int cpu_idx = *(cpus.begin());
                     auto raw_sst = std::make_shared<SSTSignal>(
                         m_sstio, SSTSignal::M_MBOX, cpu_idx, static_cast<uint16_t>(command),
                         subcommand, request_data, 0 /* interface parameter */);
@@ -718,7 +718,7 @@ namespace geopm
                     .behavior = behavior
                 };
             }
-            std::string field_signal_name = raw_name + ":" + field_name;
+            const std::string field_signal_name = raw_name + ":" + field_name;
             auto raw_sst_list = m_signal_available.at(raw_signal_name).signals;
             std::vector<std::shared_ptr<Signal> > signals;
             for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
@@ -744,8 +744,8 @@ namespace geopm
         const std::map<std::string, sst_control_mailbox_field_s> &fields,
         uint16_t read_subcommand, uint32_t read_request_data, uint32_t read_mask)
     {
-        int domain_type = GEOPM_DOMAIN_PACKAGE;
-        int num_domain = m_topo.num_domain(domain_type);
+        const int domain_type = GEOPM_DOMAIN_PACKAGE;
+        const int num_domain = m_topo.num_domain(domain_type);
 
         for (const auto &ff : fields) {
             const auto &field_name = ff.first;
@@ -757,7 +757,7 @@ namespace geopm
             auto units = field_description.units;
             auto &agg_function = field_description.agg_function;
 
-            std::string field_control_name = raw_name + ":" + field_name;
+            const std::string field_control_name = raw_name + ":" + field_name;
 
             // add raw control for every domain index
             auto it = m_control_available.find(field_control_name);
@@ -766,7 +766,7 @@ namespace geopm
                 for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
                     auto cpus = m_topo.domain_nested(GEOPM_DOMAIN_CPU,
                                                      domain_type, domain_idx);
-                    int cpu_idx = *(cpus.begin());
+                    const int cpu_idx = *(cpus.begin());
 
                     auto raw_sst = std::make_shared<SSTControl>(
                         m_sstio, SSTControl::M_MBOX, cpu_idx, static_cast<uint16_t>(command),
@@ -790,7 +790,7 @@ namespace geopm
                                       int domain_type, uint32_t register_offset,
                                       const std::map<std::string, sst_signal_mmio_field_s> &fields)
     {
-        int num_domain = m_topo.num_domain(domain_type);
+        const int num_domain = m_topo.num_domain(domain_type);
 
         for (const auto &ff : fields) {
             const auto &field_name = ff.first;
@@ -801,12 +801,12 @@ namespace geopm
             auto &description = field_desc.description;
             auto behavior = field_desc.behavior;
             auto units = field_desc.units;
-            double multiplier = field_desc.multiplier;
+            const double multiplier = field_desc.multiplier;
             auto &agg_function = field_desc.agg_function;
 
             char hex[32];
             snprintf(hex, 32, "0x%05" PRIx32, register_offset);
-            std::string raw_signal_name = raw_name + "_" + hex + "#";
+            const std::string raw_signal_name = raw_name + "_" + hex + "#";
 
             // add raw signal for every domain index
             auto it = m_signal_available.find(raw_signal_name);
@@ -814,8 +814,8 @@ namespace geopm
                 std::vector<std::shared_ptr<Signal> > signals;
                 for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
                     auto cpus = m_topo.domain_nested(GEOPM_DOMAIN_CPU, domain_type, domain_idx);
-                    int cpu_idx = *(cpus.begin());
-                    uint32_t augmented_offset = domain_type == GEOPM_DOMAIN_CORE
+                    const int cpu_idx = *(cpus.begin());
+                    const uint32_t augmented_offset = domain_type == GEOPM_DOMAIN_CORE
                         ? register_offset + m_sstio->get_punit_from_cpu(domain_idx) * 4
                         : register_offset;
                     auto raw_sst = std::make_shared<SSTSignal>(
@@ -833,7 +833,7 @@ namespace geopm
                 };
             }
 
-            std::string field_signal_name = raw_name + ":" + field_name;
+            const std::string field_signal_name = raw_name + ":" + field_name;
             auto raw_sst_list = m_signal_available.at(raw_signal_name).signals;
             std::vector<std::shared_ptr<Signal> > signals;
             for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
@@ -860,7 +860,7 @@ namespace geopm
         const std::string &raw_name, int domain_type, uint32_t register_offset,
         const std::map<std::string, sst_control_mmio_field_s> &fields, uint32_t read_mask)
     {
-        int num_domain = m_topo.num_domain(domain_type);
+        const int num_domain = m_topo.num_domain(domain_type);
 
         for (const auto &ff : fields) {
             const auto &field_name = ff.first;
@@ -869,18 +869,18 @@ namespace geopm
             auto end_bit = field_desc.end_bit;
             auto &description = field_desc.description;
             auto units = field_desc.units;
-            double multiplier = field_desc.multiplier;
+            const double multiplier = field_desc.multiplier;
             auto &agg_function = field_desc.agg_function;
 
             // add raw control for every domain index
-            std::string raw_control_name = raw_name + ":" + field_name;
+            const std::string raw_control_name = raw_name + ":" + field_name;
             auto it = m_control_available.find(raw_control_name);
             if (it == m_control_available.end()) {
                 std::vector<std::shared_ptr<Control> > controls;
                 for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
                     auto cpus = m_topo.domain_nested(GEOPM_DOMAIN_CPU, domain_type, domain_idx);
-                    int cpu_idx = *(cpus.begin());
-                    uint32_t augmented_offset = domain_type == GEOPM_DOMAIN_CORE
+                    const int cpu_idx = *(cpus.begin());
+                    const uint32_t augmented_offset = domain_type == GEOPM_DOMAIN_CORE
                         ? register_offset + m_sstio->get_punit_from_cpu(domain_idx) * 4
                         : register_offset;
                     auto control = std::make_shared<SSTControl>(

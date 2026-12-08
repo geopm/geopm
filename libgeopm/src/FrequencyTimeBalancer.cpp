@@ -228,7 +228,7 @@ namespace geopm
                 previous_achieved_frequencies[ctl_idx] *
                 previous_times[ctl_idx] /
                 m_target_time;
-            bool is_lp = desired_frequency <= m_cutoff_frequency;
+            const bool is_lp = desired_frequency <= m_cutoff_frequency;
             if (is_lp) {
                 desired_frequency = std::min(desired_frequency, m_cutoff_frequency);
             }

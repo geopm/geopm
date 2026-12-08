@@ -186,7 +186,7 @@ namespace geopm
         }
         m_is_real_policy = true;
 
-        std::map<uint64_t, double> old_freq_map = m_hash_freq_map;
+        const std::map<uint64_t, double> old_freq_map = m_hash_freq_map;
         m_hash_freq_map.clear();
         for (auto it = policy.begin() + M_POLICY_FIRST_HASH;
              it != policy.end() && std::next(it) != policy.end();
@@ -274,7 +274,7 @@ namespace geopm
         if (!m_is_adjust_initialized) {
             // adjust all controls once in case not applied by policy
             for (size_t ctl_idx = 0; ctl_idx < (size_t) m_num_freq_ctl_domain; ++ctl_idx) {
-                double val = m_platform_io.read_signal("CPU_FREQUENCY_MAX_CONTROL", m_freq_ctl_domain_type, ctl_idx);
+                const double val = m_platform_io.read_signal("CPU_FREQUENCY_MAX_CONTROL", m_freq_ctl_domain_type, ctl_idx);
                 m_platform_io.adjust(m_freq_control_idx[ctl_idx], val);
             }
             m_platform_io.adjust(m_uncore_min_ctl_idx, m_uncore_init_min);
@@ -393,10 +393,10 @@ namespace geopm
             std::ostringstream key_ss;
             key_ss << "0x" << std::hex << std::setfill('0') << std::setw(16) << std::fixed;
             key_ss << region.first;
-            std::string key_string = key_ss.str();
+            const std::string key_string = key_ss.str();
             temp_map[key_string] = region.second;
         }
-        Json my_json = Json(temp_map);
+        const Json my_json = Json(temp_map);
 
         std::string frequency_map_data = my_json.dump();
         frequency_map_data.erase(std::remove(frequency_map_data.begin(), frequency_map_data.end(), '"'), frequency_map_data.end());
@@ -458,7 +458,7 @@ namespace geopm
         //Apply GPU default frequency settings
         //Ensuring that MIN_CONTROL <= MAX CONTROL at all times to avoid issues
         if (!std::isnan(policy[M_POLICY_FREQ_GPU_DEFAULT]) && m_do_gpu_ctl) {
-            double gpu_min_control = m_platform_io.read_signal("GPU_CORE_FREQUENCY_MIN_CONTROL", GEOPM_DOMAIN_BOARD, 0);
+            const double gpu_min_control = m_platform_io.read_signal("GPU_CORE_FREQUENCY_MIN_CONTROL", GEOPM_DOMAIN_BOARD, 0);
             if (policy[M_POLICY_FREQ_GPU_DEFAULT] >= gpu_min_control) {
                 m_platform_io.write_control("GPU_CORE_FREQUENCY_MAX_CONTROL", GEOPM_DOMAIN_BOARD, 0,
                                             policy[M_POLICY_FREQ_GPU_DEFAULT]);

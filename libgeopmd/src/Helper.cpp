@@ -68,8 +68,8 @@ namespace geopm
         auto units_length = units_end == std::string::npos
                                 ? std::string::npos
                                 : units_end - units_offset + 1;
-        bool units_exist = units_offset != std::string::npos;
-        bool units_are_expected = !expected_units.empty();
+        const bool units_exist = units_offset != std::string::npos;
+        const bool units_are_expected = !expected_units.empty();
 
         if ((units_exist != units_are_expected) ||
             (units_exist &&
@@ -133,7 +133,7 @@ namespace geopm
     {
         char hostname[HOST_NAME_MAX];
         hostname[HOST_NAME_MAX - 1] = '\0';
-        int err = gethostname(hostname, HOST_NAME_MAX - 1);
+        const int err = gethostname(hostname, HOST_NAME_MAX - 1);
         if (err) {
             throw Exception("Helper::hostname() gethostname() failed", err, __FILE__, __LINE__);
         }
@@ -268,7 +268,7 @@ namespace geopm
     std::string get_env(const std::string &name)
     {
         std::string env_string;
-        char *check_string = getenv(name.c_str());
+        const char *check_string = getenv(name.c_str());
         if (check_string != nullptr) {
             env_string = check_string;
         }
@@ -282,7 +282,7 @@ namespace geopm
         // Default verbosity is 2 when configured with --enable-debug
         result = 2;
 #endif
-        std::string verb_str = geopm::get_env("GEOPM_VERBOSITY");
+        const std::string verb_str = geopm::get_env("GEOPM_VERBOSITY");
         try {
             result = std::stoi(verb_str);
         }
@@ -296,7 +296,7 @@ namespace geopm
 
     unsigned int pid_to_uid(const int pid) {
         int err = 0;
-        std::string proc_path = "/proc/" + std::to_string(pid);
+        const std::string proc_path = "/proc/" + std::to_string(pid);
         struct stat stat_struct;
         err = stat(proc_path.c_str(), &stat_struct);
         if (err) {
@@ -307,7 +307,7 @@ namespace geopm
 
     unsigned int pid_to_gid(const int pid) {
         int err = 0;
-        std::string proc_path = "/proc/" + std::to_string(pid);
+        const std::string proc_path = "/proc/" + std::to_string(pid);
         struct stat stat_struct;
         err = stat(proc_path.c_str(), &stat_struct);
         if (err) {
@@ -389,12 +389,12 @@ namespace geopm
             pid
         };
         struct __user_cap_data_struct data[2];
-        int err = syscall(SYS_capget, &header, &data);
+        const int err = syscall(SYS_capget, &header, &data);
         if (err != 0) {
             throw Exception("geopm::has_cap_sysadmin(): syscall(2) to capget(2) failed",
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        uint32_t cap_sysadmin = 0x200000;
+        const uint32_t cap_sysadmin = 0x200000;
         return (data[0].effective & cap_sysadmin) != 0;
     }
 
@@ -419,7 +419,7 @@ namespace geopm
         }
 
 
-        size_t symlink_strlen = stat_buf.st_size > 0
+        const size_t symlink_strlen = stat_buf.st_size > 0
             ? stat_buf.st_size
             : GEOPM_MESSAGE_MAX; // May happen for symlinks in sysfs
         target.resize(symlink_strlen);
@@ -464,7 +464,7 @@ namespace geopm
     {
         std::set<int> result;
         std::string cpuset_cgroup;
-        std::string proc_path = (pid == 0 ? "/proc/self/cpuset" : "/proc/" + std::to_string(pid) + "/cpuset");
+        const std::string proc_path = (pid == 0 ? "/proc/self/cpuset" : "/proc/" + std::to_string(pid) + "/cpuset");
         try {
             cpuset_cgroup = read_file(proc_path);
             cpuset_cgroup.erase(std::remove(cpuset_cgroup.begin(), cpuset_cgroup.end(), '\n'), cpuset_cgroup.end());
@@ -474,7 +474,7 @@ namespace geopm
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
 
-        std::vector<std::string> possible_paths = {
+        const std::vector<std::string> possible_paths = {
             "/sys/fs/cgroup/cpuset" + cpuset_cgroup + "/cpuset.effective_cpus",
             "/sys/fs/cgroup" + cpuset_cgroup + "/cpuset.cpus.effective"
         };
@@ -501,9 +501,9 @@ namespace geopm
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
 
-        std::vector<std::string> ranges = string_split(cpus_content, ",");
+        const std::vector<std::string> ranges = string_split(cpus_content, ",");
         for (const auto &range : ranges) {
-            size_t hyphen_pos = range.find('-');
+            const size_t hyphen_pos = range.find('-');
             if (hyphen_pos == std::string::npos) {
                 // Single CPU number
                 try {
@@ -517,8 +517,8 @@ namespace geopm
             else {
                 // CPU range (e.g., "0-207")
                 try {
-                    int start = std::stoi(range.substr(0, hyphen_pos));
-                    int end = std::stoi(range.substr(hyphen_pos + 1));
+                    const int start = std::stoi(range.substr(0, hyphen_pos));
+                    const int end = std::stoi(range.substr(hyphen_pos + 1));
                     for (int cpu = start; cpu <= end; ++cpu) {
                         result.insert(cpu);
                     }

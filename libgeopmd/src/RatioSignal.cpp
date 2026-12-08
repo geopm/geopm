@@ -42,8 +42,8 @@ namespace geopm
         }
 
         double result = NAN;
-        double numerator = m_numerator->sample();
-        double denominator = m_denominator->sample();
+        const double numerator = m_numerator->sample();
+        const double denominator = m_denominator->sample();
 
         if (denominator != 0) {
             result = numerator / denominator;
@@ -54,8 +54,8 @@ namespace geopm
     double RatioSignal::read(void) const
     {
         double result = NAN;
-        double numerator = m_numerator->read();
-        double denominator = m_denominator->read();
+        const double numerator = m_numerator->read();
+        const double denominator = m_denominator->read();
 
         if (denominator != 0) {
             result = numerator / denominator;

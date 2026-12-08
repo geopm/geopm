@@ -84,7 +84,7 @@ namespace geopm
                                 uint64_t offset)
     {
         uint64_t result = 0;
-        size_t num_read = pread(msr_desc(cpu_idx), &result, sizeof(result), offset);
+        const size_t num_read = pread(msr_desc(cpu_idx), &result, sizeof(result), offset);
         if (num_read != sizeof(result)) {
             std::ostringstream err_str;
             err_str << "MSRIOImp::read_msr(): pread() failed at offset 0x" << std::hex << offset
@@ -109,7 +109,7 @@ namespace geopm
         uint64_t write_value = read_msr(cpu_idx, offset);
         write_value &= ~write_mask;
         write_value |= raw_value;
-        size_t num_write = pwrite(msr_desc(cpu_idx), &write_value, sizeof(write_value), offset);
+        const size_t num_write = pwrite(msr_desc(cpu_idx), &write_value, sizeof(write_value), offset);
         if (num_write != sizeof(write_value)) {
             std::ostringstream err_str;
             err_str << "MSRIOImp::write_msr(): pwrite() failed at offset 0x" << std::hex << offset
@@ -141,7 +141,7 @@ namespace geopm
                 .numops = 1,
                 .ops = &wr,
             };
-            int err = ioctl(msr_batch_desc(), GEOPM_IOC_MSR_BATCH, &arr);
+            const int err = ioctl(msr_batch_desc(), GEOPM_IOC_MSR_BATCH, &arr);
             if (err || wr.err) {
                 throw Exception("MSRIOImp::system_write_mask(): read of mask failed",
                                 GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -154,7 +154,7 @@ namespace geopm
 
     int MSRIOImp::create_batch_context(void)
     {
-        int ctx = static_cast<int>(m_batch_context.size());
+        const int ctx = static_cast<int>(m_batch_context.size());
         m_batch_context.emplace_back(m_num_cpu);
         return ctx;
     }
@@ -172,7 +172,7 @@ namespace geopm
         auto batch_it = context.find(offset);
         if (batch_it == context.end()) {
             result = ctx.m_write_batch_op.size();
-            m_msr_batch_op_s wr {
+            const m_msr_batch_op_s wr {
                 .cpu = (uint16_t)cpu_idx,
                 .isrdmsr = 1,
                 .err = 0,
@@ -206,7 +206,7 @@ namespace geopm
         GEOPM_DEBUG_ASSERT(ctx.m_write_batch_op.size() == ctx.m_write_val.size() &&
                            ctx.m_write_batch_op.size() == ctx.m_write_mask.size(),
                            "Size of member vectors does not match");
-        uint64_t wmask_sys = ctx.m_write_batch_op[batch_idx].wmask;
+        const uint64_t wmask_sys = ctx.m_write_batch_op[batch_idx].wmask;
         if ((~wmask_sys & write_mask) != 0ULL) {
             throw Exception("MSRIOImp::adjust(): write_mask is out of bounds",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -231,7 +231,7 @@ namespace geopm
     int MSRIOImp::add_read(int cpu_idx, uint64_t offset, int batch_ctx)
     {
         /// @todo return same index for repeated calls with same inputs.
-        m_msr_batch_op_s rd {
+        const m_msr_batch_op_s rd {
             .cpu = (uint16_t)cpu_idx,
             .isrdmsr = 1,
             .err = 0,
@@ -240,7 +240,7 @@ namespace geopm
             .wmask = 0
         };
         m_batch_context_s &ctx = m_batch_context.at(batch_ctx);
-        int idx = ctx.m_read_batch_op.size();
+        const int idx = ctx.m_read_batch_op.size();
         ctx.m_read_batch_op.push_back(rd);
         return idx;
     }
@@ -265,7 +265,7 @@ namespace geopm
     void MSRIOImp::msr_ioctl(struct m_msr_batch_array_s &batch)
     {
         int err = ioctl(msr_batch_desc(), GEOPM_IOC_MSR_BATCH, &batch);
-        std::string err_msg = errno ? strerror(errno) : "";
+        const std::string err_msg = errno ? strerror(errno) : "";
         if (err == -1) {
             std::ostringstream err_str;
             err_str << "MSRIOImp::msr_ioctl(): call to ioctl() for /dev/cpu/msr_batch failed: "
@@ -368,7 +368,7 @@ namespace geopm
         batcher.submit();
 
         for (uint32_t batch_idx = 0; batch_idx != batch.numops; ++batch_idx) {
-            ssize_t successful_bytes = *return_values[batch_idx];
+            const ssize_t successful_bytes = *return_values[batch_idx];
             auto& batch_op = batch.ops[batch_idx];
             if (successful_bytes != sizeof(batch_op.msrdata)) {
                 std::ostringstream err_str;
@@ -488,11 +488,11 @@ namespace geopm
     void MSRIOImp::open_msr(int cpu_idx)
     {
         if (m_file_desc[cpu_idx] == -1) {
-            std::string path = m_path->msr_path(cpu_idx);
+            const std::string path = m_path->msr_path(cpu_idx);
             m_file_desc[cpu_idx] = open(path.c_str(), O_RDWR);
         }
         struct stat stat_buffer;
-        int err = fstat(m_file_desc[cpu_idx], &stat_buffer);
+        const int err = fstat(m_file_desc[cpu_idx], &stat_buffer);
         if (err) {
             throw Exception("MSRIOImp::open_msr(): file descriptor invalid",
                             GEOPM_ERROR_MSR_OPEN, __FILE__, __LINE__);
@@ -502,7 +502,7 @@ namespace geopm
     void MSRIOImp::open_msr_batch(void)
     {
         if (m_is_batch_enabled && m_file_desc[m_num_cpu] == -1) {
-            std::string path = m_path->msr_batch_path();
+            const std::string path = m_path->msr_batch_path();
             m_file_desc[m_num_cpu] = open(path.c_str(), O_RDWR);
             if (m_file_desc[m_num_cpu] == -1) {
                 m_is_batch_enabled = false;
@@ -510,7 +510,7 @@ namespace geopm
         }
         if (m_is_batch_enabled) {
             struct stat stat_buffer;
-            int err = fstat(m_file_desc[m_num_cpu], &stat_buffer);
+            const int err = fstat(m_file_desc[m_num_cpu], &stat_buffer);
             if (err) {
                 throw Exception("MSRIOImp::open_msr_batch(): file descriptor invalid",
                                 GEOPM_ERROR_MSR_OPEN, __FILE__, __LINE__);

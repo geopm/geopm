@@ -71,7 +71,7 @@ extern "C"
 
         try {
 #ifdef GEOPM_ENABLE_MPI
-            bool do_ctl_local = geopm::environment().do_ctl_local();
+            const bool do_ctl_local = geopm::environment().do_ctl_local();
             if (!do_ctl_local) {
                 err = PMPI_Init(&argc, &argv);
                 if (err) {
@@ -102,7 +102,7 @@ extern "C"
     int geopm_ctl_destroy(struct geopm_ctl_c *ctl)
     {
         int err = 0;
-        geopm::Controller *ctl_obj = (geopm::Controller *)ctl;
+        const geopm::Controller *ctl_obj = (const geopm::Controller *)ctl;
         try {
             delete ctl_obj;
         }
@@ -134,10 +134,10 @@ extern "C"
     {
         int err = 0;
         try {
-            std::string agent_name = geopm::environment().agent();
-            std::shared_ptr<geopm::Agent> agent(geopm::Agent::make_unique(agent_name));
+            const std::string agent_name = geopm::environment().agent();
+            const std::shared_ptr<geopm::Agent> agent(geopm::Agent::make_unique(agent_name));
             std::vector<double> policy(geopm::Agent::num_policy(agent_name));
-            std::string policy_path = geopm::environment().policy();
+            const std::string policy_path = geopm::environment().policy();
             geopm::FilePolicy file_policy(policy_path,
                                           geopm::Agent::policy_names(agent_name));
             policy = file_policy.get_policy();
@@ -281,7 +281,7 @@ namespace geopm
         // index.  These are used as temporary storage when passing
         // messages up and down the tree.
         for (int level = 0; level != m_num_level_ctl; ++level) {
-            int num_children = m_tree_comm->level_size(level);
+            const int num_children = m_tree_comm->level_size(level);
             m_out_policy[level] = std::vector<std::vector<double> >(num_children,
                                                                     std::vector<double>(m_num_send_down, NAN));
             m_in_sample[level] = std::vector<std::vector<double> >(num_children,
@@ -359,8 +359,8 @@ namespace geopm
     std::set<std::string> Controller::get_hostnames(const std::string &hostname)
     {
         std::set<std::string> hostnames;
-        int num_rank = m_comm->num_rank();
-        int rank = m_comm->rank();
+        const int num_rank = m_comm->num_rank();
+        const int rank = m_comm->rank();
         // resize hostname string to fixed size buffer
         std::string temp = hostname;
         temp.resize(GEOPM_NAME_MAX, 0);
@@ -394,8 +394,8 @@ namespace geopm
         m_reporter->init();
         setup_trace();
         m_platform_io.read_batch();
-        geopm_time_s zero = geopm::time_zero();
-        double sample_delay = geopm_time_since(&zero);
+        const geopm_time_s zero = geopm::time_zero();
+        const double sample_delay = geopm_time_since(&zero);
         m_reporter->update();
         m_tracer->update(m_trace_sample);
         m_profile_tracer->update(m_application_sampler.get_records());
@@ -447,7 +447,7 @@ namespace geopm
         if (m_is_root) {
             if (m_do_endpoint) {
                 (void) m_endpoint->read_policy(m_in_policy);
-                bool equal = std::equal(m_in_policy.begin(), m_in_policy.end(),
+                const bool equal = std::equal(m_in_policy.begin(), m_in_policy.end(),
                                         m_last_policy.begin(),
                                         [] (double a, double b) -> bool {
                                             if (std::isnan(a) && std::isnan(b)) {
@@ -527,7 +527,7 @@ namespace geopm
 
     void Controller::pthread(const pthread_attr_t *attr, pthread_t *thread)
     {
-        int err = pthread_create(thread, attr, geopm_threaded_run, (void *)this);
+        const int err = pthread_create(thread, attr, geopm_threaded_run, (void *)this);
         if (err) {
             throw Exception("Controller::pthread(): pthread_create() failed",
                             err, __FILE__, __LINE__);
@@ -539,8 +539,8 @@ namespace geopm
         if (m_tracer == nullptr) {
             m_tracer = std::make_unique<TracerImp>(get_start_time());
         }
-        std::vector<std::string> agent_cols = m_agent[0]->trace_names();
-        std::vector<std::function<std::string(double)> > agent_formats = m_agent[0]->trace_formats();
+        const std::vector<std::string> agent_cols = m_agent[0]->trace_names();
+        const std::vector<std::function<std::string(double)> > agent_formats = m_agent[0]->trace_formats();
         m_tracer->columns(agent_cols, agent_formats);
         m_trace_sample.resize(agent_cols.size());
     }

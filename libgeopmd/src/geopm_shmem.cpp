@@ -28,7 +28,7 @@ namespace geopm
 
     void shmem_create_prof(const std::string &shm_key, size_t size, int pid, int uid, int gid)
     {
-        std::string shm_path = shmem_path_prof(shm_key, pid, uid);
+        const std::string shm_path = shmem_path_prof(shm_key, pid, uid);
         auto shm = SharedMemory::make_unique_owner_secure(shm_path, size);
         shm->chown(uid, gid);
     }
@@ -51,7 +51,7 @@ int geopm_shmem_path_prof(const char *shm_key, int pid, int uid, size_t shm_path
 {
     int err = 0;
     try {
-        std::string result = geopm::shmem_path_prof(shm_key, pid, uid);
+        const std::string result = geopm::shmem_path_prof(shm_key, pid, uid);
         if (result.size() >= shm_path_max) {
             throw geopm::Exception("geopm_shmem_path(): shm_path_max is too small to store result: " + result,
                                    GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);

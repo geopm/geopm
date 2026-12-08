@@ -32,7 +32,7 @@ namespace geopm
 
     int CpuidImp::cpuid(void) const
     {
-        uint32_t key = 1; //processor features
+        const uint32_t key = 1; //processor features
         uint32_t proc_info = 0;
         uint32_t model = 0;
         uint32_t family = 0;
@@ -64,7 +64,7 @@ namespace geopm
 
     bool CpuidImp::is_hwp_supported(void) const
     {
-        uint32_t leaf = 6; //thermal and power management features
+        const uint32_t leaf = 6; //thermal and power management features
         uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0;
         const uint32_t hwp_mask = 0x80;
         bool supported = false;
@@ -110,7 +110,7 @@ namespace geopm
     uint32_t CpuidImp::pmc_bit_width(void) const
     {
         uint32_t leaf = 0, subleaf = 0;
-        uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0;
+        uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0; // NOLINT(misc-const-correctness)  // modified by __cpuid_count() inline asm
 
         leaf = 0x0A;
         subleaf = 0;
@@ -125,7 +125,7 @@ namespace geopm
     double CpuidImp::freq_sticker(void) const
     {
         double result = NAN;
-        uint32_t leaf = 0x16; //processor frequency info
+        const uint32_t leaf = 0x16; //processor frequency info
         uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0;
         const uint32_t sticker_mask = 0xFFFF;
         const uint32_t unit_factor = 1e6;

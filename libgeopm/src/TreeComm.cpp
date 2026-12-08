@@ -74,10 +74,10 @@ namespace geopm
     std::vector<std::shared_ptr<TreeCommLevel> > TreeCommImp::init_level(std::shared_ptr<Comm> comm_cart, int root_level)
     {
         std::vector<std::shared_ptr<TreeCommLevel> > result;
-        int rank_cart = comm_cart->rank();
-        std::vector<int> coords = comm_cart->coordinate(rank_cart);
+        const int rank_cart = comm_cart->rank();
+        const std::vector<int> coords = comm_cart->coordinate(rank_cart);
         std::vector<int> parent_coords = coords;
-        m_num_level_ctl = num_level_controlled(std::move(coords));
+        m_num_level_ctl = num_level_controlled(coords);
         int level = 0;
         m_max_level = m_num_level_ctl;
         if (m_num_level_ctl != root_level) {
@@ -177,7 +177,7 @@ namespace geopm
     std::vector<int> TreeComm::fan_out(const std::shared_ptr<Comm> &comm)
     {
         std::vector<int> fan_out;
-        int num_nodes = comm->num_rank();
+        const int num_nodes = comm->num_rank();
         if (num_nodes > 1) {
             int num_fan_out = 1;
             fan_out.resize(num_fan_out);

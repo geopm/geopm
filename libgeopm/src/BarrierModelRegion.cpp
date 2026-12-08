@@ -40,7 +40,7 @@ namespace geopm
             if (m_verbosity != 0) {
                 std::cout << "Executing barrier\n";
             }
-            int err = MPI_Barrier(MPI_COMM_WORLD);
+            const int err = MPI_Barrier(MPI_COMM_WORLD);
             if (err) {
                 throw Exception("MPI_Barrier", err, __FILE__, __LINE__);
             }

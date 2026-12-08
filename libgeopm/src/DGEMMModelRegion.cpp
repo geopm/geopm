@@ -19,7 +19,24 @@
 #include <mkl.h>
 #elif defined(GEOPM_ENABLE_OPENBLAS)
 #include <f77blas.h>
-#define dgemm dgemm_
+static inline
+void dgemm(const char *transa, const char *transb, const int *M,
+           const int *N, const int *K, const double *alpha,
+           double *A, const int *LDA, double *B,
+           const int *LDB, const double *beta, double *C, const int *LDC)
+{
+    char ta = *transa;
+    char tb = *transb;
+    int m = *M;
+    int n = *N;
+    int k = *K;
+    double a = *alpha;
+    int lda = *LDA;
+    int ldb = *LDB;
+    double b = *beta;
+    int ldc = *LDC;
+    dgemm_(&ta, &tb, &m, &n, &k, &a, A, &lda, B, &ldb, &b, C, &ldc);
+}
 #else
 // Terrible DGEMM implementation should only be used if there is no
 // BLAS support.  Build assumes that the Intel(R) Math Kernel Library
@@ -100,7 +117,7 @@ namespace geopm
 
         if (big_o_in && m_big_o != big_o_in) {
             // Allocate A: M x K
-            size_t num_elem_a = (m_matrix_m_size + m_pad_size) * m_matrix_k_size;
+            const size_t num_elem_a = (m_matrix_m_size + m_pad_size) * m_matrix_k_size;
             auto matrix_a = make_aligned_buffer<double>(
                 num_elem_a, m_pad_size, "DGEMMModelRegion::big_o()");
 #ifdef GEOPM_ENABLE_OMPT
@@ -110,7 +127,7 @@ namespace geopm
                 matrix_a[i] = 2.0 * i;
             }
             // Allocate B: K x N
-            size_t num_elem_b = (m_matrix_k_size + m_pad_size) * m_matrix_n_size;
+            const size_t num_elem_b = (m_matrix_k_size + m_pad_size) * m_matrix_n_size;
             auto matrix_b = make_aligned_buffer<double>(
                 num_elem_b, m_pad_size, "DGEMMModelRegion::big_o()");
 #ifdef GEOPM_ENABLE_OMPT
@@ -120,7 +137,7 @@ namespace geopm
                 matrix_b[i] = 3.0 * i;
             }
             // Allocate C: M x N
-            size_t num_elem_c = (m_matrix_m_size + m_pad_size) * m_matrix_n_size;
+            const size_t num_elem_c = (m_matrix_m_size + m_pad_size) * m_matrix_n_size;
             auto matrix_c = make_aligned_buffer<double>(
                 num_elem_c, m_pad_size, "DGEMMModelRegion::big_o()");
             m_matrix_a = std::move(matrix_a);
@@ -144,16 +161,16 @@ namespace geopm
     {
         // DGEMM: C = alpha*A*B + beta*C
         // A: M x K, B: K x N, C: M x N
-        int M = m_matrix_m_size;
-        int N = m_matrix_n_size;
-        int K = m_matrix_k_size;
-        int LDA = m_matrix_m_size + m_pad_size / sizeof(double); // leading dimension of A: M
-        int LDB = m_matrix_k_size + m_pad_size / sizeof(double); // leading dimension of B: K
-        int LDC = m_matrix_m_size + m_pad_size / sizeof(double); // leading dimension of C: M
-        double alpha = 2.0;
-        double beta = 3.0;
-        char transa = 'n';
-        char transb = 'n';
+        const int M = m_matrix_m_size;
+        const int N = m_matrix_n_size;
+        const int K = m_matrix_k_size;
+        const int LDA = m_matrix_m_size + m_pad_size / sizeof(double); // leading dimension of A: M
+        const int LDB = m_matrix_k_size + m_pad_size / sizeof(double); // leading dimension of B: K
+        const int LDC = m_matrix_m_size + m_pad_size / sizeof(double); // leading dimension of C: M
+        const double alpha = 2.0;
+        const double beta = 3.0;
+        const char transa = 'n';
+        const char transb = 'n';
         if (m_big_o != 0.0) {
             if (m_verbosity) {
                 std::cout << "Executing DGEMM (M=" << m_matrix_m_size

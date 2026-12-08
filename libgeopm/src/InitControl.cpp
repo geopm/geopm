@@ -38,8 +38,8 @@ namespace geopm
 
     void InitControlImp::parse_input(const std::string &input_file)
     {
-        std::string file_data = read_file(input_file);
-        std::vector<std::string> lines = string_split(file_data, "\n");
+        const std::string file_data = read_file(input_file);
+        const std::vector<std::string> lines = string_split(file_data, "\n");
 
         // (      Start capture group
         // [+-]?  Optional + or -
@@ -52,14 +52,14 @@ namespace geopm
         // [0-9]+ One or more digits
         // )?     End non-capture group, optional
         // )      End capture group
-        std::regex sci_notation_regex("([+-]?[0-9]*[.]?[0-9]+(?:[eE]?[+-]?[0-9]+)?)");
+        const std::regex sci_notation_regex("([+-]?[0-9]*[.]?[0-9]+(?:[eE]?[+-]?[0-9]+)?)");
 
         // (            Start capture group
         // 0            Mandatory start character
         // [xX]         Allow "0x" or "0X" only
         // [0-9a-fA-F]+ One or more digits or hex letters
         // )            End capture group
-        std::regex hex_regex("(0[xX][0-9a-fA-F]+)");
+        const std::regex hex_regex("(0[xX][0-9a-fA-F]+)");
 
         // ^\\s*  String begins with zero or more whitespace characters
         // (\\S+) Capture group #1 for one or more non-whitespace characters (CONTROL NAME)
@@ -70,7 +70,7 @@ namespace geopm
         // \\s+   One or more whitespace characters
         // (\\S+) Capture group #4 for one or more non-whitespace characters (SETTING)
         // \\s*   Zero or more whitespace characters
-        std::regex request_regex("^\\s*(\\S+)\\s+(\\w+)\\s+(\\d+)\\s+(\\S+)\\s*");
+        const std::regex request_regex("^\\s*(\\S+)\\s+(\\w+)\\s+(\\d+)\\s+(\\S+)\\s*");
         std::smatch match_line;
 
         for (const auto &line : lines) {
@@ -101,7 +101,7 @@ namespace geopm
                 }
 
                 std::smatch match_setting;
-                std::string setting(match_line[4].str());
+                const std::string setting(match_line[4].str());
                 std::regex_search(setting, match_setting, hex_regex);
 
                 if (match_setting.empty() || match_setting.suffix().str().size() > 0) {

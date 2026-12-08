@@ -59,7 +59,7 @@ namespace geopm
         struct geopm_time_s time_zero;
         struct geopm_time_s time_curr;
         geopm_time(&time_zero);
-        timespec delay = {0, 1000000};
+        const timespec delay = {0, 1000000};
         do {
             m_profile_pids = get_profile_pids();
             if (m_ctl_mode != Environment::M_CTL_PTHREAD) {

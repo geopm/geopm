@@ -18,7 +18,7 @@ namespace geopm
         : m_ring()
         , m_result_destinations()
     {
-        int ret = io_uring_queue_init(entries, &m_ring, 0);
+        const int ret = io_uring_queue_init(entries, &m_ring, 0);
         if (ret < 0) {
             throw Exception("Failed to initialize a batch queue with IO uring",
                             -ret, __FILE__, __LINE__);
@@ -63,7 +63,7 @@ namespace geopm
         struct io_uring_cqe *cqe = nullptr;
 
         for (int operation = 0; operation < submitted_operations; ++operation) {
-            int ret = io_uring_wait_cqe(&m_ring, &cqe);
+            const int ret = io_uring_wait_cqe(&m_ring, &cqe);
             if (ret < 0) {
                 throw Exception("Failed to get a completion event from IO uring",
                                 -ret, __FILE__, __LINE__);
@@ -104,9 +104,9 @@ namespace geopm
     bool IOUringImp::is_supported()
     {
 #ifdef GEOPM_IO_URING_HAS_FREE
-        std::unique_ptr<io_uring_probe, decltype(&io_uring_free_probe)> probe(io_uring_get_probe(), io_uring_free_probe);
+        const std::unique_ptr<io_uring_probe, decltype(&io_uring_free_probe)> probe(io_uring_get_probe(), io_uring_free_probe);
 #else
-        std::unique_ptr<io_uring_probe, decltype(&free)> probe(io_uring_get_probe(), free);
+        const std::unique_ptr<io_uring_probe, decltype(&free)> probe(io_uring_get_probe(), free);
 #endif
         if (!probe) {
             return false;

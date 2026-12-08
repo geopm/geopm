@@ -58,10 +58,10 @@ namespace geopm
             throw Exception("TreeCommLevelImp::send_up(): sample vector is not sized correctly.",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        size_t msg_size = m_num_send_up * sizeof(double);
+        const size_t msg_size = m_num_send_up * sizeof(double);
         double is_ready = 1.0;
         if (m_rank) {
-            size_t base_off = m_rank * (msg_size + sizeof(double));
+            const size_t base_off = m_rank * (msg_size + sizeof(double));
             m_comm->window_lock(m_sample_window, true, 0, 0);
             m_comm->window_put(&is_ready, sizeof(double), 0, base_off, m_sample_window);
             m_comm->window_put(sample.data(), msg_size, 0, base_off + sizeof(double), m_sample_window);
@@ -82,7 +82,7 @@ namespace geopm
                             GEOPM_ERROR_LOGIC, __FILE__, __LINE__);
         }
 #endif
-        size_t num_down = m_num_send_down;
+        const size_t num_down = m_num_send_down;
         if (m_size != (int)policy.size() ||
             std::any_of(policy.begin(), policy.end(),
                         [num_down](std::vector<double> it)
@@ -90,7 +90,7 @@ namespace geopm
             throw Exception("TreeCommLevelImp::send_down(): policy vector is not sized correctly.",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        size_t msg_size = sizeof(double) * m_num_send_down;
+        const size_t msg_size = sizeof(double) * m_num_send_down;
         double is_ready = 1.0;
         m_policy_mailbox[0] = is_ready;
         // Copy message to self for rank zero
@@ -116,7 +116,7 @@ namespace geopm
                             GEOPM_ERROR_LOGIC, __FILE__, __LINE__);
         }
 #endif
-        size_t num_up = m_num_send_up;
+        const size_t num_up = m_num_send_up;
         if (m_size != (int)sample.size() ||
             std::any_of(sample.begin(), sample.end(),
                         [num_up](std::vector<double> it)

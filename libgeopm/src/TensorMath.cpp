@@ -86,7 +86,7 @@ namespace geopm
         TensorOneD rval(tensor.get_dim());
         for (size_t idx = 0; idx < tensor.get_dim(); ++idx) {
             // Note that a divide by zero error is impossible because denominator is 1+e^-x
-            double retval = exp(-tensor[idx]);
+            const double retval = exp(-tensor[idx]);
 
             if (retval == HUGE_VAL) {
                 errno = 0;

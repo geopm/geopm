@@ -37,12 +37,12 @@ static std::map<std::string, std::vector<int>> load_cpufreq_cpus_by_resource(con
         oss << "/affected_cpus";
         auto cpu_map_path = oss.str();
 
-        int cpu_map_fd = open(cpu_map_path.c_str(), O_RDONLY);
+        const int cpu_map_fd = open(cpu_map_path.c_str(), O_RDONLY);
         if (cpu_map_fd == -1) {
             throw geopm::Exception("CpufreqSysfsDriver failed to open " + cpu_map_path,
                                    errno, __FILE__, __LINE__);
         }
-        int read_bytes = pread(cpu_map_fd, cpu_buf, sizeof cpu_buf - 1, 0);
+        const int read_bytes = pread(cpu_map_fd, cpu_buf, sizeof cpu_buf - 1, 0);
         close(cpu_map_fd);
         if (read_bytes < 0) {
             throw geopm::Exception("CpufreqSysfsDriver failed to read " + cpu_map_path,
@@ -53,8 +53,8 @@ static std::map<std::string, std::vector<int>> load_cpufreq_cpus_by_resource(con
                                    errno, __FILE__, __LINE__);
         }
 
-        geopm::Exception parse_ex("CpufreqSysfsDriver: Failed to parse cpu resource map",
-                                  GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        const geopm::Exception parse_ex("CpufreqSysfsDriver: Failed to parse cpu resource map",
+                                        GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         std::vector<int> affected_cpus;
         try {
             for (const auto &cpu_string : geopm::string_split(cpu_buf, " ")) {
@@ -103,7 +103,7 @@ namespace geopm
         , m_domain(GEOPM_DOMAIN_CPU)
         , m_topo(topo)
     {
-        std::vector<geopm_domain_e> cpu_nested_domains = {
+        const std::vector<geopm_domain_e> cpu_nested_domains = {
             GEOPM_DOMAIN_CPU, GEOPM_DOMAIN_CORE, GEOPM_DOMAIN_PACKAGE, GEOPM_DOMAIN_BOARD
         };
         for (auto outer_domain : cpu_nested_domains) {
@@ -196,7 +196,7 @@ namespace geopm
             "userspace",
             "schedutil",
         };
-        int value_int = static_cast<int>(value);
+        const int value_int = static_cast<int>(value);
         if (value_int != value || value_int < 0 || value_int >= CpufreqSysfsDriver::NUM_GOVERNOR) {
             throw Exception("CpufreqSysfsDriver::control_gen(): Invalid governor value: " + std::to_string(value),
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -215,7 +215,7 @@ namespace geopm
             return signal_parse_governor;
         }
         else {
-            double scaling_factor = prop_it->second.scaling_factor;
+            const double scaling_factor = prop_it->second.scaling_factor;
             return [scaling_factor](const std::string &content) {
                  double result = static_cast<double>(NAN);
                 try {
@@ -239,7 +239,7 @@ namespace geopm
             return control_gen_governor;
         }
         else {
-            double scaling_factor = prop_it->second.scaling_factor;
+            const double scaling_factor = prop_it->second.scaling_factor;
             return [scaling_factor](double value) {
                 return std::to_string(std::llround(value / scaling_factor));
             };

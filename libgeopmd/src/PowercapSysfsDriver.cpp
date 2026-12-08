@@ -37,13 +37,13 @@ static std::map<std::string, std::string> load_powercap_resource_by_name(const s
         oss << powercap_directory << "/" << policy_file << "/name";
         auto name_path = oss.str();
 
-        int name_fd = open(name_path.c_str(), O_RDONLY);
+        const int name_fd = open(name_path.c_str(), O_RDONLY);
         if (name_fd == -1) {
             throw geopm::Exception("PowercapSysfsDriver failed to open " + name_path,
                                    errno, __FILE__, __LINE__);
         }
         char name_buf[geopm::SysfsDriver::M_IO_BUFFER_SIZE] = {};
-        int read_bytes = pread(name_fd, name_buf, sizeof(name_buf) - 1, 0);
+        const int read_bytes = pread(name_fd, name_buf, sizeof(name_buf) - 1, 0);
         close(name_fd);
         if (read_bytes < 0) {
             throw geopm::Exception("PowercapSysfsDriver failed to read " + name_path,
@@ -82,7 +82,6 @@ static std::string name_to_resource_key(const std::string &name, int domain_idx)
 
 static std::string name_to_property_key(const std::string &name)
 {
-    std::string property_key;
     auto substr_pos = name.find(POWERCAP_CPU_PREFIX);
     if (substr_pos == std::string::npos) {
         substr_pos = name.find(POWERCAP_DRAM_PREFIX);
@@ -110,15 +109,15 @@ namespace geopm
         , M_POWERCAP_DIRECTORY(powercap_directory)
         , m_rollover_factor(0.0)
     {
-        std::string signal_name = "POWERCAP::CPU_MAX_ENERGY_RANGE";
-        std::string factor_path = attribute_path(signal_name, 0);
-        std::string property_key = name_to_property_key(signal_name);
+        const std::string signal_name = "POWERCAP::CPU_MAX_ENERGY_RANGE";
+        const std::string factor_path = attribute_path(signal_name, 0);
+        const std::string property_key = name_to_property_key(signal_name);
         auto prop_it = M_PROPERTIES.find(property_key);
         if (prop_it == M_PROPERTIES.end()) {
             throw Exception("PowercapSysfsDriver::signal_parse(): Unknown signal name: " + signal_name,
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        double scaling_factor = prop_it->second.scaling_factor;
+        const double scaling_factor = prop_it->second.scaling_factor;
         std::string contents;
         try {
             contents = geopm::read_file(factor_path);
@@ -151,8 +150,8 @@ namespace geopm
 
     std::string PowercapSysfsDriver::attribute_path(const std::string &name, int domain_idx)
     {
-        std::string resource_key = name_to_resource_key(name, domain_idx);
-        std::string property_key = name_to_property_key(name);
+        const std::string resource_key = name_to_resource_key(name, domain_idx);
+        const std::string property_key = name_to_property_key(name);
         auto property_it = M_PROPERTIES.find(property_key);
         if (property_it == M_PROPERTIES.end()) {
             throw Exception("PowercapSysfsDriver::attribute_path(): No such signal "
@@ -174,14 +173,14 @@ namespace geopm
 
     std::function<double(const std::string &)> PowercapSysfsDriver::signal_parse(const std::string &signal_name) const
     {
-        std::string resource_key = name_to_resource_key(signal_name, 0);
-        std::string property_key = name_to_property_key(signal_name);
+        const std::string resource_key = name_to_resource_key(signal_name, 0);
+        const std::string property_key = name_to_property_key(signal_name);
         auto prop_it = M_PROPERTIES.find(property_key);
         if (prop_it == M_PROPERTIES.end()) {
             throw Exception("PowercapSysfsDriver::signal_parse(): Unknown signal name: " + signal_name,
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        double scaling_factor = prop_it->second.scaling_factor;
+        const double scaling_factor = prop_it->second.scaling_factor;
         std::shared_ptr<RolloverGenerator> rollover_ptr = nullptr;
         if (signal_name.find("ENERGY") != std::string::npos) {
             rollover_ptr = std::make_shared<RolloverGenerator>();
@@ -203,14 +202,14 @@ namespace geopm
 
     std::function<std::string(double)> PowercapSysfsDriver::control_gen(const std::string &control_name) const
     {
-        std::string resource_key = name_to_resource_key(control_name, 0);
-        std::string property_key = name_to_property_key(control_name);
+        const std::string resource_key = name_to_resource_key(control_name, 0);
+        const std::string property_key = name_to_property_key(control_name);
         auto prop_it = M_PROPERTIES.find(property_key);
         if (prop_it == M_PROPERTIES.end()) {
             throw Exception("PowercapSysfsDriver::control_gen(): Unknown control name: " + control_name,
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        double scaling_factor = prop_it->second.scaling_factor;
+        const double scaling_factor = prop_it->second.scaling_factor;
         return [scaling_factor](double value) {
             return std::to_string(std::llround(value / scaling_factor));
         };

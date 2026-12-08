@@ -205,7 +205,7 @@ namespace geopm
         char out_message = BatchStatus::M_MESSAGE_CONTINUE;
         while (out_message == BatchStatus::M_MESSAGE_CONTINUE &&
                g_sigterm_count == 0) {
-            char in_message = read_message();
+            const char in_message = read_message();
             switch (in_message) {
                 case BatchStatus::M_MESSAGE_READ:
                     m_is_client_waiting = true;
@@ -272,7 +272,7 @@ namespace geopm
             return;
         }
 
-        double *shmem_buffer = (double *)m_control_shmem->pointer();
+        const double *shmem_buffer = (const double *)m_control_shmem->pointer();
         int buffer_idx = 0;
         for (const auto &handle : m_control_handle) {
             // An invalid (NAN) slot is a control that the client pushed but
@@ -290,10 +290,10 @@ namespace geopm
     void BatchServerImp::create_shmem(void)
     {
         // Create shared memory regions
-        size_t signal_size  = m_signal_config.size()  * sizeof(double);
-        size_t control_size = m_control_config.size() * sizeof(double);
-        int uid = pid_to_uid(m_client_pid);
-        int gid = pid_to_gid(m_client_pid);
+        const size_t signal_size  = m_signal_config.size()  * sizeof(double);
+        const size_t control_size = m_control_config.size() * sizeof(double);
+        const int uid = pid_to_uid(m_client_pid);
+        const int gid = pid_to_gid(m_client_pid);
         if (signal_size != 0) {
             m_signal_shmem = SharedMemory::make_unique_owner_secure(
                 m_signal_shmem_key, signal_size);
@@ -310,7 +310,7 @@ namespace geopm
 
     void BatchServerImp::register_handler(void)
     {
-        int signo = SIGTERM;
+        const int signo = SIGTERM;
         g_sigterm_count = 0;
         struct sigaction action = {};
         action.sa_mask = m_posix_signal->make_sigset({signo});
@@ -368,7 +368,7 @@ namespace geopm
         std::vector<geopm_request_s> signal_config;
         std::vector<geopm_request_s> control_config;
         while(getline(input_stream, input_line)) {
-            std::string err_str = "BatchServerImp::main(): Error parsing input stream line: \"" + input_line + "\"";
+            const std::string err_str = "BatchServerImp::main(): Error parsing input stream line: \"" + input_line + "\"";
             if (input_line == "") {
                 break;
             }
@@ -376,7 +376,7 @@ namespace geopm
             if (split_line.size() != 4) {
                 throw Exception(err_str, GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
-            bool is_read = split_line[0] == "read";
+            const bool is_read = split_line[0] == "read";
             if (!is_read && split_line[0] != "write") {
                 throw Exception(err_str, GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
@@ -392,7 +392,7 @@ namespace geopm
                 throw Exception(err_str, GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
             if (is_read) {
-                size_t name_max = sizeof(request.name);
+                const size_t name_max = sizeof(request.name);
                 request.name[name_max - 1] = '\0';
                 std::strncpy(request.name, split_line[1].c_str(), name_max - 1);
                 if (request.name[name_max - 1] != '\0') {
@@ -401,7 +401,7 @@ namespace geopm
                 signal_config.push_back(std::move(request));
             }
             else {
-                size_t name_max = sizeof(request.name);
+                const size_t name_max = sizeof(request.name);
                 request.name[name_max - 1] = '\0';
                 std::strncpy(request.name, split_line[1].c_str(), name_max - 1);
                 if (request.name[name_max - 1] != '\0') {
@@ -414,7 +414,7 @@ namespace geopm
             throw Exception("BatchServerImp::main(): Error reading from input stream",
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        std::shared_ptr<BatchServer> server = BatchServer::make_unique(client_pid, signal_config, control_config);
+        const std::shared_ptr<BatchServer> server = BatchServer::make_unique(client_pid, signal_config, control_config);
         server->register_handler();
         server->create_shmem();
         std::cout << client_pid << std::endl;

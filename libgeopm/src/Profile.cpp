@@ -102,7 +102,7 @@ namespace geopm
             init_app_status();
             init_app_record_log();
             reset_cpu_set();
-            geopm_time_s zero = geopm::time_zero();
+            const geopm_time_s zero = geopm::time_zero();
             m_overhead_time_startup = geopm_time_since(&zero);
             m_pid_registered = getpid();
             m_is_enabled = true;
@@ -110,7 +110,7 @@ namespace geopm
         catch (const Exception &ex) {
             std::cerr << "Warning: <geopm> Failed to connect with geopmd, running without geopm. "
                       << "Error: " << ex.what() << "." << std::endl;
-            int err = ex.err_value();
+            const int err = ex.err_value();
             char tmp_msg[GEOPM_MESSAGE_MAX];
             geopm_error_message(err, tmp_msg, sizeof(tmp_msg));
             tmp_msg[GEOPM_MESSAGE_MAX - 1] = '\0';
@@ -142,7 +142,7 @@ namespace geopm
                 m_cpu_set.insert(cpu_idx);
             }
         }
-        uint64_t hint = m_hint_stack.size() == 0 ? GEOPM_REGION_HINT_UNSET :
+        const uint64_t hint = m_hint_stack.size() == 0 ? GEOPM_REGION_HINT_UNSET :
                         m_hint_stack.top();
         for (auto cpu_idx : m_cpu_set) {
             m_app_status->set_hash(cpu_idx, m_current_hash, hint);
@@ -156,7 +156,7 @@ namespace geopm
     {
         // Do not overwrite mock objects in unit test case
         if (m_pid_registered != M_PID_TEST) {
-            std::string shmem_path = shmem_path_prof("status", getpid(), geteuid());
+            const std::string shmem_path = shmem_path_prof("status", getpid(), geteuid());
             std::shared_ptr<SharedMemory> shmem = SharedMemory::make_unique_user(shmem_path, 0);
             m_app_status = ApplicationStatus::make_unique(m_num_cpu, std::move(shmem));
         }
@@ -168,7 +168,7 @@ namespace geopm
     {
         // Do not overwrite mock objects in unit test case
         if (m_pid_registered != M_PID_TEST) {
-            std::string shmem_path = shmem_path_prof("record-log", getpid(), geteuid());
+            const std::string shmem_path = shmem_path_prof("record-log", getpid(), geteuid());
             std::shared_ptr<SharedMemory> shmem = SharedMemory::make_unique_user(shmem_path, 0);
             m_app_record_log = ApplicationRecordLog::make_unique(std::move(shmem));
         }
@@ -247,8 +247,8 @@ namespace geopm
         geopm_time(&overhead_entry);
 #endif
 
-        uint64_t hash = geopm_region_id_hash(region_id);
-        geopm_region_hint_e hint = (geopm_region_hint_e)geopm_region_id_hint(region_id);
+        const uint64_t hash = geopm_region_id_hash(region_id);
+        const geopm_region_hint_e hint = (geopm_region_hint_e)geopm_region_id_hint(region_id);
         geopm::check_hint(hint);
 
 #ifdef GEOPM_DEBUG
@@ -293,7 +293,7 @@ namespace geopm
         geopm_time(&overhead_entry);
 #endif
 
-        uint64_t hash = geopm_region_id_hash(region_id);
+        const uint64_t hash = geopm_region_id_hash(region_id);
         geopm_time_s now;
         geopm_time(&now);
 

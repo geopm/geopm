@@ -46,7 +46,7 @@ namespace geopm
     static bool get_env(const std::string &name, std::string &env_string)
     {
         bool result = false;
-        char *check_string = getenv(name.c_str());
+        const char *check_string = getenv(name.c_str());
         if (check_string != nullptr) {
             env_string = check_string;
             result = true;
@@ -91,7 +91,7 @@ namespace geopm
         // should be disabled.  GEOPM_ENDPOINT can still be
         // overridden through later override settings.
         std::string default_endpoint = endpoint();
-        bool have_default_endpoint = is_set("GEOPM_ENDPOINT");
+        const bool have_default_endpoint = is_set("GEOPM_ENDPOINT");
         if (have_default_endpoint) {
             m_name_value_map.erase("GEOPM_ENDPOINT");
         }
@@ -163,14 +163,14 @@ namespace geopm
         }
         if (good_path) {
             std::string err;
-            Json json_root = Json::parse(json_str, err);
+            const Json json_root = Json::parse(json_str, err);
             if (!err.empty() || !json_root.is_object()) {
                 throw Exception("EnvironmentImp::" + std::string(__func__) +
                                 "(): detected a malformed json config file: " + err,
                                 GEOPM_ERROR_FILE_PARSE, __FILE__, __LINE__);
             }
             for (const auto &json_obj : json_root.object_items()) {
-                std::string var_name = json_obj.first;
+                const std::string var_name = json_obj.first;
                 auto var_it = all_names.find(var_name);
                 if (var_it == all_names.end()) {
                     throw Exception("EnvironmentImp::" + std::string(__func__) +
@@ -241,7 +241,7 @@ namespace geopm
     double EnvironmentImp::period(double default_period) const
     {
         double result = default_period;
-        std::string period_str = lookup("GEOPM_PERIOD");
+        const std::string period_str = lookup("GEOPM_PERIOD");
         if (period_str.size() != 0) {
             try {
                 result = std::stod(period_str);
@@ -275,7 +275,7 @@ namespace geopm
 
     std::string EnvironmentImp::profile(void) const
     {
-        std::string env_profile = lookup("GEOPM_PROFILE");
+        const std::string env_profile = lookup("GEOPM_PROFILE");
         std::string ret = env_profile;
         if (ret.empty()) {
             ret = "default";
@@ -314,7 +314,7 @@ namespace geopm
     int EnvironmentImp::max_fan_out(void) const
     {
         int result = 0;
-        std::string fan_out_str = lookup("GEOPM_MAX_FAN_OUT");
+        const std::string fan_out_str = lookup("GEOPM_MAX_FAN_OUT");
         try {
             result = std::stoi(fan_out_str);
         }
@@ -335,7 +335,7 @@ namespace geopm
         auto it = m_name_value_map.find("GEOPM_CTL");
         if (it != m_name_value_map.end() &&
             it->second != "application") {
-            std::string pmpi_ctl_str = it->second;
+            const std::string pmpi_ctl_str = it->second;
             if (pmpi_ctl_str == "process") {
                 ret = Environment::M_CTL_PROCESS;
             }
@@ -402,7 +402,7 @@ namespace geopm
     int EnvironmentImp::timeout(void) const
     {
         int result = 0;
-        std::string timeout_str = lookup("GEOPM_TIMEOUT");
+        const std::string timeout_str = lookup("GEOPM_TIMEOUT");
         try {
             result = std::stoi(timeout_str);
         }

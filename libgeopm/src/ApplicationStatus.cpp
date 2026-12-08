@@ -68,7 +68,7 @@ namespace geopm
         }
         GEOPM_DEBUG_ASSERT(m_cache.size() == buffer_size(m_num_cpu),
                            "Memory for m_cache not sized correctly");
-        uint64_t result = (uint64_t)m_cache[cpu_idx].hint;
+        const uint64_t result = (uint64_t)m_cache[cpu_idx].hint;
         geopm::check_hint(result);
         return result;
     }
@@ -149,7 +149,7 @@ namespace geopm
         GEOPM_DEBUG_ASSERT(m_cache.size() == buffer_size(m_num_cpu),
                            "Memory for m_cache not sized correctly");
         double result = NAN;
-        int total_work = m_cache[cpu_idx].total_work;
+        const int total_work = m_cache[cpu_idx].total_work;
         if (total_work != 0) {
             result = (double)m_cache[cpu_idx].completed_work / total_work;
         }

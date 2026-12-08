@@ -67,7 +67,7 @@ namespace geopm
     std::map<size_t, std::string> elf_symbol_map(const std::string &file_path)
     {
         std::map<size_t, std::string> result;
-        std::shared_ptr<ELF> elf_ptr = elf(file_path);
+        const std::shared_ptr<ELF> elf_ptr = elf(file_path);
         do {
             if (elf_ptr->num_symbol()) {
                 do {
@@ -84,7 +84,7 @@ namespace geopm
         std::pair<size_t, std::string> result(0, "");
         size_t target = (size_t)instruction_ptr;
         Dl_info info;
-        bool dladdr_success = dladdr(instruction_ptr, &info);
+        const bool dladdr_success = dladdr(instruction_ptr, &info);
         // "dladdr() returns 0 on error, and nonzero on success."
         if (dladdr_success != 0) {
             // dladdr() found the file
@@ -111,7 +111,7 @@ namespace geopm
                     file_name.find(".so") == std::string::npos) {
                     file_name = "/proc/self/exe";
                     char file_name_cstr[PATH_MAX];
-                    int name_len = readlink(file_name.c_str(), file_name_cstr, PATH_MAX - 1);
+                    const int name_len = readlink(file_name.c_str(), file_name_cstr, PATH_MAX - 1);
                     if (name_len > 0 && name_len < PATH_MAX) {
                         file_name_cstr[name_len] = '\0';
                         file_name = file_name_cstr;
@@ -134,7 +134,7 @@ namespace geopm
                 }
                 catch (const Exception &ex) {
                    // If the ELF read fails, just swallow the exception
-                   std::string what(ex.what());
+                   const std::string what(ex.what());
                    if (what.find("ELFImp") == std::string::npos) {
                        throw ex;
                    }
@@ -143,7 +143,7 @@ namespace geopm
         }
         if (result.second.size()) {
             // Check for C++ mangling
-            std::unique_ptr<char, void (*)(void *)> demangled_name(
+            const std::unique_ptr<char, void (*)(void *)> demangled_name(
                 abi::__cxa_demangle(result.second.c_str(), nullptr, nullptr, nullptr),
                 std::free);
             if (demangled_name != nullptr) {
@@ -191,7 +191,7 @@ namespace geopm
         , m_symbol_idx(0)
         , m_symbol(geopm::make_unique<GElf_Sym>())
     {
-        unsigned int version = elf_version(EV_CURRENT);
+        const unsigned int version = elf_version(EV_CURRENT);
         if (version == EV_NONE) {
             throw Exception("ELFImp::ELFImp(): version unsupported",
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
@@ -228,7 +228,7 @@ namespace geopm
     ELFImp::~ELFImp()
     {
         if (m_elf_handle) {
-            int ref_count = elf_end(m_elf_handle);
+            const int ref_count = elf_end(m_elf_handle);
             if (ref_count != 0) {
 #ifdef GEOPM_DEBUG
                 std::cerr << "Warning: <geopm> ~ELFImp(): Call to elf_end() returned non-zero reference count" << std::endl;
@@ -236,7 +236,7 @@ namespace geopm
             }
         }
         if (m_file_desc >= 0) {
-            int err = close(m_file_desc);
+            const int err = close(m_file_desc);
             if (err) {
 #ifdef GEOPM_DEBUG
                 std::cerr << "Warning: <geopm> ~ELFImp(): Call to close() returned error, errno= " << errno << std::endl;
@@ -283,7 +283,7 @@ namespace geopm
         if (m_elf_handle && m_section) {
             m_section = elf_nextscn(m_elf_handle, m_section);
             if (m_section != nullptr) {
-                int err = (gelf_getshdr(m_section, m_section_header.get()) == nullptr);
+                const int err = (gelf_getshdr(m_section, m_section_header.get()) == nullptr);
                 if (!err) {
                     result = true;
                 }

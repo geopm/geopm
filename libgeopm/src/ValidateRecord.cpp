@@ -48,7 +48,7 @@ namespace geopm
             throw Exception("ValidateRecord::filter(): Process has changed",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        double delta = geopm_time_diff(&m_time, &(record.time));
+        const double delta = geopm_time_diff(&m_time, &(record.time));
         if (delta < 0) {
             throw Exception("ValidateRecord::filter(): Time value decreased. Delta=" + std::to_string(delta),
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);

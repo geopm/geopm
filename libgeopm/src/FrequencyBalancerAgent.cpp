@@ -259,14 +259,14 @@ namespace geopm
 
     void FrequencyBalancerAgent::initialize_policies(const std::vector<double> &in_policy)
     {
-        double power_budget_in = in_policy[M_POLICY_POWER_PACKAGE_LIMIT_TOTAL];
+        const double power_budget_in = in_policy[M_POLICY_POWER_PACKAGE_LIMIT_TOTAL];
         m_policy_power_package_limit_total = power_budget_in;
         double adjusted_power = 0.0;
         m_power_gov->adjust_platform(power_budget_in, adjusted_power);
         m_do_write_batch = true;
 
         m_policy_use_frequency_limits = in_policy[M_POLICY_USE_FREQUENCY_LIMITS] != 0;
-        bool sst_tf_is_supported = m_sst_clos_governor && SSTClosGovernor::is_supported(m_platform_io);
+        const bool sst_tf_is_supported = m_sst_clos_governor && SSTClosGovernor::is_supported(m_platform_io);
         m_use_sst_tf = in_policy[M_POLICY_USE_SST_TF] != 0 && sst_tf_is_supported;
 
         m_freq_governor->set_frequency_bounds(m_frequency_min, m_frequency_max);
@@ -448,11 +448,11 @@ namespace geopm
             }
         }
 
-        double epoch_count = m_platform_io.sample(m_epoch_signal_idx);
+        const double epoch_count = m_platform_io.sample(m_epoch_signal_idx);
         const auto counted_epochs = epoch_count - m_last_epoch_count;
         if (!std::isnan(epoch_count) && !std::isnan(m_last_epoch_count) &&
             counted_epochs >= m_epoch_wait_count) {
-            double new_epoch_time = m_platform_io.read_signal(
+            const double new_epoch_time = m_platform_io.read_signal(
                 "TIME", GEOPM_DOMAIN_BOARD, 0);
             auto last_epoch_time_diff = new_epoch_time - m_last_epoch_time;
             if (last_epoch_time_diff < MINIMUM_WAIT_PERIODS_FOR_NEW_EPOCH_CONTROL * m_waiter->period()) {
@@ -481,7 +481,7 @@ namespace geopm
                             (m_last_epoch_acnt[ctl_idx] - prev_epoch_acnt) /
                             (m_last_epoch_mcnt[ctl_idx] - prev_epoch_mcnt) * m_frequency_sticker;
 
-                        double new_epoch_network_time =
+                        const double new_epoch_network_time =
                             m_platform_io.sample(m_time_hint_network_idx[ctl_idx]);
                         auto last_epoch_network_time_diff =
                             new_epoch_network_time - m_last_epoch_network_time[package_idx][pkg_nested_ctl_idx];

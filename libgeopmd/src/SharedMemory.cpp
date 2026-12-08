@@ -31,10 +31,10 @@ namespace geopm
         std::string pattern = "/geopm-shm-" + std::to_string(getuid()) + "-*";
         pattern = SharedMemoryImp::construct_shm_path(pattern);
         glob_t globbuf;
-        int err = glob(pattern.c_str(), 0, nullptr, &globbuf);
+        const int err = glob(pattern.c_str(), 0, nullptr, &globbuf);
         if (err == 0) {
             for (size_t path_idx = 0; path_idx != globbuf.gl_pathc; ++path_idx) {
-                int unlink_err = ::unlink(globbuf.gl_pathv[path_idx]);
+                const int unlink_err = ::unlink(globbuf.gl_pathv[path_idx]);
                 if (unlink_err != 0) {
 #ifdef GEOPM_DEBUG
                     std::cerr << "Warning: <geopm> SharedMemory:cleanup_shmem(): unable to unlink file: " << globbuf.gl_pathv[path_idx] << "\n";
@@ -116,7 +116,7 @@ namespace geopm
         m_shm_path = construct_shm_path(shm_key);
         m_size = size + M_LOCK_SIZE;
 
-        mode_t old_mask = umask(0);
+        const mode_t old_mask = umask(0);
         int shm_id = 0;
         if (is_secure) {
             shm_id = open(m_shm_path.c_str(), O_RDWR | O_CREAT | O_EXCL,
@@ -178,7 +178,7 @@ namespace geopm
         // ProfileSampler destructor calls unlink, so don't throw if constructed
         // as owner
         if (m_is_linked) {
-            int err = ::unlink(m_shm_path.c_str());
+            const int err = ::unlink(m_shm_path.c_str());
             if (err && m_do_unlink_check) {
                 std::ostringstream tmp_str;
                 tmp_str << "SharedMemoryImp::unlink() Call to unlink(" << m_shm_path  << ") failed";
@@ -333,7 +333,7 @@ namespace geopm
             // shmem key
 
             // pam_systemd/logind enabled?
-            std::string usr_run_dir = "/run/user/" +
+            const std::string usr_run_dir = "/run/user/" +
                                       std::to_string(getuid());
             if (access(usr_run_dir.c_str(), F_OK) == 0) {
                 path = usr_run_dir + key;

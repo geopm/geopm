@@ -52,7 +52,7 @@ namespace geopm
 
     static double read_cpu_freq_sticker(void)
     {
-        double result = read_cpuid_freq_sticker();
+        const double result = read_cpuid_freq_sticker();
         if (result == 0) {
             throw Exception("Sticker frequency not supported by CPUID",
                             GEOPM_ERROR_PLATFORM_UNSUPPORTED, __FILE__, __LINE__);

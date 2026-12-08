@@ -82,7 +82,7 @@ static std::map<int, std::string> load_status_dirs(const std::string &uncore_dir
         if (entry.rfind("uncore", 0) != 0) {
             continue;
         }
-        std::string path = uncore_directory + "/" + entry;
+        const std::string path = uncore_directory + "/" + entry;
         int package_idx = -1;
         int domain_idx = -1;
         if (!try_read_int(path + "/package_id", package_idx) ||
@@ -151,7 +151,7 @@ namespace geopm
             throw Exception("UncoreFreqSysfsDriver::signal_parse(): Unknown signal name: " + signal_name,
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        double scaling_factor = prop_it->second.scaling_factor;
+        const double scaling_factor = prop_it->second.scaling_factor;
         return [scaling_factor](const std::string &content) {
             double result = static_cast<double>(NAN);
             try {
@@ -170,7 +170,7 @@ namespace geopm
             throw Exception("UncoreFreqSysfsDriver::control_gen(): Unknown control name: " + control_name,
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        double scaling_factor = prop_it->second.scaling_factor;
+        const double scaling_factor = prop_it->second.scaling_factor;
         return [scaling_factor](double value) {
             return std::to_string(std::llround(value / scaling_factor));
         };

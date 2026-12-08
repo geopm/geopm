@@ -75,8 +75,8 @@ namespace geopm
     void SDBusMessageImp::enter_container(char type, const std::string &contents)
     {
         check_null_ptr(__func__, m_bus_message);
-        int ret = sd_bus_message_enter_container(m_bus_message,
-                                                 type, contents.c_str());
+        const int ret = sd_bus_message_enter_container(m_bus_message,
+                                                       type, contents.c_str());
         check_bus_error("sd_bus_message_enter_container", ret);
         m_was_success = (ret != 0);
     }
@@ -84,7 +84,7 @@ namespace geopm
     void SDBusMessageImp::exit_container(void)
     {
         check_null_ptr(__func__, m_bus_message);
-        int ret = sd_bus_message_exit_container(m_bus_message);
+        const int ret = sd_bus_message_exit_container(m_bus_message);
         check_bus_error("sd_bus_message_exit_container", ret);
         m_was_success = (ret != 0);
     }
@@ -92,15 +92,15 @@ namespace geopm
     void SDBusMessageImp::open_container(char type, const std::string &contents)
     {
         check_null_ptr(__func__, m_bus_message);
-        int ret = sd_bus_message_open_container(m_bus_message,
-                                                type, contents.c_str());
+        const int ret = sd_bus_message_open_container(m_bus_message,
+                                                      type, contents.c_str());
         check_bus_error("sd_bus_message_open_container", ret);
     }
 
     void SDBusMessageImp::close_container(void)
     {
         check_null_ptr(__func__, m_bus_message);
-        int ret = sd_bus_message_close_container(m_bus_message);
+        const int ret = sd_bus_message_close_container(m_bus_message);
         check_bus_error("sd_bus_message_close_container", ret);
     }
 
@@ -108,7 +108,7 @@ namespace geopm
     {
         std::string result;
         const char *c_str = nullptr;
-        int ret = sd_bus_message_read(m_bus_message, "s", &c_str);
+        const int ret = sd_bus_message_read(m_bus_message, "s", &c_str);
         check_bus_error("sd_bus_message_read", ret);
         if (ret == 0) {
             m_was_success = false;
@@ -124,7 +124,7 @@ namespace geopm
     {
         check_null_ptr(__func__, m_bus_message);
         double result = NAN;
-        int ret = sd_bus_message_read(m_bus_message, "d", &result);
+        const int ret = sd_bus_message_read(m_bus_message, "d", &result);
         check_bus_error("sd_bus_message_read", ret);
         m_was_success = (ret != 0);
         return result;
@@ -134,7 +134,7 @@ namespace geopm
     {
         check_null_ptr(__func__, m_bus_message);
         int result = INT_MAX;
-        int ret = sd_bus_message_read(m_bus_message, "i", &result);
+        const int ret = sd_bus_message_read(m_bus_message, "i", &result);
         check_bus_error("sd_bus_message_read", ret);
         m_was_success = (ret != 0);
         return result;
@@ -148,16 +148,16 @@ namespace geopm
             write_values_cstr.push_back(wv.c_str());
         }
         write_values_cstr.push_back(nullptr);
-        int ret = sd_bus_message_append_strv(m_bus_message,
-                                             (char **)write_values_cstr.data());
+        const int ret = sd_bus_message_append_strv(m_bus_message,
+                                                   (char **)write_values_cstr.data());
         check_bus_error("sd_bus_message_append_strv", ret);
     }
 
     void SDBusMessageImp::append_request(const geopm_request_s &request)
     {
         check_null_ptr(__func__, m_bus_message);
-        int ret = sd_bus_message_append(m_bus_message, "(iis)", request.domain_type,
-                                        request.domain_idx, request.name);
+        const int ret = sd_bus_message_append(m_bus_message, "(iis)", request.domain_type,
+                                              request.domain_idx, request.name);
         check_bus_error("sd_bus_message_append", ret);
     }
 

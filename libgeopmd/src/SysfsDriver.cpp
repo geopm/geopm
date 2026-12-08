@@ -64,7 +64,7 @@ namespace geopm
     {
         std::map<std::string, SysfsDriver::properties_s> result;
         std::string err;
-        Json root = Json::parse(properties_json, err);
+        const Json root = Json::parse(properties_json, err);
         if (!err.empty() || !root.is_object()) {
             throw Exception("SysfsDriver::" + std::string(__func__) +
                             "(): detected a malformed JSON string: " + err,

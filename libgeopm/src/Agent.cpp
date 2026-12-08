@@ -115,7 +115,7 @@ namespace geopm
                             "Agent was not registered with plugin factory with the correct dictionary.",
                             GEOPM_ERROR_LOGIC, __FILE__, __LINE__);
         }
-        int num_sample = std::stoi(it->second);
+        const int num_sample = std::stoi(it->second);
         if (num_sample < 0) {
             throw Exception("Agent::num_sample(): "
                             "Agent was not registered with plugin factory with the correct dictionary.",
@@ -137,7 +137,7 @@ namespace geopm
                             "Agent was not registered with plugin factory with the correct dictionary.",
                             GEOPM_ERROR_LOGIC, __FILE__, __LINE__);
         }
-        int num_policy = std::stoi(it->second);
+        const int num_policy = std::stoi(it->second);
         if (num_policy < 0) {
             throw Exception("Agent::num_policy(): "
                             "Agent was not registered with plugin factory with the correct dictionary.",
@@ -153,10 +153,10 @@ namespace geopm
 
     std::vector<std::string> Agent::sample_names(const std::map<std::string, std::string> &dictionary)
     {
-        size_t num_names = num_sample(dictionary);
+        const size_t num_names = num_sample(dictionary);
         std::vector<std::string> result(num_names);
         for (size_t name_idx = 0; name_idx != num_names; ++name_idx) {
-            std::string key = m_sample_prefix + std::to_string(name_idx);
+            const std::string key = m_sample_prefix + std::to_string(name_idx);
             auto it = dictionary.find(key);
             if (it == dictionary.end()) {
                 throw Exception("Agent::send_up_names(): Poorly formatted dictionary, could not find key: " + key,
@@ -174,11 +174,11 @@ namespace geopm
 
     std::vector<std::string> Agent::policy_names(const std::map<std::string, std::string> &dictionary)
     {
-        size_t num_names = num_policy(dictionary);
+        const size_t num_names = num_policy(dictionary);
         std::vector<std::string> result(num_names);
 
         for (size_t name_idx = 0; name_idx != num_names; ++name_idx) {
-            std::string key = m_policy_prefix + std::to_string(name_idx);
+            const std::string key = m_policy_prefix + std::to_string(name_idx);
             auto it = dictionary.find(key);
             if (it == dictionary.end()) {
                 throw Exception("Agent::send_down_names(): Poorly formatted dictionary, could not find key: " + key,
@@ -199,13 +199,13 @@ namespace geopm
     {
         std::map<std::string, std::string> result;
         for (size_t sample_idx = 0; sample_idx != sample_names.size(); ++sample_idx) {
-            std::string key = m_sample_prefix + std::to_string(sample_idx);
+            const std::string key = m_sample_prefix + std::to_string(sample_idx);
             result[key] = sample_names[sample_idx];
         }
         result[m_num_sample_string] = std::to_string(sample_names.size());
 
         for (size_t policy_idx = 0; policy_idx != policy_names.size(); ++policy_idx) {
-            std::string key = m_policy_prefix + std::to_string(policy_idx);
+            const std::string key = m_policy_prefix + std::to_string(policy_idx);
             result[key] = policy_names[policy_idx];
         }
         result[m_num_policy_string] = std::to_string(policy_names.size());
@@ -216,7 +216,7 @@ namespace geopm
                                  const std::vector<std::function<double(const std::vector<double>&)> > &agg_func,
                                  std::vector<double> &out_sample)
     {
-        size_t num_children = in_sample.size();
+        const size_t num_children = in_sample.size();
         std::vector<double> child_sample(num_children);
         for (size_t sig_idx = 0; sig_idx < out_sample.size(); ++sig_idx) {
             for (size_t child_idx = 0; child_idx < num_children; ++child_idx) {
@@ -300,7 +300,7 @@ int geopm_agent_policy_name(const char *agent_name,
     }
     if (!err) {
         try {
-            std::string policy_name_cxx = geopm::Agent::policy_names(agent_name).at(policy_idx);
+            const std::string policy_name_cxx = geopm::Agent::policy_names(agent_name).at(policy_idx);
             if (policy_name_cxx.size() >= policy_name_max) {
                 err = E2BIG;
             }
@@ -336,7 +336,7 @@ int geopm_agent_sample_name(const char *agent_name,
     }
     if (!err) {
         try {
-            std::string sample_name_cxx = geopm::Agent::sample_names(agent_name).at(sample_idx);
+            const std::string sample_name_cxx = geopm::Agent::sample_names(agent_name).at(sample_idx);
             if (sample_name_cxx.size() >= sample_name_max) {
                 err = E2BIG;
             }
@@ -449,7 +449,7 @@ int geopm_agent_num_avail(int* num_agent)
 {
     int err = 0;
     try {
-        std::vector<std::string> agent_names = geopm::Agent::agent_names();
+        const std::vector<std::string> agent_names = geopm::Agent::agent_names();
         *num_agent = agent_names.size();
     }
     catch (...) {

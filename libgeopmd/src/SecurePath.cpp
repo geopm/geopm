@@ -41,7 +41,7 @@ namespace geopm
 
         if (enforce) {
             struct stat stat_struct;
-            int err = fstat(m_fd, &stat_struct);
+            const int err = fstat(m_fd, &stat_struct);
             if (err) {
                 (void)!close(m_fd);
                 throw Exception("SecurePath::" + std::string(__func__) + "(): ",
@@ -60,7 +60,7 @@ namespace geopm
                                 "(): File not a regular file and will be ignored: " +
                                 orig_path, GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
-            mode_t perms_bits = stat_struct.st_mode & (~S_IFMT);
+            const mode_t perms_bits = stat_struct.st_mode & (~S_IFMT);
             if ((perms_bits & (~umask)) != perms_bits) {
                 (void)!close(m_fd);
                 std::ostringstream msg;

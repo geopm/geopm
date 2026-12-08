@@ -60,21 +60,21 @@ namespace geopm
 
     void ApplicationRecordLogImp::enter(uint64_t hash, const geopm_time_s &time)
     {
-        std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
+        const std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
         m_layout_s &layout = *((m_layout_s *)(m_shmem->pointer()));
         check_reset(layout);
         auto emplace_pair = m_hash_region_enter_map.emplace(
             std::piecewise_construct,
             std::forward_as_tuple(hash),
             std::forward_as_tuple());
-        bool is_new  = emplace_pair.second;
+        const bool is_new  = emplace_pair.second;
         m_region_enter_s &region_enter = emplace_pair.first->second;
         region_enter.enter_time = time;
         if (is_new) {
             region_enter.record_idx = layout.num_record;
             region_enter.region_idx = -1; // Not a short region yet
             region_enter.is_short = false;
-            record_s enter_record = {
+            const record_s enter_record = {
                .time = time,
                .process = m_process,
                .event = EVENT_REGION_ENTRY,
@@ -87,14 +87,14 @@ namespace geopm
 
     void ApplicationRecordLogImp::exit(uint64_t hash, const geopm_time_s &time)
     {
-        std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
+        const std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
         m_layout_s &layout = *((m_layout_s *)(m_shmem->pointer()));
         check_reset(layout);
 
         auto region_it = m_hash_region_enter_map.find(hash);
         if (region_it == m_hash_region_enter_map.end()) {
             // No short region info; send a normal exit event
-            record_s exit_record = {
+            const record_s exit_record = {
                .time = time,
                .process = m_process,
                .event = EVENT_REGION_EXIT,
@@ -113,7 +113,7 @@ namespace geopm
                 // There is a region entry from a previous control loop that
                 // is not in records array yet.  This will be converted
                 // to a short region record by the next block.
-                record_s enter_record = {
+                const record_s enter_record = {
                     .time = time,
                     .process = m_process,
                     .event = EVENT_REGION_ENTRY,
@@ -157,12 +157,12 @@ namespace geopm
 
     void ApplicationRecordLogImp::epoch(const geopm_time_s &time)
     {
-        std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
+        const std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
         m_layout_s &layout = *((m_layout_s *)(m_shmem->pointer()));
         check_reset(layout);
 
         ++m_epoch_count;
-        record_s epoch_record = {
+        const record_s epoch_record = {
            .time = time,
            .process = m_process,
            .event = EVENT_EPOCH_COUNT,
@@ -174,7 +174,7 @@ namespace geopm
     void ApplicationRecordLogImp::cpuset_changed(const geopm_time_s &time)
     {
         auto cpu_set = m_scheduler->proc_cpuset(m_process);
-        int num_cpu = m_scheduler->num_cpu();
+        const int num_cpu = m_scheduler->num_cpu();
         for (int cpu_idx = 0; cpu_idx < num_cpu; ++cpu_idx) {
             if (CPU_ISSET(cpu_idx, cpu_set.get())) {
                 affinity(time, cpu_idx);
@@ -184,10 +184,10 @@ namespace geopm
 
     void ApplicationRecordLogImp::affinity(const geopm_time_s &time, int cpu_idx)
     {
-        std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
+        const std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
         m_layout_s &layout = *((m_layout_s *)(m_shmem->pointer()));
         check_reset(layout);
-        record_s affinity_record = {
+        const record_s affinity_record = {
            .time = time,
            .process = m_process,
            .event = EVENT_AFFINITY,
@@ -198,11 +198,11 @@ namespace geopm
 
     void ApplicationRecordLogImp::start_profile(const geopm_time_s &time, const std::string &profile_name)
     {
-        std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
+        const std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
         m_layout_s &layout = *((m_layout_s *)(m_shmem->pointer()));
         check_reset(layout);
-        uint64_t profile_hash = geopm_crc32_str(profile_name.c_str());
-        record_s profile_start_record = {
+        const uint64_t profile_hash = geopm_crc32_str(profile_name.c_str());
+        const record_s profile_start_record = {
            .time = time,
            .process = m_process,
            .event = EVENT_START_PROFILE,
@@ -213,11 +213,11 @@ namespace geopm
 
     void ApplicationRecordLogImp::stop_profile(const geopm_time_s &time, const std::string &profile_name)
     {
-        std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
+        const std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
         m_layout_s &layout = *((m_layout_s *)(m_shmem->pointer()));
         check_reset(layout);
-        uint64_t profile_hash = geopm_crc32_str(profile_name.c_str());
-        record_s profile_stop_record = {
+        const uint64_t profile_hash = geopm_crc32_str(profile_name.c_str());
+        const record_s profile_stop_record = {
            .time = time,
            .process = m_process,
            .event = EVENT_STOP_PROFILE,
@@ -228,11 +228,11 @@ namespace geopm
 
     void ApplicationRecordLogImp::overhead(const geopm_time_s &time, double overhead_sec)
     {
-        std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
+        const std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
         m_layout_s &layout = *((m_layout_s *)(m_shmem->pointer()));
         check_reset(layout);
-        uint64_t field = geopm_signal_to_field(overhead_sec);
-        record_s overhead_record = {
+        const uint64_t field = geopm_signal_to_field(overhead_sec);
+        const record_s overhead_record = {
            .time = time,
            .process = m_process,
            .event = EVENT_OVERHEAD,
@@ -245,7 +245,7 @@ namespace geopm
                                        std::vector<short_region_s> &short_regions)
     {
         // this function should not do anything with m_hash_region_enter_map
-        std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
+        const std::unique_ptr<SharedMemoryScopedLock> lock = m_shmem->get_scoped_lock();
         m_layout_s &layout = *((m_layout_s *)(m_shmem->pointer()));
         records.assign(layout.record_table, layout.record_table + layout.num_record);
         short_regions.assign(layout.region_table, layout.region_table + layout.num_region);
@@ -281,7 +281,7 @@ namespace geopm
 
     void ApplicationRecordLogImp::append_record(m_layout_s &layout, const record_s &record)
     {
-        int record_idx = layout.num_record;
+        const int record_idx = layout.num_record;
         // Don't overrun the buffer
         if (record_idx < M_MAX_RECORD) {
             layout.record_table[record_idx] = record;

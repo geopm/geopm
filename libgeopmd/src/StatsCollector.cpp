@@ -75,16 +75,16 @@ namespace geopm
         m_is_cached = false;
         ++m_update_count;
         // Caller is expected to have called platform_io().read_batch();
-        double time_last = m_time_sample;
+        const double time_last = m_time_sample;
         m_time_sample = m_pio.sample(m_time_pio_idx);
         if (m_time_begin_str == "") {
             m_time_begin = m_time_sample;
-            double time_curr = m_pio.read_signal("TIME", GEOPM_DOMAIN_BOARD, 0);
-            geopm_time_s time_curr_real = geopm::time_curr_real();
+            const double time_curr = m_pio.read_signal("TIME", GEOPM_DOMAIN_BOARD, 0);
+            const geopm_time_s time_curr_real = geopm::time_curr_real();
             geopm_time_s time_begin_real;
             geopm_time_add(&time_curr_real, m_time_sample - time_curr, &time_begin_real);
             char time_begin_cstr[GEOPM_TIME_STRING_MAX];
-            int err = geopm_time_real_to_iso_string(&time_begin_real, GEOPM_TIME_STRING_MAX, time_begin_cstr);
+            const int err = geopm_time_real_to_iso_string(&time_begin_real, GEOPM_TIME_STRING_MAX, time_begin_cstr);
             if (err != 0) {
                 throw Exception("StatsCollectorImp::update(): geopm_time_real_to_iso_string() call failed",
                                 err, __FILE__, __LINE__);
@@ -92,7 +92,7 @@ namespace geopm
             m_time_begin_str = time_begin_cstr;
         }
         else {
-            double time_delta = m_time_sample - time_last;
+            const double time_delta = m_time_sample - time_last;
             m_time_delta_m_1 += time_delta;
             m_time_delta_m_2 += time_delta * time_delta;
         }
@@ -116,7 +116,6 @@ namespace geopm
 
     StatsCollectorImp::report_s StatsCollectorImp::report_struct(void) const
     {
-        std::string time_end_str = geopm::time_curr_string();
         double time_delta_mean = 0;
         double time_delta_std = 0;
         // Two samples are required to measure one time difference, so we must
@@ -150,7 +149,7 @@ namespace geopm
             std::vector<std::array<double, GEOPM_NUM_METRIC_STATS> > {},
         };
         result.metric_stats.reserve(m_metric_names.size());
-        size_t num_metric = m_metric_names.size();
+        const size_t num_metric = m_metric_names.size();
         for (size_t metric_idx = 0; metric_idx < num_metric; ++metric_idx) {
             result.metric_stats.push_back(std::array<double, GEOPM_NUM_METRIC_STATS> {
                 static_cast<double>(m_stats->count(metric_idx)),
@@ -216,7 +215,7 @@ int geopm_stats_collector_create(size_t num_requests, const struct geopm_request
 {
     int err = 0;
     try {
-        std::vector<geopm_request_s> request_vec(requests, requests + num_requests);
+        const std::vector<geopm_request_s> request_vec(requests, requests + num_requests);
         auto result = geopm::StatsCollector::make_unique(request_vec);
         *collector = reinterpret_cast<geopm_stats_collector_s *>(result.release());
     }
@@ -260,7 +259,7 @@ int geopm_stats_collector_report_yaml(const struct geopm_stats_collector_s *coll
     int err = 0;
     try {
         const geopm::StatsCollector *collector_cpp = reinterpret_cast<const geopm::StatsCollector *>(collector);
-        std::string report_str = collector_cpp->report_yaml();
+        const std::string report_str = collector_cpp->report_yaml();
         if (*max_report_size == 0 && report_yaml == nullptr) {
             // This call is querying the size of the buffer
             *max_report_size = report_str.size() + 1;
@@ -271,7 +270,7 @@ int geopm_stats_collector_report_yaml(const struct geopm_stats_collector_s *coll
         else {
             err = ENOBUFS;
             std::ostringstream err_str;
-            size_t report_str_size = report_str.size() + 1;
+            const size_t report_str_size = report_str.size() + 1;
             err_str << "geopm_stats_collector_report_yaml(): max_report_size is too small, provided: "
                     << *max_report_size << " required: " << report_str_size;
             *max_report_size = report_str_size;
@@ -344,7 +343,7 @@ int geopm_stats_collector_free(struct geopm_stats_collector_s *collector)
 {
     int err = 0;
     try {
-        geopm::StatsCollector *collector_cpp = reinterpret_cast<geopm::StatsCollectorImp *>(collector);
+        const geopm::StatsCollector *collector_cpp = reinterpret_cast<const geopm::StatsCollectorImp *>(collector);
         delete collector_cpp;
     }
     catch (...) {

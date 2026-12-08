@@ -89,7 +89,7 @@ namespace geopm
         m_pio_idx[M_PLAT_SIGNAL_PKG_POWER] = m_platform_io.push_signal("CPU_POWER", GEOPM_DOMAIN_BOARD, 0);
 
         // Setup controls
-        int pkg_pwr_domain_type = m_platform_io.control_domain_type("CPU_POWER_LIMIT_CONTROL");
+        const int pkg_pwr_domain_type = m_platform_io.control_domain_type("CPU_POWER_LIMIT_CONTROL");
         if (pkg_pwr_domain_type == GEOPM_DOMAIN_INVALID) {
             throw Exception("PowerGovernorAgent::" + std::string(__func__) + "(): Platform does not support package power control",
                             GEOPM_ERROR_AGENT_UNSUPPORTED, __FILE__, __LINE__);
@@ -128,7 +128,7 @@ namespace geopm
                             GEOPM_ERROR_LOGIC, __FILE__, __LINE__);
         }
 #endif
-        double power_budget_in = in_policy[M_POLICY_POWER];
+        const double power_budget_in = in_policy[M_POLICY_POWER];
 
         if (power_budget_in > m_max_power_setting ||
             power_budget_in < m_min_power_setting) {
@@ -216,7 +216,7 @@ namespace geopm
                             GEOPM_ERROR_LOGIC, __FILE__, __LINE__);
         }
 #endif
-        double power_budget_in = in_policy[M_POLICY_POWER];
+        const double power_budget_in = in_policy[M_POLICY_POWER];
         m_power_gov->adjust_platform(power_budget_in, m_adjusted_power);
         m_last_power_budget = power_budget_in;
     }
@@ -247,7 +247,7 @@ namespace geopm
         // If we have observed more than m_min_num_converged epoch
         // calls then send median filtered power values up the tree.
         if (m_epoch_power_buf->size() > m_min_num_converged) {
-            double median = Agg::median(m_epoch_power_buf->make_vector());
+            const double median = Agg::median(m_epoch_power_buf->make_vector());
             out_sample[M_SAMPLE_POWER] = median;
             out_sample[M_SAMPLE_IS_CONVERGED] = (median <= m_last_power_budget); // todo might want fudge factor
             out_sample[M_SAMPLE_POWER_ENFORCED] = m_adjusted_power;

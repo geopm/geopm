@@ -98,7 +98,7 @@ extern "C"
         }
         else {
             try {
-                std::vector<double> policy(policy_vals, policy_vals + num_policy_vals);
+                const std::vector<double> policy(policy_vals, policy_vals + num_policy_vals);
                 connected_store->set_best(agent_name, profile_name, policy);
             }
             catch (...) {
@@ -118,7 +118,7 @@ extern "C"
         }
         else {
             try {
-                std::vector<double> policy(policy_vals, policy_vals + num_policy_vals);
+                const std::vector<double> policy(policy_vals, policy_vals + num_policy_vals);
                 connected_store->set_default(agent_name, policy);
             }
             catch (...) {

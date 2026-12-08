@@ -34,7 +34,7 @@ namespace geopm
     void SleepModelRegion::big_o(double big_o_in)
     {
         num_progress_updates(big_o_in);
-        double seconds = big_o_in / m_num_progress_updates;
+        const double seconds = big_o_in / m_num_progress_updates;
         m_delay = {(time_t)(seconds),
                    (long)((seconds - (time_t)(seconds)) * 1E9)};
 
@@ -50,7 +50,7 @@ namespace geopm
             ModelRegion::region_enter();
             for (uint64_t i = 0 ; i < m_num_progress_updates; ++i) {
                 ModelRegion::loop_enter(i);
-                int err = clock_nanosleep(CLOCK_REALTIME, 0, &m_delay, nullptr);
+                const int err = clock_nanosleep(CLOCK_REALTIME, 0, &m_delay, nullptr);
                 if (err) {
                     throw Exception("SleepModelRegion::run()",
                                     GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);

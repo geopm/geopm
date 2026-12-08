@@ -114,14 +114,14 @@ namespace geopm
         auto records = m_app.get_records();
         for (const auto &record : records) {
             if (record.event == EVENT_EPOCH_COUNT) {
-                for (int cpu_idx : m_app.client_cpu_set(record.process)) {
+                for (const int cpu_idx : m_app.client_cpu_set(record.process)) {
                     m_per_cpu_count[cpu_idx] = (double)record.signal;
                 }
             }
         }
         std::vector<bool> is_valid(m_num_cpu, false);
-        for (int pid : m_app.client_pids()) {
-            for (int cpu_idx : m_app.client_cpu_set(pid)) {
+        for (const int pid : m_app.client_pids()) {
+            for (const int cpu_idx : m_app.client_cpu_set(pid)) {
                 is_valid[cpu_idx] = true;
             }
         }
@@ -148,7 +148,7 @@ namespace geopm
             throw Exception("EpochIOGroup::sample(): batch_idx out of range",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        int cpu_idx = m_active_signal[batch_idx];
+        const int cpu_idx = m_active_signal[batch_idx];
 #ifdef GEOPM_DEBUG
         if (cpu_idx < 0 || cpu_idx >= m_num_cpu) {
             throw Exception("EpochIOGroup::sample(): invalid cpu_idx saved in map.",

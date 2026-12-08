@@ -36,7 +36,7 @@ namespace geopm
         SchedulerImp::proc_cpuset(void) const
     {
         auto result = make_cpu_set(m_num_cpu, {});
-        int err = geopm_sched_proc_cpuset(m_num_cpu, result.get());
+        const int err = geopm_sched_proc_cpuset(m_num_cpu, result.get());
         if (err != 0) {
             throw Exception("geopm_sched_proc_cpuset() failed",
                             err, __FILE__, __LINE__);
@@ -48,7 +48,7 @@ namespace geopm
         SchedulerImp::proc_cpuset(int pid) const
     {
         auto result = make_cpu_set(m_num_cpu, {});
-        int err = geopm_sched_proc_cpuset_pid(pid, m_num_cpu, result.get());
+        const int err = geopm_sched_proc_cpuset_pid(pid, m_num_cpu, result.get());
         if (err != 0) {
             throw Exception("geopm_sched_proc_cpuset() failed",
                             err, __FILE__, __LINE__);
@@ -60,7 +60,7 @@ namespace geopm
         SchedulerImp::woomp(int pid) const
     {
         auto result = make_cpu_set(m_num_cpu, {});
-        int err = geopm_sched_woomp(m_num_cpu, result.get());
+        const int err = geopm_sched_woomp(m_num_cpu, result.get());
         if (err != 0) {
             throw Exception("geopm_sched_proc_cpuset() failed",
                             err, __FILE__, __LINE__);

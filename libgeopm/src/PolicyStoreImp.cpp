@@ -88,7 +88,7 @@ namespace geopm
         static const std::nullptr_t IGNORE_UNUSED_STATEMENTS = nullptr;
 
         sqlite3_stmt *statement_raw_ptr = nullptr;
-        int sqlite_ret =
+        const int sqlite_ret =
             sqlite3_prepare_v2(database, statement, SQLITE_TERMINATED_STRING,
                                &statement_raw_ptr, IGNORE_UNUSED_STATEMENTS);
 
@@ -138,7 +138,7 @@ namespace geopm
     static void bind_value_or_throw(sqlite3_stmt *statement, int index,
                                     const T &value, int line)
     {
-        int sqlite_ret = bind_value_to_statement(statement, index, value);
+        const int sqlite_ret = bind_value_to_statement(statement, index, value);
         if (sqlite_ret != SQLITE_OK) {
             throw_sqlite_error(sqlite_ret, "Error binding value to statement", line);
         }
@@ -184,8 +184,8 @@ namespace geopm
     static void begin_transaction_or_throw(sqlite3 *database)
     {
         char *sqlite_error_message = nullptr;
-        int sqlite_ret = sqlite3_exec(database, "BEGIN TRANSACTION;", nullptr,
-                                      nullptr, &sqlite_error_message);
+        const int sqlite_ret = sqlite3_exec(database, "BEGIN TRANSACTION;", nullptr,
+                                            nullptr, &sqlite_error_message);
         if (sqlite_ret != SQLITE_OK) {
             std::ostringstream oss;
             oss << "Error beginning a transaction: " << sqlite_error_message;
@@ -198,8 +198,8 @@ namespace geopm
     static void commit_transaction_or_throw(sqlite3 *database)
     {
         char *sqlite_error_message = nullptr;
-        int sqlite_ret = sqlite3_exec(database, "COMMIT TRANSACTION;", nullptr,
-                                      nullptr, &sqlite_error_message);
+        const int sqlite_ret = sqlite3_exec(database, "COMMIT TRANSACTION;", nullptr,
+                                            nullptr, &sqlite_error_message);
         if (sqlite_ret != SQLITE_OK) {
             std::ostringstream oss;
             oss << "Error committing a transaction: " << sqlite_error_message;
@@ -224,8 +224,8 @@ namespace geopm
         }
 
         char *sqlite_error_message = nullptr;
-        int sqlite_ret = sqlite3_exec(m_database, CREATE_TABLES, nullptr,
-                                      nullptr, &sqlite_error_message);
+        const int sqlite_ret = sqlite3_exec(m_database, CREATE_TABLES, nullptr,
+                                            nullptr, &sqlite_error_message);
         if (sqlite_ret != SQLITE_OK) {
             std::ostringstream oss;
             oss << "Error creating tables: " << sqlite_error_message;
@@ -252,7 +252,7 @@ namespace geopm
             policy = get_default(m_database, agent_name);
         }
 
-        size_t policy_value_count = Agent::num_policy(agent_name);
+        const size_t policy_value_count = Agent::num_policy(agent_name);
         if (policy.empty() && policy_value_count != 0) {
             std::ostringstream oss;
             oss << "No policy found for profile " << profile_name
@@ -273,7 +273,7 @@ namespace geopm
                                   const std::vector<double> &policy)
     {
         // check that the policy is valid for the agent
-        size_t num_policy = Agent::num_policy(agent_name);
+        const size_t num_policy = Agent::num_policy(agent_name);
         if (policy.size() > num_policy) {
             throw Exception("PolicyStoreImp::set_best(): invalid policy for " + agent_name + " agent.",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -289,7 +289,7 @@ namespace geopm
             bind_value_or_throw(statement.get(), 1, profile_name, __LINE__);
             bind_value_or_throw(statement.get(), 2, agent_name, __LINE__);
 
-            int sqlite_ret = sqlite3_step(statement.get());
+            const int sqlite_ret = sqlite3_step(statement.get());
             if (sqlite_ret != SQLITE_DONE) {
                 throw_sqlite_error(
                     sqlite_ret, "Error replacing an existing policy", __LINE__);
@@ -306,7 +306,7 @@ namespace geopm
             bind_value_or_throw(statement.get(), 3, static_cast<int>(offset), __LINE__);
             bind_value_or_throw(statement.get(), 4, policy[offset], __LINE__);
 
-            int sqlite_ret = sqlite3_step(statement.get());
+            const int sqlite_ret = sqlite3_step(statement.get());
             if (sqlite_ret != SQLITE_DONE) {
                 throw_sqlite_error(sqlite_ret, "Error setting the best policy", __LINE__);
             }
@@ -318,7 +318,7 @@ namespace geopm
                                      const std::vector<double> &policy)
     {
         // check that the policy is valid for the agent
-        size_t num_policy = Agent::num_policy(agent_name);
+        const size_t num_policy = Agent::num_policy(agent_name);
         if (policy.size() > num_policy) {
             throw Exception("PolicyStoreImp::set_default(): invalid policy for " + agent_name + " agent.",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
@@ -333,7 +333,7 @@ namespace geopm
 
             bind_value_or_throw(statement.get(), 1, agent_name, __LINE__);
 
-            int sqlite_ret = sqlite3_step(statement.get());
+            const int sqlite_ret = sqlite3_step(statement.get());
             if (sqlite_ret != SQLITE_DONE) {
                 throw_sqlite_error(
                     sqlite_ret, "Error replacing an existing policy", __LINE__);
@@ -349,7 +349,7 @@ namespace geopm
             bind_value_or_throw(statement.get(), 2, static_cast<int>(offset), __LINE__);
             bind_value_or_throw(statement.get(), 3, policy[offset], __LINE__);
 
-            int sqlite_ret = sqlite3_step(statement.get());
+            const int sqlite_ret = sqlite3_step(statement.get());
             if (sqlite_ret != SQLITE_DONE) {
                 throw_sqlite_error(sqlite_ret,
                                    "Error setting the default policy", __LINE__);

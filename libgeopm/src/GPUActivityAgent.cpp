@@ -119,8 +119,8 @@ namespace geopm
 
 #ifdef GEOPM_DEBUG
         {
-            int max_agent_domain = std::max(*std::max_element(std::begin(control_domains), std::end(control_domains)),
-                                            *std::max_element(std::begin(signal_domains), std::end(signal_domains)));
+            const int max_agent_domain = std::max(*std::max_element(std::begin(control_domains), std::end(control_domains)),
+                                                  *std::max_element(std::begin(signal_domains), std::end(signal_domains)));
 
             if (m_agent_domain != max_agent_domain) {
                 throw Exception("GPUActivityAgent::" + std::string(__func__) +
@@ -265,10 +265,10 @@ namespace geopm
         // GPU-indexed; NaN marks a GPU with no valid first-unit sample this cycle.
         std::vector<double> gpu_scoped_core_activity(M_NUM_GPU, NAN);
         // Agent-domain units (GPU or GPU_CHIP) per GPU, used to pick one per GPU.
-        int agent_units_per_gpu = m_agent_domain_count / M_NUM_GPU;
+        const int agent_units_per_gpu = m_agent_domain_count / M_NUM_GPU;
 
-        double f_gpu_range = m_freq_gpu_max - m_freq_gpu_efficient;
-        double phi = in_policy[M_POLICY_GPU_PHI];
+        const double f_gpu_range = m_freq_gpu_max - m_freq_gpu_efficient;
+        const double phi = in_policy[M_POLICY_GPU_PHI];
 
         // Default phi = 0.5 case is full fe to fmax range
         // Core
@@ -320,7 +320,7 @@ namespace geopm
 
                 // Stall only lowers the frequency decision, so preserve the raw
                 // bounded activity for ROI/on-time tracking.
-                double gpu_tracked_activity = gpu_core_activity;
+                const double gpu_tracked_activity = gpu_core_activity;
 
                 // Stall based activity reduction
                 if (!std::isnan(gpu_stall_activity)) {
@@ -420,12 +420,12 @@ namespace geopm
                     }
 
                     // GPU on time tracking
-                    double sample_energy_diff = m_gpu_energy.at(domain_idx).value - m_prev_gpu_energy.at(domain_idx);
+                    const double sample_energy_diff = m_gpu_energy.at(domain_idx).value - m_prev_gpu_energy.at(domain_idx);
                     if(!std::isnan(sample_energy_diff)) {
                         m_gpu_on_energy.at(domain_idx) += sample_energy_diff;
                     }
 
-                    double sample_time_diff = m_time.value - m_prev_time;
+                    const double sample_time_diff = m_time.value - m_prev_time;
                     if(!std::isnan(sample_time_diff)) {
                         m_gpu_on_time.at(domain_idx) += sample_time_diff;
                     }
@@ -536,9 +536,9 @@ namespace geopm
 
         for (int domain_idx = 0; domain_idx < M_NUM_GPU; ++domain_idx) {
             double energy_stop = m_gpu_active_energy_stop.at(domain_idx);
-            double energy_start = m_gpu_active_energy_start.at(domain_idx);
+            const double energy_start = m_gpu_active_energy_start.at(domain_idx);
             double region_stop = m_gpu_active_region_stop.at(domain_idx);
-            double region_start =  m_gpu_active_region_start.at(domain_idx);
+            const double region_start =  m_gpu_active_region_start.at(domain_idx);
             // A region that is still open ends at the latest sample, so the
             // reported active-region time/energy covers the in-progress region.
             if (m_gpu_region_active.at(domain_idx)) {

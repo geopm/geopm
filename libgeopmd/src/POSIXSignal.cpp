@@ -21,10 +21,10 @@ namespace geopm
     sigset_t POSIXSignalImp::make_sigset(const std::set<int> &signal_set) const
     {
         sigset_t result;
-        int err = sigemptyset(&result);
+        const int err = sigemptyset(&result);
         check_return(err, "sigemptyset()");
         for (const auto &it : signal_set) {
-            int err = sigaddset(&result, it);
+            const int err = sigaddset(&result, it);
             check_return(err, "sigaddset()");
         }
         return result;
@@ -41,7 +41,7 @@ namespace geopm
 
     int POSIXSignalImp::sig_wait_info(const sigset_t *sigset, siginfo_t *info) const
     {
-        int result = sigwaitinfo(sigset, info);
+        const int result = sigwaitinfo(sigset, info);
         check_return(result, "sigwaitinfo()");
         return result;
     }
@@ -49,7 +49,7 @@ namespace geopm
     int POSIXSignalImp::sig_timed_wait(const sigset_t *sigset, siginfo_t *info,
                                        const timespec *timeout) const
     {
-        int result = sigtimedwait(sigset, info, timeout);
+        const int result = sigtimedwait(sigset, info, timeout);
         check_return(result, "sigtimedwait()");
         return result;
     }
