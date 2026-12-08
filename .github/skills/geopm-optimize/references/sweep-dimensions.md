@@ -41,6 +41,11 @@ The `cpu-freq` MAX above is `2.4e+09`, the **sticker (base) frequency**, not the
 sweeps to the sticker by default; see
 [Frequencies above the sticker](#frequencies-above-the-sticker-are-not-guaranteed).
 
+The `uncore-freq` MIN above is the core minimum, which older `geopmopt` used as
+the default. Current `geopmopt` reads it from `UNCORE::INITIAL_MIN_FREQ_KHZ`
+(`8e+08` on a Granite Rapids node); see
+[Where the bounds come from](#where-the-bounds-come-from).
+
 Never assume a dimension exists. Run `--list-controls` on the machine that will
 run the campaign.
 
@@ -122,11 +127,19 @@ dimension becomes unusable.
 | Dimension | Min | Max | Step |
 |---|---|---|---|
 | `cpu-freq` | `CPU_FREQUENCY_MIN_AVAIL` | `CPU_FREQUENCY_STICKER` | `CPU_FREQUENCY_STEP` |
-| `uncore-freq` | `CPU_FREQUENCY_MIN_AVAIL` | current `CPU_UNCORE_FREQUENCY_MAX_CONTROL` | `CPU_FREQUENCY_STEP` |
+| `uncore-freq` | `UNCORE::INITIAL_MIN_FREQ_KHZ` | current `CPU_UNCORE_FREQUENCY_MAX_CONTROL` | `CPU_FREQUENCY_STEP` |
 | `cpu-power` | `CPU_POWER_MIN_AVAIL` | `CPU_POWER_LIMIT_DEFAULT` | 1 W |
 | `gpu-power` | `LEVELZERO::GPU_POWER_LIMIT_MIN_AVAIL` | `LEVELZERO::GPU_POWER_LIMIT_DEFAULT` | 1 W |
 | `board-power` | 200 W (hardcoded) | 6000 W (hardcoded) | 1 W |
 | `prefetch` | 0 | 4 | 1 |
+
+`uncore-freq`'s minimum is the uncore's own hardware minimum, not the core
+minimum, and it has no fallback. If `UNCORE::INITIAL_MIN_FREQ_KHZ` is
+unavailable (the installed libgeopmd does not provide it, or it is not granted)
+or reads 0, `--list-controls` prints the minimum as `n/a` and a sweep without an
+explicit `MIN` fails with an error that names the signal. Give `MIN` explicitly
+(`--sweep uncore-freq=MIN:MAX`) to sweep anyway; the range is then checked
+against the hardware limits that can be read.
 
 Three consequences worth knowing:
 
@@ -328,6 +341,26 @@ Error: min exceeds max in '3GHz:1GHz'
 $ echo $?
 1
 ```
+
+Frequency sweeps (`cpu-freq`, `uncore-freq`, `gpu-freq`) are also checked
+against the hardware range and step, so a range the hardware cannot apply
+exactly fails the same way. The message lists every problem, the hardware
+minimum, maximum, and step, and a `--sweep` that is valid and stays inside the
+range you asked for. Use that sweep instead of guessing another step:
+
+```console
+$ geopmopt --sweep uncore-freq@board=800MHz:2.5GHz:850MHz -- ./workload.sh
+Error: --sweep uncore-freq@board=800MHz:2.5GHz:850MHz cannot be applied exactly:
+  step 850 MHz is not a multiple of the native step 100 MHz
+  hardware: min 800 MHz (UNCORE::INITIAL_MIN_FREQ_KHZ), max 2.5 GHz (UNCORE::INITIAL_MAX_FREQ_KHZ), step 100 MHz (CPU_FREQUENCY_STEP)
+  closest valid: --sweep uncore-freq@board=800MHz:2.4GHz:800MHz
+```
+
+The `gpu-freq` step is only the average spacing of the driver's clock list, so
+a GPU step or minimum off it produces a warning, not an error. A hardware limit
+that cannot be read, or that reads 0, is skipped with a warning. The default
+minimum of `uncore-freq` is the exception, see
+[Where the bounds come from](#where-the-bounds-come-from).
 
 Note that `--list-metrics` returns before sweeps are parsed, so it cannot be
 used to check sweep syntax. Use a real invocation, or

@@ -205,7 +205,7 @@ if [[ -n $unusable ]]; then
             board-power)
                 reason="platform exposes no board-level power limit" ;;
             uncore-freq)
-                reason="uncore control unavailable, its bounds signals are not granted, or its max resolved to a degenerate 0 (never tuned on this platform)" ;;
+                reason="uncore control unavailable, its bounds signals are not granted, its max resolved to a degenerate 0 (never tuned on this platform), or UNCORE::INITIAL_MIN_FREQ_KHZ (its default minimum, no fallback) is unreadable" ;;
             cpu-power)
                 reason="RAPL package power limit unavailable, or bounds signals not granted" ;;
             cpu-freq)
