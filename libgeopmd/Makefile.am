@@ -266,6 +266,8 @@ libgeopmd_la_SOURCES = $(include_HEADERS) \
                        src/UncoreFreqSysfsDriver.hpp \
                        src/UniqueFd.cpp \
                        src/UniqueFd.hpp \
+                       src/ZeroFallbackSignal.cpp \
+                       src/ZeroFallbackSignal.hpp \
                        src/geopm_hash.cpp \
                        src/geopm_plugin.cpp \
                        src/geopm_sched.c \

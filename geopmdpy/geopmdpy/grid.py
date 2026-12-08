@@ -314,6 +314,11 @@ def _format_range_value(getter) -> str:
         return "n/a"
 
 
+def _is_whole(ratio: float) -> bool:
+    """Return whether a ratio is a whole number, within rounding error."""
+    return math.isclose(ratio, round(ratio), rel_tol=1e-9, abs_tol=1e-12)
+
+
 def add_grid_cli_arguments(parser: ArgumentParser) -> None:
     """Register the compact sweep and discovery arguments on a parser."""
     parser.add_argument(
@@ -509,7 +514,9 @@ class ControlGrid:
             domain (str): Name of domain where the control applies.
             index (int): Index of the range value to retrieve (1: min, 2: max, 3: step).
         Returns:
-            float: The requested range value for the specified control.
+            float: The requested range value for the specified control. An
+                   automatic power bound is rounded inward if the step cannot
+                   span the range.
         """
         if control_name not in _CLI_FLAG_TO_CONTROL:
             raise ValueError(f"Control {control_name} is not recognized.")
@@ -521,7 +528,52 @@ class ControlGrid:
         if index == 3 and 'step' in override:
             return override['step']
         key = _CLI_FLAG_TO_CONTROL[control_name][index]
-        return self._resolve_range_value(key, domain)
+        value = self._resolve_range_value(key, domain)
+        if index in (1, 2) and _CONTROL_CATEGORY[control_name] == "power":
+            value = self._align_power_bound(control_name, domain, index, value)
+        return value
+
+    def _align_power_bound(self, control_name: str, domain: str, index: int, value: float) -> float:
+        """Round an automatic power bound inward if the step cannot span the range.
+
+        The bound moves to a whole number of steps from the opposite bound,
+        which stays where it is. With two automatic bounds the maximum stays
+        and the minimum moves. For cpu_power the maximum is the TDP, and half
+        of an odd-watt TDP is a fractional minimum that a 1 W step cannot
+        reach from it. A range that the step already spans is left as it is.
+        Args:
+            control_name (str): Name of the power control.
+            domain (str): Name of domain where the control applies.
+            index (int): Index of the bound (1: min, 2: max).
+            value (float): The detected value of the bound.
+        Returns:
+            float: The bound, rounded inward if the step cannot span the range.
+        Raises:
+            ValueError: If the step is larger than the range.
+        """
+        override = self.range_overrides.get(control_name, {})
+        # The maximum anchors the steps unless --sweep gave a minimum
+        if index == 2 and 'min' not in override:
+            return value
+        opposite_field, opposite_index = ('max', 2) if index == 1 else ('min', 1)
+        opposite = override.get(opposite_field)
+        if opposite is None:
+            try:
+                opposite = self._resolve_range_value(
+                    _CLI_FLAG_TO_CONTROL[control_name][opposite_index], domain)
+            except RuntimeError:
+                # Without the maximum there is no range to align
+                return value
+        step = self._get_range(control_name, domain, 3)
+        steps = ((opposite - value) if index == 1 else (value - opposite)) / step
+        if not math.isfinite(steps) or steps < 0 or _is_whole(steps):
+            return value
+        whole = math.floor(steps)
+        if whole == 0:
+            low, high = (value, opposite) if index == 1 else (opposite, value)
+            raise ValueError(f"Grid for {control_name} has a step of {step:g} W, "
+                             f"which is larger than the range from {low:g} W to {high:g} W.")
+        return float(opposite - whole * step if index == 1 else opposite + whole * step)
 
     def _resolve_range_value(self, key, domain: Union[int, str]) -> float:
         """
@@ -597,7 +649,7 @@ class ControlGrid:
             return [minimum]
         steps_float = span / step
         steps_int = int(round(steps_float))
-        if not math.isclose(steps_float, steps_int, rel_tol=1e-9, abs_tol=1e-12):
+        if not _is_whole(steps_float):
             raise ValueError(f"Grid for {control} is not evenly divisible by step size.")
         num_step = steps_int + 1
         if num_step <= 0:

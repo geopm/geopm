@@ -31,6 +31,7 @@
 #include "DerivativeSignal.hpp"
 #include "RatioSignal.hpp"
 #include "MultiplicationSignal.hpp"
+#include "ZeroFallbackSignal.hpp"
 #include "Control.hpp"
 #include "MSRFieldControl.hpp"
 #include "DomainControl.hpp"
@@ -267,7 +268,7 @@ namespace geopm
         register_signal_alias("CPU_INSTRUCTIONS_RETIRED", "MSR::FIXED_CTR0:INST_RETIRED_ANY");
         register_signal_alias("CPU_CYCLES_THREAD", "MSR::APERF:ACNT");
         register_signal_alias("CPU_CYCLES_REFERENCE", "MSR::MPERF:MCNT");
-        register_signal_alias("CPU_POWER_MIN_AVAIL", "MSR::PKG_POWER_INFO:MIN_POWER");
+        register_min_power_signal();
         register_signal_alias("CPU_POWER_MAX_AVAIL", "MSR::PKG_POWER_INFO:MAX_POWER");
         register_signal_alias("CPU_POWER_LIMIT_DEFAULT", "MSR::PKG_POWER_INFO:THERMAL_SPEC_POWER");
         register_signal_alias("CPU_POWER_LIMIT_CONTROL", "MSR::PKG_POWER_LIMIT:PL1_POWER_LIMIT");
@@ -432,6 +433,42 @@ namespace geopm
                                                    string_format_double};
             }
         }
+    }
+
+    void MSRIOGroup::register_min_power_signal(void)
+    {
+        const std::string signal_name = "CPU_POWER_MIN_AVAIL";
+        const std::string min_name = "MSR::PKG_POWER_INFO:MIN_POWER";
+        const std::string tdp_name = "MSR::PKG_POWER_INFO:THERMAL_SPEC_POWER";
+        // Some platforms, such as Granite Rapids, report a minimum power of
+        // zero rather than the electrical specification.  Zero is not a
+        // usable power limit, so report this fraction of the TDP instead.
+        const double tdp_fraction = 0.5;
+
+        // Start from a plain alias of the minimum power field.  No alias is
+        // added if the platform does not have the field.
+        register_signal_alias(signal_name, min_name);
+        auto alias_it = m_signal_available.find(signal_name);
+        auto tdp_it = m_signal_available.find(tdp_name);
+        if (alias_it == m_signal_available.end() ||
+            tdp_it == m_signal_available.end() ||
+            tdp_it->second.domain != alias_it->second.domain ||
+            tdp_it->second.signals.size() != alias_it->second.signals.size()) {
+            return;
+        }
+        auto &alias_info = alias_it->second;
+        for (size_t domain_idx = 0; domain_idx < alias_info.signals.size(); ++domain_idx) {
+            alias_info.signals[domain_idx] =
+                std::make_shared<ZeroFallbackSignal>(alias_info.signals[domain_idx],
+                                                     tdp_it->second.signals[domain_idx],
+                                                     tdp_fraction);
+        }
+        alias_info.description =
+            m_signal_available.at(min_name).description +
+            "  If the platform reports a minimum of 0, " +
+            std::to_string(static_cast<int>(tdp_fraction * 100)) +
+            "% of the thermal design power (CPU_POWER_LIMIT_DEFAULT) is reported instead." +
+            '\n' + "    alias_for: " + min_name;
     }
 
     void MSRIOGroup::register_power_signals(void)

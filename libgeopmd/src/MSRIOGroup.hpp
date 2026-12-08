@@ -158,6 +158,11 @@ namespace geopm
             /// @brief Add support for power combined signals if underlying
             ///        signals are available.
             void register_power_signals(void);
+            /// @brief Add the CPU_POWER_MIN_AVAIL signal if the minimum power
+            ///        field is available.  If the platform reports a minimum
+            ///        power of zero, the signal reports a fraction of the TDP
+            ///        instead.
+            void register_min_power_signal(void);
             /// @brief Add support for pcnt scalability signals if underlying
             ///        signals are available.
             void register_pcnt_scalability_signals(void);
