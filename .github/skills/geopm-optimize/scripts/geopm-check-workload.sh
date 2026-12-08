@@ -53,7 +53,12 @@ Options:
                     the campaign overrides the default range with its own
                     --sweep DIM=MIN:MAX:STEP; the baseline then caps at that
                     range's MAX instead of the auto-detected default, so it
-                    stays inside the campaign's search space.
+                    stays inside the campaign's search space.  A MIN or STEP
+                    given there also replaces its auto-detected default, so a
+                    campaign range can be baselined where the default cannot
+                    be read (for example UNCORE::INITIAL_MIN_FREQ_KHZ for
+                    uncore-freq).  Any field may be left empty to keep its
+                    default.
                     prefetch/prefetch-disable is NOT supported here: geopmopt
                     expands it into four ordered MSR prefetcher-disable
                     controls rather than one value.  This helper leaves the
@@ -197,15 +202,23 @@ if (( ${#DIMENSIONS[@]} )); then
         # An optional =REF or =MIN:MAX:STEP suffix pins the reference to the
         # campaign's actual range instead of the auto-detected default.
         ref_override=""
+        range_min=""
+        range_step=""
         DIMENSION="$raw_dim"
         if [[ $raw_dim == *=* ]]; then
             DIMENSION="${raw_dim%%=*}"
             ref_override="${raw_dim#*=}"
             # MIN:MAX:STEP -> the baseline caps at MAX, the top of the sweep.
-            [[ $ref_override == *:* ]] && ref_override=$(printf '%s' "$ref_override" | cut -d: -f2)
-            if ! awk -v v="$ref_override" 'BEGIN{exit !(v+0==v && v+0>0)}' 2>/dev/null; then
+            [[ $ref_override == *:* ]] && IFS=: read -r range_min ref_override range_step <<< "$ref_override"
+            bad_range=0
+            for field in "$range_min" "$ref_override" "$range_step"; do
+                [[ -n $field ]] && ! awk -v v="$field" 'BEGIN{exit !(v+0==v && v+0>0)}' 2>/dev/null \
+                    && bad_range=1
+            done
+            if [[ -z $range_min$ref_override$range_step ]] || (( bad_range )); then
                 echo "geopm-check-workload.sh: '$raw_dim' reference must be a positive number" >&2
-                echo "  in raw units (no GHz/W suffix); MIN:MAX:STEP is also accepted." >&2
+                echo "  in raw units (no GHz/W suffix); MIN:MAX:STEP is also accepted, with any" >&2
+                echo "  field left empty to keep its default." >&2
                 exit 2
             fi
         fi
@@ -288,12 +301,19 @@ if (( ${#DIMENSIONS[@]} )); then
                exit 2 ;;
         esac
 
+        # A value given with the dimension replaces its default, as in grid.py, which
+        # does not read the default signal of a value that --sweep supplies.
+        [[ -n $range_min ]] && ctl_min=$range_min
+        [[ -n $range_step ]] && ctl_step=$range_step
+        [[ -n $ref_override ]] && ctl_max=$ref_override
+
         if [[ -z ${ctl_min:-} || -z ${ctl_max:-} || -z ${ctl_step:-} ]]; then
             echo "geopm-check-workload.sh: could not resolve '$DIMENSION' bounds at ${BASELINE_DOMAIN}." >&2
             echo "  The bounds signals are probably not granted; see the geopm-install skill." >&2
             if [[ $DIMENSION == uncore-freq ]]; then
                 echo "  uncore-freq's default minimum is UNCORE::INITIAL_MIN_FREQ_KHZ, with no" >&2
-                echo "  fallback: the installed libgeopmd must provide it and it must be granted." >&2
+                echo "  fallback: the installed libgeopmd must provide it and it must be granted," >&2
+                echo "  or give the minimum with --dimension uncore-freq=MIN:MAX:STEP." >&2
             fi
             exit 2
         fi
