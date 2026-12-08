@@ -823,6 +823,124 @@ TEST_F(MSRIOGroupTest, read_signal_power)
     EXPECT_EQ(201.375, result);
 }
 
+TEST_F(MSRIOGroupTest, read_signal_min_power_zero)
+{
+    uint64_t info_offset = 0x614;
+
+    // The platform reports a minimum power of zero and a TDP of 500 W (4000
+    // in 14:0, 1/8 W units).  The alias reports 50% of the TDP, and the
+    // register field still reports what the platform said.
+    EXPECT_CALL(*m_msrio, read_msr(0, info_offset))
+        .WillRepeatedly(Return(0xFA0));
+
+    EXPECT_EQ(0, m_msrio_group->read_signal("MSR::PKG_POWER_INFO:MIN_POWER", GEOPM_DOMAIN_PACKAGE, 0));
+    EXPECT_EQ(500, m_msrio_group->read_signal("CPU_POWER_LIMIT_DEFAULT", GEOPM_DOMAIN_PACKAGE, 0));
+    EXPECT_EQ(250, m_msrio_group->read_signal("CPU_POWER_MIN_AVAIL", GEOPM_DOMAIN_PACKAGE, 0));
+}
+
+TEST_F(MSRIOGroupTest, read_signal_min_power_nonzero)
+{
+    uint64_t info_offset = 0x614;
+
+    // The platform reports a minimum power of 100 W (800 in 30:16) and a TDP
+    // of 500 W.  The minimum is not replaced, and the TDP is not read.
+    EXPECT_CALL(*m_msrio, read_msr(0, info_offset))
+        .WillOnce(Return(0x3200FA0));
+
+    EXPECT_EQ(100, m_msrio_group->read_signal("CPU_POWER_MIN_AVAIL", GEOPM_DOMAIN_PACKAGE, 0));
+}
+
+TEST_F(MSRIOGroupTest, read_signal_min_power_zero_without_tdp)
+{
+    uint64_t info_offset = 0x614;
+
+    // With no TDP there is nothing to take a fraction of.
+    EXPECT_CALL(*m_msrio, read_msr(0, info_offset))
+        .WillRepeatedly(Return(0));
+
+    EXPECT_EQ(0, m_msrio_group->read_signal("CPU_POWER_MIN_AVAIL", GEOPM_DOMAIN_PACKAGE, 0));
+}
+
+TEST_F(MSRIOGroupTest, sample_min_power)
+{
+    // index to memory location inside of MSRIO
+    enum msrio_idx_e {
+        INFO_0
+    };
+    uint64_t info_offset = 0x614;
+    EXPECT_CALL(*m_msrio, add_read(0, info_offset))
+        .WillOnce(Return(INFO_0));
+
+    int min_idx = m_msrio_group->push_signal("CPU_POWER_MIN_AVAIL", GEOPM_DOMAIN_PACKAGE, 0);
+    EXPECT_GE(min_idx, 0);
+
+    EXPECT_CALL(*m_msrio, read_batch());
+    m_msrio_group->read_batch();
+
+    // minimum power of zero: the TDP is sampled to find the fallback
+    EXPECT_CALL(*m_msrio, sample(INFO_0)).Times(2)
+        .WillRepeatedly(Return(0xFA0));
+    EXPECT_EQ(250, m_msrio_group->sample(min_idx));
+
+    // minimum power from the platform: the TDP is not sampled
+    EXPECT_CALL(*m_msrio, sample(INFO_0))
+        .WillOnce(Return(0x3200FA0));
+    EXPECT_EQ(100, m_msrio_group->sample(min_idx));
+}
+
+TEST_F(MSRIOGroupTest, min_power_signal_properties)
+{
+    // Only the alias describes the fallback.  The register field is raw.
+    std::string alias_desc = m_msrio_group->signal_description("CPU_POWER_MIN_AVAIL");
+    EXPECT_THAT(alias_desc, testing::HasSubstr("reports a minimum of 0, 50% of the thermal design power "
+                                               "(CPU_POWER_LIMIT_DEFAULT) is reported instead"));
+    EXPECT_THAT(alias_desc, testing::HasSubstr("alias_for: MSR::PKG_POWER_INFO:MIN_POWER"));
+    std::string field_desc = m_msrio_group->signal_description("MSR::PKG_POWER_INFO:MIN_POWER");
+    EXPECT_THAT(field_desc, testing::Not(testing::HasSubstr("50%")));
+
+    // Each package has its own fallback, and the board value is their sum.
+    auto func = m_msrio_group->agg_function("CPU_POWER_MIN_AVAIL");
+    EXPECT_TRUE(is_agg_sum(func));
+    EXPECT_EQ(500, func({250, 250}));
+}
+
+TEST_F(MSRIOGroupTest, gnr_min_power_falls_back_to_tdp)
+{
+    // Granite Rapids reports a minimum power of zero.  Sierra Forest shares
+    // its MSR set.
+    EXPECT_CALL(*m_msrio, read_msr(0, 0x614))
+        .WillRepeatedly(Return(0xFA0));
+    for (auto id : {MSRIOGroup::M_CPUID_GNRSP, MSRIOGroup::M_CPUID_GNRAP,
+                    MSRIOGroup::M_CPUID_SRF}) {
+        auto cpuid_ptr = std::make_shared<MockCpuid>();
+        EXPECT_CALL(*cpuid_ptr, cpuid()).WillRepeatedly(Return(id));
+        EXPECT_CALL(*cpuid_ptr, rdt_info())
+            .WillRepeatedly(Return(geopm::Cpuid::rdt_info_s{}));
+        EXPECT_CALL(*cpuid_ptr, pmc_bit_width()).WillRepeatedly(Return(48));
+        EXPECT_CALL(*cpuid_ptr, is_hwp_supported()).WillRepeatedly(Return(false));
+        MSRIOGroup gnr_group(*m_topo, m_msrio, cpuid_ptr, nullptr);
+        EXPECT_EQ(0, gnr_group.read_signal("MSR::PKG_POWER_INFO:MIN_POWER", GEOPM_DOMAIN_PACKAGE, 0)) << id;
+        EXPECT_EQ(250, gnr_group.read_signal("CPU_POWER_MIN_AVAIL", GEOPM_DOMAIN_PACKAGE, 0)) << id;
+    }
+}
+
+TEST_F(MSRIOGroupTest, min_power_signal_requires_min_field)
+{
+    // Platforms that moved RAPL to TPMI have no minimum power field.  There
+    // is nothing to report, so the signal is not made up from the TDP.
+    for (auto id : {MSRIOGroup::M_CPUID_CWF, MSRIOGroup::M_CPUID_DMR}) {
+        auto cpuid_ptr = std::make_shared<MockCpuid>();
+        EXPECT_CALL(*cpuid_ptr, cpuid()).WillRepeatedly(Return(id));
+        EXPECT_CALL(*cpuid_ptr, rdt_info())
+            .WillRepeatedly(Return(geopm::Cpuid::rdt_info_s{}));
+        EXPECT_CALL(*cpuid_ptr, pmc_bit_width()).WillRepeatedly(Return(48));
+        EXPECT_CALL(*cpuid_ptr, is_hwp_supported()).WillRepeatedly(Return(false));
+        MSRIOGroup tpmi_group(*m_topo, m_msrio, cpuid_ptr, nullptr);
+        EXPECT_FALSE(tpmi_group.is_valid_signal("MSR::PKG_POWER_INFO:MIN_POWER")) << id;
+        EXPECT_FALSE(tpmi_group.is_valid_signal("CPU_POWER_MIN_AVAIL")) << id;
+    }
+}
+
 TEST_F(MSRIOGroupTest, read_signal_scalability)
 {
     GEOPM_TEST_EXTENDED("Requires accurate timing");

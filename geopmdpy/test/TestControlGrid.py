@@ -503,6 +503,111 @@ class TestControlGrid(TestCase):
             grid.ControlGrid(['--sweep', 'cpu-frq@package'])
         self.assertIn('--list-controls', str(context.exception))
 
+    def _set_cpu_power_signals(self, minimum, tdp):
+        self.mock_pio.read_signal.side_effect = lambda signal, domain, idx: float({
+            'CPU_POWER_MIN_AVAIL': minimum,
+            'CPU_POWER_LIMIT_DEFAULT': tdp,
+        }.get(signal, 1000.0))
+
+    def _listed_cpu_power_range(self, test_grid):
+        rows = [line.split() for line in test_grid.list_controls_str().splitlines()]
+        row = next(row for row in rows if row[0] == 'cpu-power')
+        return float(row[3]), float(row[4])
+
+    def test_cpu_power_lowest_grid_point_is_listed_minimum(self):
+        """The lowest cpu-power grid point is the minimum that --list-controls shows"""
+        # With no hardware minimum, CPU_POWER_MIN_AVAIL is half of a 500 W TDP
+        self._set_cpu_power_signals(250, 500)
+        test_grid = grid.ControlGrid(['--sweep', 'cpu-power@package'])
+        settings = test_grid.get_grid_data()[0]['settings']
+        self.assertEqual(len(settings), 251)
+        self.assertEqual(settings[0], 250)
+        self.assertEqual(settings[-1], 500)
+        self.assertEqual(test_grid.get_config([0, 0]),
+                         [('POWERCAP::CPU_POWER_LIMIT', 'package', 0, 250),
+                          ('POWERCAP::CPU_POWER_LIMIT', 'package', 1, 250)])
+        self.assertEqual(self._listed_cpu_power_range(test_grid),
+                         (settings[0], settings[-1]))
+
+    def test_cpu_power_odd_watt_tdp_builds_grid(self):
+        """Half of an odd-watt TDP is a fractional minimum that still builds a grid"""
+        self._set_cpu_power_signals(112.5, 225)
+        test_grid = grid.ControlGrid(['--sweep', 'cpu-power@package'])
+        settings = test_grid.get_grid_data()[0]['settings']
+        # Rounding up keeps the minimum from falling below the signal
+        self.assertEqual(settings[0], 113)
+        self.assertEqual(settings[-1], 225)
+        self.assertEqual(len(settings), 113)
+        self.assertEqual(self._listed_cpu_power_range(test_grid),
+                         (settings[0], settings[-1]))
+
+    def test_cpu_power_auto_bounds_round_inward(self):
+        """Automatic power bounds that the step cannot span are rounded inward to whole watts"""
+        for minimum, maximum, expected in [(250, 500, (250, 500)),
+                                           (112.5, 225, (113, 225)),
+                                           (0, 225.5, (0, 225)),
+                                           (0, 0, (0, 0)),
+                                           # A range that the step already spans is left alone
+                                           (50.25, 76.25, (50.25, 76.25))]:
+            with self.subTest(minimum=minimum, maximum=maximum):
+                self._set_cpu_power_signals(minimum, maximum)
+                test_grid = grid.ControlGrid(['--sweep', 'cpu-power@package'])
+                settings = test_grid.get_grid_data()[0]['settings']
+                self.assertEqual((settings[0], settings[-1]), expected)
+
+    def test_cpu_power_explicit_bounds_are_not_rounded(self):
+        """Bounds given to --sweep are used as written"""
+        self._set_cpu_power_signals(112.5, 225)
+        test_grid = grid.ControlGrid(['--sweep', 'cpu-power@package=100.5:200.5:1'])
+        settings = test_grid.get_grid_data()[0]['settings']
+        self.assertEqual((settings[0], settings[-1]), (100.5, 200.5))
+
+    def test_cpu_power_step_override_keeps_a_fractional_minimum(self):
+        """A step override that spans the detected range leaves a fractional minimum alone"""
+        self._set_cpu_power_signals(112.5, 225)
+        test_grid = grid.ControlGrid(['--sweep', 'cpu-power@package=::2.5'])
+        settings = test_grid.get_grid_data()[0]['settings']
+        self.assertEqual((settings[0], settings[-1]), (112.5, 225))
+        self.assertEqual(len(settings), 46)
+
+    def test_cpu_power_maximum_override_keeps_a_fractional_minimum(self):
+        """A maximum override that the step reaches from the minimum leaves the minimum alone"""
+        self._set_cpu_power_signals(112.5, 225)
+        test_grid = grid.ControlGrid(['--sweep', 'cpu-power@package=:200.5:'])
+        settings = test_grid.get_grid_data()[0]['settings']
+        self.assertEqual((settings[0], settings[-1]), (112.5, 200.5))
+        self.assertEqual(len(settings), 89)
+
+    def test_cpu_power_automatic_bound_aligns_to_explicit_bound(self):
+        """An automatic bound that the step cannot reach from an explicit bound is rounded inward"""
+        self._set_cpu_power_signals(112.5, 225)
+        for spec, expected in [('cpu-power@package=:200:', (113, 200)),
+                               ('cpu-power@package=150.5::', (150.5, 224.5))]:
+            with self.subTest(spec=spec):
+                test_grid = grid.ControlGrid(['--sweep', spec])
+                settings = test_grid.get_grid_data()[0]['settings']
+                self.assertEqual((settings[0], settings[-1]), expected)
+
+    def test_cpu_power_automatic_bounds_align_to_step_override(self):
+        """Automatic bounds that a step override cannot span are rounded inward to the step"""
+        self._set_cpu_power_signals(250, 500)
+        test_grid = grid.ControlGrid(['--sweep', 'cpu-power@package=::7'])
+        settings = test_grid.get_grid_data()[0]['settings']
+        self.assertEqual((settings[0], settings[-1]), (252, 497))
+        self.assertEqual(len(settings), 36)
+
+    def test_cpu_power_minimum_is_listed_without_a_readable_maximum(self):
+        """An unreadable TDP does not hide the minimum"""
+        def read_signal(signal, domain, idx):
+            if signal == 'CPU_POWER_LIMIT_DEFAULT':
+                raise RuntimeError('unavailable')
+            return 112.5
+        self.mock_pio.read_signal.side_effect = read_signal
+        test_grid = grid.ControlGrid(['--list-controls'])
+        self.assertEqual(test_grid.get_minimum('cpu_power', 'package'), 112.5)
+        with self.assertRaises(RuntimeError):
+            test_grid.get_maximum('cpu_power', 'package')
+
 
 class TestSweepParsing(TestCase):
     """Unit tests for the --sweep grammar parsers (no pio/topo needed)."""

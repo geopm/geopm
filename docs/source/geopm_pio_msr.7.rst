@@ -195,7 +195,8 @@ Signal Aliases
     Maps to ``MSR::PKG_POWER_INFO:MAX_POWER``
 
 ``CPU_POWER_MIN_AVAIL``
-    Maps to ``MSR::PKG_POWER_INFO:MIN_POWER``
+    Maps to ``MSR::PKG_POWER_INFO:MIN_POWER``.  If the platform reports a
+    minimum of 0, this is 50% of ``CPU_POWER_LIMIT_DEFAULT`` instead.
 
 ``CPU_POWER_LIMIT_DEFAULT``
     Maps to ``MSR::PKG_POWER_INFO:THERMAL_SPEC_POWER``
