@@ -106,7 +106,7 @@ If one step is too small to resolve, take bigger steps. The script computes how
 many are needed and prints the sweep specification:
 
 ```bash
---sweep cpu-freq@board=1e+09:2.4e+09:400000000
+--sweep cpu-freq@board=1.2e+09:2.4e+09:400000000
 ```
 
 A frequency grid of 7 to 15 points is ample for a Bayesian search. A 28-point

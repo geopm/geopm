@@ -256,7 +256,12 @@ if (( ${#DIMENSIONS[@]} )); then
                 ctl_step=$(read_bound CPU_FREQUENCY_STEP) ;;
             uncore-freq)
                 CONTROL=CPU_UNCORE_FREQUENCY_MAX_CONTROL
-                ctl_min=$(read_bound CPU_FREQUENCY_MIN_AVAIL)
+                # The uncore's own minimum.  ControlGrid has no fallback to the
+                # core minimum: an unreadable or non-positive reading leaves the
+                # default range unusable, which the unresolved-bounds check below
+                # reports.
+                ctl_min=$(read_bound UNCORE::INITIAL_MIN_FREQ_KHZ)
+                awk -v v="${ctl_min:-}" 'BEGIN{exit !(v+0 > 0)}' 2>/dev/null || ctl_min=
                 ctl_max=$(read_bound CPU_UNCORE_FREQUENCY_MAX_CONTROL)
                 ctl_step=$(read_bound CPU_FREQUENCY_STEP) ;;
             cpu-power)
@@ -286,6 +291,10 @@ if (( ${#DIMENSIONS[@]} )); then
         if [[ -z ${ctl_min:-} || -z ${ctl_max:-} || -z ${ctl_step:-} ]]; then
             echo "geopm-check-workload.sh: could not resolve '$DIMENSION' bounds at ${BASELINE_DOMAIN}." >&2
             echo "  The bounds signals are probably not granted; see the geopm-install skill." >&2
+            if [[ $DIMENSION == uncore-freq ]]; then
+                echo "  uncore-freq's default minimum is UNCORE::INITIAL_MIN_FREQ_KHZ, with no" >&2
+                echo "  fallback: the installed libgeopmd must provide it and it must be granted." >&2
+            fi
             exit 2
         fi
         # A never-tuned uncore control resolves its max from the control's
