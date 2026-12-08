@@ -134,7 +134,8 @@ dimension becomes unusable.
 | `prefetch` | 0 | 4 | 1 |
 
 `uncore-freq`'s minimum is the uncore's own hardware minimum, not the core
-minimum, and it has no fallback. If `UNCORE::INITIAL_MIN_FREQ_KHZ` is
+minimum, and it has no fallback. If the packages report different minima, the
+default is the highest one. If `UNCORE::INITIAL_MIN_FREQ_KHZ` is
 unavailable (the installed libgeopmd does not provide it, or it is not granted)
 or reads 0, `--list-controls` prints the minimum as `n/a` and a sweep without an
 explicit `MIN` fails with an error that names the signal. Give `MIN` explicitly
@@ -355,6 +356,10 @@ Error: --sweep uncore-freq@board=800MHz:2.5GHz:850MHz cannot be applied exactly:
   hardware: min 800 MHz (UNCORE::INITIAL_MIN_FREQ_KHZ), max 2.5 GHz (UNCORE::INITIAL_MAX_FREQ_KHZ), step 100 MHz (CPU_FREQUENCY_STEP)
   closest valid: --sweep uncore-freq@board=800MHz:2.4GHz:800MHz
 ```
+
+A hardware limit is read at every instance of its domain, such as every package
+or GPU, and the sweep is checked against the range they have in common: the
+highest minimum and the lowest maximum.
 
 The `gpu-freq` step is only the average spacing of the driver's clock list, so
 a GPU step or minimum off it produces a warning, not an error. A hardware limit
