@@ -38,7 +38,7 @@ extern "C"
         }
         else {
             try {
-                connected_store.reset(new geopm::PolicyStoreImp(data_path));
+                connected_store = std::make_unique<geopm::PolicyStoreImp>(data_path);
             }
             catch (...) {
                 err = geopm::exception_handler(std::current_exception());
