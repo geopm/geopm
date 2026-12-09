@@ -14,12 +14,14 @@
 #include "geopm/PlatformIO.hpp"
 #include "geopm_stats_collector.h"
 
+struct geopm_stats_collector_s {};
+
 namespace geopm
 {
     class RuntimeStats;
 
     /// @brief Class that accumulates statistics based on PlatformIO requests
-    class StatsCollector
+    class StatsCollector : public geopm_stats_collector_s
     {
         public:
             struct report_s {

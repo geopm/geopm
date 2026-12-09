@@ -120,7 +120,7 @@ TEST_F(StatsCollectorTest, time_report)
     EXPECT_NE(std::string::npos, report.find("max: 1\n"));
     EXPECT_NE(std::string::npos, report.find("mean: 0.5\n"));
     EXPECT_NE(std::string::npos, report.find("std: 0.7071067811865476\n"));
-    struct geopm_stats_collector_s *coll_ptr = reinterpret_cast<geopm_stats_collector_s *>(&coll);
+    struct geopm_stats_collector_s *coll_ptr = &coll;
     EXPECT_EQ(0, geopm_stats_collector_reset(coll_ptr));
     EXPECT_EQ(0, geopm_stats_collector_update(coll_ptr));
     EXPECT_EQ(0, geopm_stats_collector_update(coll_ptr));
@@ -234,14 +234,14 @@ TEST_F(StatsCollectorTest, c_strings)
     EXPECT_CALL(mock_coll, report_struct()).WillOnce(Return(too_big_report));
     struct geopm_report_s report_c;
     report_c.metric_stats = (geopm_metric_stats_s *)malloc(sizeof(geopm_metric_stats_s));
-    EXPECT_EQ(-1, geopm_stats_collector_report((geopm_stats_collector_s *)(&mock_coll), 1, &report_c));
+    EXPECT_EQ(-1, geopm_stats_collector_report(&mock_coll, 1, &report_c));
     std::string max_str(too_big.data() + 1);
     geopm::StatsCollector::report_s max_report {
         max_str, max_str, {0.0, 0.0, 0.0, 0.0},
         {max_str}, {{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}}
     };
     EXPECT_CALL(mock_coll, report_struct()).WillOnce(Return(max_report));
-    EXPECT_EQ(0, geopm_stats_collector_report((geopm_stats_collector_s *)(&mock_coll), 1, &report_c));
+    EXPECT_EQ(0, geopm_stats_collector_report(&mock_coll, 1, &report_c));
     EXPECT_EQ('*', report_c.host[TEST_NAME_MAX - 2]);
     EXPECT_EQ('\0', report_c.host[TEST_NAME_MAX - 1]);
     free(report_c.metric_stats);
@@ -251,9 +251,9 @@ TEST_F(StatsCollectorTest, c_strings)
         {max_str}, {{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}}
     };
     EXPECT_CALL(mock_coll, report_struct()).WillOnce(Return(mixed_report));
-    EXPECT_EQ(-1, geopm_stats_collector_report((geopm_stats_collector_s *)(&mock_coll), 1, &report_c));
+    EXPECT_EQ(-1, geopm_stats_collector_report(&mock_coll, 1, &report_c));
     mixed_report.sample_time_first = max_str;
     mixed_report.metric_names[0] = too_big_str;
     EXPECT_CALL(mock_coll, report_struct()).WillOnce(Return(mixed_report));
-    EXPECT_EQ(-1, geopm_stats_collector_report((geopm_stats_collector_s *)(&mock_coll), 1, &report_c));
+    EXPECT_EQ(-1, geopm_stats_collector_report(&mock_coll, 1, &report_c));
 }
