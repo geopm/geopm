@@ -217,7 +217,7 @@ int geopm_stats_collector_create(size_t num_requests, const struct geopm_request
     try {
         const std::vector<geopm_request_s> request_vec(requests, requests + num_requests);
         auto result = geopm::StatsCollector::make_unique(request_vec);
-        *collector = reinterpret_cast<geopm_stats_collector_s *>(result.release());
+        *collector = result.release();
     }
     catch (...) {
         err = geopm::exception_handler(std::current_exception());
@@ -229,7 +229,7 @@ int geopm_stats_collector_update(struct geopm_stats_collector_s *collector)
 {
     int err = 0;
     try {
-        geopm::StatsCollector *collector_cpp = reinterpret_cast<geopm::StatsCollector *>(collector);
+        geopm::StatsCollector *collector_cpp = static_cast<geopm::StatsCollector *>(collector);
         collector_cpp->update();
     }
     catch (...) {
@@ -242,7 +242,7 @@ int geopm_stats_collector_update_count(const struct geopm_stats_collector_s *col
 {
     int err = 0;
     try {
-        const geopm::StatsCollector *collector_cpp = reinterpret_cast<const geopm::StatsCollector *>(collector);
+        const geopm::StatsCollector *collector_cpp = static_cast<const geopm::StatsCollector *>(collector);
         *update_count = collector_cpp->update_count();
     }
     catch (...) {
@@ -258,7 +258,7 @@ int geopm_stats_collector_report_yaml(const struct geopm_stats_collector_s *coll
 {
     int err = 0;
     try {
-        const geopm::StatsCollector *collector_cpp = reinterpret_cast<const geopm::StatsCollector *>(collector);
+        const geopm::StatsCollector *collector_cpp = static_cast<const geopm::StatsCollector *>(collector);
         const std::string report_str = collector_cpp->report_yaml();
         if (*max_report_size == 0 && report_yaml == nullptr) {
             // This call is querying the size of the buffer
@@ -288,7 +288,7 @@ int geopm_stats_collector_report(const struct geopm_stats_collector_s *collector
 {
     int err = 0;
     try {
-        const geopm::StatsCollector *collector_cpp = reinterpret_cast<const geopm::StatsCollector *>(collector);
+        const geopm::StatsCollector *collector_cpp = static_cast<const geopm::StatsCollector *>(collector);
         geopm::StatsCollector::report_s report_cpp = collector_cpp->report_struct();
         if (report_cpp.metric_names.size() > num_requests) {
             throw geopm::Exception("geopm_stats_collector_report(): Report memory allocation is insufficient, num_request provided: " +
@@ -330,7 +330,7 @@ int geopm_stats_collector_reset(struct geopm_stats_collector_s *collector)
 {
     int err = 0;
     try {
-        geopm::StatsCollector *collector_cpp = reinterpret_cast<geopm::StatsCollector *>(collector);
+        geopm::StatsCollector *collector_cpp = static_cast<geopm::StatsCollector *>(collector);
         collector_cpp->reset();
     }
     catch (...) {
@@ -343,7 +343,7 @@ int geopm_stats_collector_free(struct geopm_stats_collector_s *collector)
 {
     int err = 0;
     try {
-        const geopm::StatsCollector *collector_cpp = reinterpret_cast<const geopm::StatsCollectorImp *>(collector);
+        const geopm::StatsCollector *collector_cpp = static_cast<const geopm::StatsCollector *>(collector);
         delete collector_cpp;
     }
     catch (...) {
