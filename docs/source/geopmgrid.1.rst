@@ -132,6 +132,14 @@ Control Parameters
        other governors. This governor line is emitted first in every generated
        configuration and is applied by ``--write``.
 
+    .. note::
+
+       If the step cannot span the auto-detected range of a power sweep, the
+       auto-detected bounds are rounded inward until it can. The steps are
+       counted from the opposite bound if ``--sweep`` gives one, and from 0 W
+       otherwise. For example, half of a 225 W TDP is 112.5 W, and the default
+       sweep starts at 113 W. Bounds given to ``--sweep`` are used as written.
+
 --list-controls  .. _list-controls option:
 
     Print a table of the available control names, their native domain, units,
