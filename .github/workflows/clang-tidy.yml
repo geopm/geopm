@@ -50,18 +50,129 @@ jobs:
            run-clang-tidy-${LLVM_VERSION} -clang-tidy-binary clang-tidy-${LLVM_VERSION} -p . -quiet -j"$(nproc)" \
                "^${GITHUB_WORKSPACE}/(libgeopmd|libgeopm)/src/.*\.(c|cpp)\$" > clang-tidy.log 2>&1 || status=$?
            cat clang-tidy.log
-           grep -E '(^|:[0-9]+:[0-9]+: (fatal )?)error: ' clang-tidy.log | sort -u > clang-tidy-errors.txt || true
-           grep -E '(^|:[0-9]+:[0-9]+: )warning: ' clang-tidy.log | sort -u > clang-tidy-warnings.txt || true
-           {
-               for kind in error warning; do
-                   echo "### clang-tidy ${kind}s by check"
-                   echo '```'
-                   if [[ -s "clang-tidy-${kind}s.txt" ]]; then
-                       sed -E 's/.*\[([^]]+)\]$/\1/; s/,-warnings-as-errors$//' "clang-tidy-${kind}s.txt" | sort | uniq -c | sort -rn
-                   else
-                       echo "(none)"
-                   fi
-                   echo '```'
-               done
-           } | tee -a "${GITHUB_STEP_SUMMARY}"
+           python3 - <<'EOF'
+           import collections
+           import json
+           import os
+           import re
+
+           ws = os.path.realpath(os.environ.get("GITHUB_WORKSPACE", os.getcwd()))
+           tu_dirs = {}
+           if os.path.exists("compile_commands.json"):
+               with open("compile_commands.json", encoding="utf-8") as f:
+                   for entry in json.load(f):
+                       d = entry.get("directory", "")
+                       p = entry.get("file", "")
+                       if d and p:
+                           tu_dirs[p] = d
+                           tu_dirs[os.path.normpath(os.path.join(d, p))] = d
+
+           cmd_re = re.compile(r"^\[\s*\d+/\d+\]\[[^\]]+\]\s+clang-tidy\S*\s+.*\s(\S+)$")
+           loc_re = re.compile(
+               r"^(.+?):(\d+):(\d+): (?:fatal )?(error|warning): (.+?)"
+               r"(?: \[([A-Za-z0-9_.,+-]+)\])?$"
+           )
+           bare_re = re.compile(
+               r"^(?:fatal )?(error|warning): (.+?)(?: \[([A-Za-z0-9_.,+-]+)\])?$"
+           )
+
+           def norm_path(path, cur_dir):
+               full = path if os.path.isabs(path) else os.path.join(cur_dir or ws, path)
+               real = os.path.realpath(full)
+               if real == ws or real.startswith(ws + os.sep):
+                   return os.path.relpath(real, ws).replace(os.sep, "/")
+               return os.path.normpath(full).replace(os.sep, "/")
+
+           def esc_prop(s):
+               return (s.replace("%", "%25").replace("\r", "%0D")
+                        .replace("\n", "%0A").replace(":", "%3A").replace(",", "%2C"))
+
+           def esc_data(s):
+               return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+           cur_dir = ws
+           findings = {"error": [], "warning": []}
+           seen = set()
+           with open("clang-tidy.log", encoding="utf-8", errors="replace") as f:
+               for raw in f:
+                   line = raw.rstrip("\r\n")
+                   m_cmd = cmd_re.match(line)
+                   if m_cmd:
+                       tu = m_cmd.group(1)
+                       cur_dir = (tu_dirs.get(tu)
+                                  or tu_dirs.get(os.path.normpath(tu))
+                                  or os.path.dirname(os.path.dirname(tu)))
+                       continue
+                   m = loc_re.match(line)
+                   if m:
+                       path, lno, col, kind, msg, check = m.groups()
+                       rel = norm_path(path, cur_dir)
+                       item = (rel, int(lno), int(col),
+                               (check or "clang-tidy").removesuffix(",-warnings-as-errors"),
+                               msg)
+                   else:
+                       m = bare_re.match(line)
+                       if not m:
+                           continue
+                       kind, msg, check = m.groups()
+                       item = ("", 0, 0,
+                               (check or "clang-tidy").removesuffix(",-warnings-as-errors"),
+                               msg)
+                   key = (kind,) + item
+                   if key not in seen:
+                       seen.add(key)
+                       findings[kind].append(item)
+
+           summary_lines = []
+           log_lines = []
+           for kind in ("error", "warning"):
+               items = sorted(findings[kind])
+               header = f"### clang-tidy {kind}s by check"
+               counts = collections.Counter(it[3] for it in items)
+               block = [header, "```"]
+               if counts:
+                   for check, cnt in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+                       block.append(f"{cnt:7d} {check}")
+               else:
+                   block.append("(none)")
+               block.append("```")
+               log_lines.extend(block)
+               summary_lines.extend(block)
+               if items:
+                   plural = "" if len(items) == 1 else "s"
+                   summary_lines.extend([
+                       "<details>",
+                       f"<summary>All {len(items)} {kind}{plural}</summary>",
+                       "",
+                       "```",
+                   ])
+                   for rel, lno, col, check, msg in items:
+                       loc = f"{rel}:{lno}:{col}: " if rel else ""
+                       summary_lines.append(f"{loc}[{check}] {msg}")
+                   summary_lines.extend(["```", "", "</details>"])
+
+           print("\n".join(log_lines))
+
+           # GitHub Actions caps workflow-command annotations at 10 per
+           # severity per step.
+           max_ann = 10
+           for kind in ("error", "warning"):
+               items = sorted(findings[kind])
+               for rel, lno, col, check, msg in items[:max_ann]:
+                   props = []
+                   if rel:
+                       props.extend([f"file={esc_prop(rel)}", f"line={lno}", f"col={col}"])
+                   props.append(f"title={esc_prop(check)}")
+                   print(f"::{kind} {','.join(props)}::{esc_data(msg)}")
+               if len(items) > max_ann:
+                   print(
+                       f"::notice::Showing {max_ann} of {len(items)} clang-tidy {kind}s "
+                       f"as annotations; see the job summary for the full list."
+                   )
+
+           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+           if summary_path:
+               with open(summary_path, "a", encoding="utf-8") as f:
+                   f.write("\n".join(summary_lines) + "\n")
+           EOF
            exit ${status}
