@@ -53,14 +53,14 @@ namespace geopm
             /// capacity of the buffer.
             //
             /// @return Size of the buffer contents.
-            int size(void) const;
+            [[nodiscard]] int size(void) const;
             /// @brief Capacity of the buffer.
             ///
             /// Returns the current size of the circular buffer at
             /// the time of the call.
             ///
             /// @return Capacity of the buffer.
-            int capacity(void) const;
+            [[nodiscard]] int capacity(void) const;
             /// @brief Insert a value into the buffer.
             ///
             /// If the buffer is not full, the new value is simply
@@ -89,11 +89,11 @@ namespace geopm
             /// @param [in] index Buffer index to retrieve.
             ///
             /// @return Value from the specified buffer index.
-            const type& value(const int index) const;
+            [[nodiscard]] const type& value(const int index) const;
             /// @brief Create a vector from the entire circular buffer contents.
             ///
             /// @return Vector containing the circular buffer contents.
-            std::vector<type> make_vector(void) const;
+            [[nodiscard]] std::vector<type> make_vector(void) const;
             /// @brief Create a vector slice from the circular buffer contents.
             ///
             /// @param [in] start Start index (inclusive).
@@ -103,7 +103,7 @@ namespace geopm
             ///
             /// @throw geopm::Exception if start or end index is out of bounds
             ///        or if end index is smaller than start index
-            std::vector<type> make_vector(const unsigned int start, const unsigned int end) const;
+            [[nodiscard]] std::vector<type> make_vector(const unsigned int start, const unsigned int end) const;
         private:
             /// @brief Vector holding the buffer data.
             std::vector<type> m_buffer;

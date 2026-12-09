@@ -51,28 +51,28 @@ namespace geopm
             static std::unique_ptr<IOGroup> make_unique(const std::string &iogroup_name);
             /// @brief Returns the names of all signals provided by
             ///        the IOGroup.
-            virtual std::set<std::string> signal_names(void) const = 0;
+            [[nodiscard]] virtual std::set<std::string> signal_names(void) const = 0;
             /// @brief Returns the names of all controls provided by
             ///        the IOGroup.
-            virtual std::set<std::string> control_names(void) const = 0;
+            [[nodiscard]] virtual std::set<std::string> control_names(void) const = 0;
             /// @brief Test if signal_name refers to a signal
             ///        supported by the group.
             /// @param [in] signal_name Name of signal to test.
             /// @return True if signal is supported, false otherwise.
-            virtual bool is_valid_signal(const std::string &signal_name) const = 0;
+            [[nodiscard]] virtual bool is_valid_signal(const std::string &signal_name) const = 0;
             /// @brief Test if control_name refers to a control
             ///        supported by the group.
             /// @param [in] control_name Name of control to test.
             /// @return True if control is supported, false otherwise.
-            virtual bool is_valid_control(const std::string &control_name) const = 0;
+            [[nodiscard]] virtual bool is_valid_control(const std::string &control_name) const = 0;
             /// @brief Query the domain for a named signal.
             /// @param [in] signal_name Name of the signal to query.
             /// @return One of the PlatformTopo::m_domain_e enum values.
-            virtual int signal_domain_type(const std::string &signal_name) const = 0;
+            [[nodiscard]] virtual int signal_domain_type(const std::string &signal_name) const = 0;
             /// @brief Query the domain for a named control.
             /// @param [in] control_name Name of the control to query.
             /// @return One of the PlatformTopo::m_domain_e enum values.
-            virtual int control_domain_type(const std::string &control_name) const = 0;
+            [[nodiscard]] virtual int control_domain_type(const std::string &control_name) const = 0;
             /// @brief Add a signal to the list of signals that is
             ///        read by read_batch() and sampled by sample().
             /// @param [in] signal_name Name of the signal requested.
@@ -166,20 +166,20 @@ namespace geopm
             /// @brief Return a function that should be used when aggregating
             ///        the given signal.
             /// @param [in] signal_name Name of the signal.
-            virtual std::function<double(const std::vector<double> &)> agg_function(const std::string &signal_name) const = 0;
+            [[nodiscard]] virtual std::function<double(const std::vector<double> &)> agg_function(const std::string &signal_name) const = 0;
             /// @brief Returns a function that can be used to convert
             ///        a signal of the given name into a printable
             ///        string.  May be one of the IOGroup::format_*()
             ///        static methods, or another function.
-            virtual std::function<std::string(double)> format_function(const std::string &signal_name) const;
+            [[nodiscard]] virtual std::function<std::string(double)> format_function(const std::string &signal_name) const;
             /// @brief Returns a description of the signal.  This
             ///        string can be used by tools to generate help
             ///        text for users of the IOGroup.
-            virtual std::string signal_description(const std::string &signal_name) const = 0;
+            [[nodiscard]] virtual std::string signal_description(const std::string &signal_name) const = 0;
             /// @brief Returns a description of the control.  This
             ///        string can be used by tools to generate help
             ///        text for users of the IOGroup.
-            virtual std::string control_description(const std::string &control_name) const = 0;
+            [[nodiscard]] virtual std::string control_description(const std::string &control_name) const = 0;
             /// @brief Returns a hint about how a signal will change
             ///        as a function of time.
             ///
@@ -188,7 +188,7 @@ namespace geopm
             /// application run.
             ///
             /// @param [in] signal_name Name of the signal.
-            virtual int signal_behavior(const std::string &signal_name) const = 0;
+            [[nodiscard]] virtual int signal_behavior(const std::string &signal_name) const = 0;
             virtual void save_control(const std::string &save_path) = 0;
             virtual void restore_control(const std::string &save_path) = 0;
             /// @brief Get the IOGroup name
@@ -209,7 +209,7 @@ namespace geopm
             /// (e.g. "MSR::PERF_CTL:FREQ").
             ///
             /// @return The name of the IOGroup in all caps.
-            virtual std::string name(void) const = 0;
+            [[nodiscard]] virtual std::string name(void) const = 0;
 
             /// @brief Convert a string to the corresponding m_units_e value
             static m_units_e string_to_units(const std::string &str);

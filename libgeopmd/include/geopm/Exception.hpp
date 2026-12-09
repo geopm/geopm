@@ -91,7 +91,7 @@ namespace geopm
             /// documented in the system errno(3) man page.  A brief
             /// description of all error codes can be obtained with
             /// the geopm_error_message(3) interface.
-            int err_value(void) const;
+            [[nodiscard]] int err_value(void) const;
         private:
             /// The error code associated with the exception.
             int m_err;

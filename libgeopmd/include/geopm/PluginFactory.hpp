@@ -56,7 +56,7 @@ namespace geopm
             ///
             /// @return A unique_ptr to the created object.  The
             ///         caller owns the created object.
-            std::unique_ptr<T> make_plugin(const std::string &plugin_name) const
+            [[nodiscard]] std::unique_ptr<T> make_plugin(const std::string &plugin_name) const
             {
                 auto it = m_name_func_map.find(plugin_name);
                 if (it == m_name_func_map.end()) {
@@ -71,7 +71,7 @@ namespace geopm
             ///        were registered.
             ///
             /// @return List of valid plugin names.
-            std::vector<std::string> plugin_names(void) const
+            [[nodiscard]] std::vector<std::string> plugin_names(void) const
             {
                 return m_plugin_names;
             }
@@ -82,7 +82,7 @@ namespace geopm
             /// @param [in] plugin_name Name of the registered type.
             ///
             /// @return Dictionary of metadata.
-            const std::map<std::string, std::string> &dictionary(const std::string &plugin_name) const
+            [[nodiscard]] const std::map<std::string, std::string> &dictionary(const std::string &plugin_name) const
             {
                 auto it = m_dictionary.find(plugin_name);
                 if (it == m_dictionary.end()) {

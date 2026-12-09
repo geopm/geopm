@@ -51,7 +51,7 @@ namespace geopm
                     return m_value;
                 }
 
-                double read(void) const override
+                [[nodiscard]] double read(void) const override
                 {
                     return m_value;
                 }
@@ -111,7 +111,7 @@ namespace geopm
                     return m_last_result;
                 }
 
-                double read(void) const override
+                [[nodiscard]] double read(void) const override
                 {
                     auto time_sig = std::make_shared<ValueSignal>();
                     auto y_sig = std::make_shared<ValueSignal>();

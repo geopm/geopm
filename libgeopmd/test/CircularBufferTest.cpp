@@ -54,7 +54,7 @@ TEST_F(CircularBufferTest, buffer_values)
     EXPECT_EQ(values, m_buffer->make_vector());
 
     ASSERT_EQ(5, m_buffer->capacity());
-    EXPECT_THROW(m_buffer->value(5), geopm::Exception);
+    EXPECT_THROW(static_cast<void>(m_buffer->value(5)), geopm::Exception);
 
     // write over old values
     m_buffer->insert(7.0);
@@ -99,13 +99,13 @@ TEST_F(CircularBufferTest, buffer_values_negative_indices)
     EXPECT_DOUBLE_EQ(4.0, m_buffer->value(-5));
     // test invalid indices
     ASSERT_EQ(5, m_buffer->capacity());
-    EXPECT_THROW(m_buffer->value(5), geopm::Exception);
-    EXPECT_THROW(m_buffer->value(6), geopm::Exception);
-    EXPECT_THROW(m_buffer->value(7), geopm::Exception);
+    EXPECT_THROW(static_cast<void>(m_buffer->value(5)), geopm::Exception);
+    EXPECT_THROW(static_cast<void>(m_buffer->value(6)), geopm::Exception);
+    EXPECT_THROW(static_cast<void>(m_buffer->value(7)), geopm::Exception);
     //
-    EXPECT_THROW(m_buffer->value(-6), geopm::Exception);
-    EXPECT_THROW(m_buffer->value(-7), geopm::Exception);
-    EXPECT_THROW(m_buffer->value(-8), geopm::Exception);
+    EXPECT_THROW(static_cast<void>(m_buffer->value(-6)), geopm::Exception);
+    EXPECT_THROW(static_cast<void>(m_buffer->value(-7)), geopm::Exception);
+    EXPECT_THROW(static_cast<void>(m_buffer->value(-8)), geopm::Exception);
 }
 
 TEST_F(CircularBufferTest, buffer_capacity)
@@ -176,7 +176,7 @@ TEST_F(CircularBufferTest, make_vector_slice)
     expected = {1.1};
     EXPECT_EQ(expected, m_buffer->make_vector(4, 5));
 
-    EXPECT_THROW(m_buffer->make_vector(5, 6), geopm::Exception);
-    EXPECT_THROW(m_buffer->make_vector(5, 7), geopm::Exception);
-    EXPECT_THROW(m_buffer->make_vector(0, 0), geopm::Exception);
+    EXPECT_THROW(static_cast<void>(m_buffer->make_vector(5, 6)), geopm::Exception);
+    EXPECT_THROW(static_cast<void>(m_buffer->make_vector(5, 7)), geopm::Exception);
+    EXPECT_THROW(static_cast<void>(m_buffer->make_vector(0, 0)), geopm::Exception);
 }

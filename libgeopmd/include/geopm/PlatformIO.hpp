@@ -41,12 +41,12 @@ namespace geopm
             ///        This includes all signals and aliases provided
             ///        by IOGroups as well as signals provided by
             ///        PlatformIO itself.
-            virtual std::set<std::string> signal_names(void) const = 0;
+            [[nodiscard]] virtual std::set<std::string> signal_names(void) const = 0;
             /// @brief Returns the names of all available controls.
             ///        This includes all controls and aliases provided
             ///        by IOGroups as well as controls provided by
             ///        PlatformIO itself.
-            virtual std::set<std::string> control_names(void) const = 0;
+            [[nodiscard]] virtual std::set<std::string> control_names(void) const = 0;
             /// @brief Query the domain for a named signal.
             ///
             /// @param [in] signal_name The name of the signal.
@@ -55,7 +55,7 @@ namespace geopm
             ///         signifying the granularity at which the signal
             ///         is measured.  Will return GEOPM_DOMAIN_INVALID if
             ///         the signal name is not supported.
-            virtual int signal_domain_type(const std::string &signal_name) const = 0;
+            [[nodiscard]] virtual int signal_domain_type(const std::string &signal_name) const = 0;
             /// @brief Query the domain for a named control.
             ///
             /// @param [in] control_name The name of the control.
@@ -65,7 +65,7 @@ namespace geopm
             ///         control can be adjusted.  Will return
             ///         GEOPM_DOMAIN_INVALID if the signal name is not
             ///         supported.
-            virtual int control_domain_type(const std::string &control_name) const = 0;
+            [[nodiscard]] virtual int control_domain_type(const std::string &control_name) const = 0;
             /// @brief Push a signal onto the end of the vector that
             ///        can be sampled.
             ///
@@ -187,7 +187,7 @@ namespace geopm
             /// @param [in] signal_name Name of the signal.
             ///
             /// @return A function from vector<double> to double.
-            virtual std::function<double(const std::vector<double> &)> agg_function(const std::string &signal_name) const = 0;
+            [[nodiscard]] virtual std::function<double(const std::vector<double> &)> agg_function(const std::string &signal_name) const = 0;
             /// @brief Returns a function that can be used to convert
             ///        a signal of the given name into a printable
             ///        string.
@@ -195,15 +195,15 @@ namespace geopm
             /// @param [in] signal_name Name of the signal.
             ///
             /// @return A function from double to formatted std::string.
-            virtual std::function<std::string(double)> format_function(const std::string &signal_name) const = 0;
+            [[nodiscard]] virtual std::function<std::string(double)> format_function(const std::string &signal_name) const = 0;
             /// @brief Returns a description of the signal.  This
             ///        string can be used by tools to generate help
             ///        text for users of PlatformIO.
-            virtual std::string signal_description(const std::string &signal_name) const = 0;
+            [[nodiscard]] virtual std::string signal_description(const std::string &signal_name) const = 0;
             /// @brief Returns a description of the control.  This
             ///        string can be used by tools to generate help
             ///        text for users of PlatformIO.
-            virtual std::string control_description(const std::string &control_name) const = 0;
+            [[nodiscard]] virtual std::string control_description(const std::string &control_name) const = 0;
             /// @brief Returns a hint about how a signal will change
             ///        as a function of time.
             ///
@@ -215,7 +215,7 @@ namespace geopm
             ///
             /// @return One of the IOGroup::m_signal_behavior_e enum
             ///         values that identifies the signal behavior
-            virtual int signal_behavior(const std::string &signal_name) const = 0;
+            [[nodiscard]] virtual int signal_behavior(const std::string &signal_name) const = 0;
             /// @brief Save the state of all controls so that any
             ///        subsequent changes made through PlatformIO can
             ///        be undone with a call to the restore_control()

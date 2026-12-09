@@ -32,7 +32,7 @@ namespace geopm
                 const std::vector<std::pair<unsigned int, double> > &frequency_limits_by_high_priority_count,
                 double low_priority_frequency) override;
 
-            double get_target_time() const override;
+            [[nodiscard]] double get_target_time() const override;
 
             static std::unique_ptr<FrequencyTimeBalancer> make_unique(
                 double minimum_frequency,
