@@ -61,7 +61,7 @@ namespace geopm
 
     std::unique_ptr<Comm> MPIComm::make_plugin(void)
     {
-        return std::unique_ptr<MPIComm>(new MPIComm(&(comm_world())));
+        return std::make_unique<MPIComm>(&(comm_world()));
     }
 
     MPIComm::MPIComm()
