@@ -18,11 +18,11 @@ namespace geopm
         public:
             CpuidImp() = default;
             virtual ~CpuidImp() = default;
-            int cpuid(void) const override;
-            bool is_hwp_supported(void) const override;
-            double freq_sticker(void) const override;
-            rdt_info_s rdt_info(void) const override;
-            uint32_t pmc_bit_width(void) const override;
+            [[nodiscard]] int cpuid(void) const override;
+            [[nodiscard]] bool is_hwp_supported(void) const override;
+            [[nodiscard]] double freq_sticker(void) const override;
+            [[nodiscard]] rdt_info_s rdt_info(void) const override;
+            [[nodiscard]] uint32_t pmc_bit_width(void) const override;
     };
 
     std::unique_ptr<Cpuid> Cpuid::make_unique(void)
@@ -147,11 +147,11 @@ namespace geopm
         public:
             CpuidNull() = default;
             virtual ~CpuidNull() = default;
-            int cpuid(void) const override;
-            bool is_hwp_supported(void) const override;
-            double freq_sticker(void) const override;
-            rdt_info_s rdt_info(void) const override;
-            uint32_t pmc_bit_width(void) const override;
+            [[nodiscard]] int cpuid(void) const override;
+            [[nodiscard]] bool is_hwp_supported(void) const override;
+            [[nodiscard]] double freq_sticker(void) const override;
+            [[nodiscard]] rdt_info_s rdt_info(void) const override;
+            [[nodiscard]] uint32_t pmc_bit_width(void) const override;
     };
 
     std::unique_ptr<Cpuid> Cpuid::make_unique(void)

@@ -31,12 +31,12 @@ namespace geopm
             virtual ~PlatformTopo() = default;
             /// @brief Number of domains on the platform of a
             ///        particular geopm_domain_e type.
-            virtual int num_domain(int domain_type) const = 0;
+            [[nodiscard]] virtual int num_domain(int domain_type) const = 0;
             /// @brief Get the domain index for a particular domain
             ///        type that contains the given Linux logical CPU
             ///        index
-            virtual int domain_idx(int domain_type,
-                                   int cpu_idx) const = 0;
+            [[nodiscard]] virtual int domain_idx(int domain_type,
+                                                 int cpu_idx) const = 0;
             /// @brief Check if one domain type is contained in another.
             ///
             /// @param [in] inner_domain The contained domain type.
@@ -45,7 +45,7 @@ namespace geopm
             ///
             /// @return True if the inner_domain is contained within
             ///         the outer_domain.
-            virtual bool is_nested_domain(int inner_domain, int outer_domain) const = 0;
+            [[nodiscard]] virtual bool is_nested_domain(int inner_domain, int outer_domain) const = 0;
             /// @brief Get the set of smaller domains contained in a larger one.
             ///        If the inner domain is not the same as or contained within
             ///        the outer domain, it throws an error.
@@ -58,7 +58,7 @@ namespace geopm
             ///
             /// @return The set of domain indices for the inner domain that are
             ///         within the indexed outer domain.
-            virtual std::set<int> domain_nested(int inner_domain, int outer_domain, int outer_idx) const = 0;
+            [[nodiscard]] virtual std::set<int> domain_nested(int inner_domain, int outer_domain, int outer_idx) const = 0;
             /// @brief Convert a domain type enum to a string.
             ///
             /// @details These strings are used by the geopmread and geopmwrite tools.

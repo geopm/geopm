@@ -18,8 +18,8 @@ namespace geopm
             TimeZero();
             virtual ~TimeZero() = default;
             static TimeZero &time_zero(void);
-            struct geopm_time_s time(void) const;
-            int error(void) const;
+            [[nodiscard]] struct geopm_time_s time(void) const;
+            [[nodiscard]] int error(void) const;
             void reset(const geopm_time_s &zero);
         private:
             struct geopm_time_s m_time_zero;

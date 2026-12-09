@@ -28,15 +28,15 @@ namespace geopm
             /// @brief Retrieve a pointer to the shared memory region.
             ///
             /// @return Void pointer to the shared memory region.
-            virtual void *pointer(void) const = 0;
+            [[nodiscard]] virtual void *pointer(void) const = 0;
             /// @brief Retrieve the key to the shared memory region.
             ///
             /// @return Key to the shared memory region.
-            virtual std::string key(void) const = 0;
+            [[nodiscard]] virtual std::string key(void) const = 0;
             /// @brief Retrieve the size of the shared memory region.
             ///
             /// @return Size of the shared memory region.
-            virtual size_t size(void) const = 0;
+            [[nodiscard]] virtual size_t size(void) const = 0;
             /// @brief Unlink the shared memory region.
             virtual void unlink(void) = 0;
             /// @brief Attempt to lock the mutex for the shared memory region

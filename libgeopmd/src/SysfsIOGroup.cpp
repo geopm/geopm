@@ -52,7 +52,7 @@ namespace geopm
             {
                 return m_sample_fn();
             }
-            double read(void) const override
+            [[nodiscard]] double read(void) const override
             {
                 return m_read_fn();
             }
