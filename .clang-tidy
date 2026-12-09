@@ -20,16 +20,9 @@ Checks: >
   modernize-use-std-format,
   modernize-macro-to-enum
 
-WarningsAsErrors: >
-  bugprone-macro-parentheses,
-  modernize-deprecated-headers,
-  bugprone-unsafe-functions,
-  cppcoreguidelines-init-variables,
-  modernize-use-nullptr,
-  cppcoreguidelines-no-malloc,
-  modernize-replace-auto-ptr,
-  bugprone-signed-char-misuse,
-  modernize-use-std-format
+# Treat warnings from all enabled checks as errors (does not enable
+# additional checks).
+WarningsAsErrors: '*'
 
 # Project headers only.  Skips system headers, vendored code, and the
 # generated protobuf headers (names ending in pb.h).

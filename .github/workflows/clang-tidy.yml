@@ -43,8 +43,8 @@ jobs:
            ./autogen.sh && ./configure --enable-beta --disable-openmp --enable-debug --with-geopmd-lib=../libgeopmd/.libs --with-geopmd-include=../libgeopmd/src || (cat config.log && false)
            bear --output "${GITHUB_WORKSPACE}/compile_commands.json" --append -- make -j2
     - name: run clang-tidy
-      # Fails on any check listed in .clang-tidy WarningsAsErrors or a
-      # clang-tidy error.
+      # Fails on any enabled check finding (.clang-tidy sets
+      # WarningsAsErrors: '*') or a clang-tidy error.
       run: |
            status=0
            run-clang-tidy-${LLVM_VERSION} -clang-tidy-binary clang-tidy-${LLVM_VERSION} -p . -quiet -j"$(nproc)" \
