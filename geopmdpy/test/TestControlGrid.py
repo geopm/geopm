@@ -645,6 +645,14 @@ class TestFrequencySweepValidation(TestCase):
         message = self.error('cpu-freq@board=800000000:1200000000:900000000')
         self.assertIn("closest valid: --sweep cpu-freq@board=800MHz:1.2GHz:400MHz", message)
 
+    def test_suggestion_of_a_single_setting_is_labelled(self):
+        # Only 900 MHz is on the hardware step grid between 850 and 950 MHz
+        message = self.error('cpu-freq@board=850000000:950000000:100000000')
+        self.assertTrue(message.endswith(
+            "closest valid: --sweep cpu-freq@board=900MHz:900MHz:100MHz "
+            "(single-point grid; geopmopt needs a wider range to optimize)"), message)
+        self.assertEqual([900e6], self.settings('cpu-freq@board=900MHz:900MHz:100MHz'))
+
     def test_no_alternative_when_nothing_fits_inside_the_hardware_range(self):
         message = self.error('uncore-freq@board=3000000000:4000000000:100000000')
         self.assertIn("min 3 GHz is above the hardware maximum 2.5 GHz", message)
