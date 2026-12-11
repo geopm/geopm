@@ -70,6 +70,12 @@ sufficient either: `uncore-freq` can report a real domain with a degenerate
 `max=0` bound, auto-detected from a control that was never explicitly tuned
 on this platform. `geopm-probe-controls.sh` rejects both cases the same way.
 
+`uncore-freq` also shows `n/a` for its MIN, and a plain `--sweep uncore-freq`
+fails, when `UNCORE::INITIAL_MIN_FREQ_KHZ` cannot be read: the installed
+libgeopmd does not provide it, or it is not granted. There is no fallback to the
+core minimum. Check with `geopmread UNCORE::INITIAL_MIN_FREQ_KHZ board 0`, or
+give the minimum explicitly (`--sweep uncore-freq@board=MIN:MAX`).
+
 ```bash
 ./scripts/geopm-probe-controls.sh --venv ~/geopm-venv
 ```
@@ -193,9 +199,14 @@ geopmsession -i sig.conf --control-config best.conf -o /dev/null -- ./bench.sh
 
 ## The applied setting differs from the requested one
 
-Requesting 3.5 GHz and reading back 3.515 GHz is normal: hardware snaps to the
-nearest supported step. Always read back what was actually applied rather than
-assuming the requested value took effect.
+Requesting 3.5 GHz and reading back 3.515 GHz is normal when a value is set by
+hand: hardware snaps to the nearest supported step. `geopmopt` avoids this for
+`cpu-freq` and `uncore-freq` by rejecting a sweep whose MIN or STEP is off the
+hardware step before anything runs, see
+[sweep-dimensions.md](sweep-dimensions.md#validation-happens-before-anything-runs).
+`gpu-freq` only warns, because its step is the average spacing of the driver's
+clock list. Always read back what was actually applied rather than assuming the
+requested value took effect.
 
 ## The settings did not persist
 

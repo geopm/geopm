@@ -423,7 +423,8 @@ else
        nothing to search.  The bounds signals are usually the missing piece
        (cpu-freq needs CPU_FREQUENCY_MIN_AVAIL, CPU_FREQUENCY_STICKER -- which
        grid.py uses as the default maximum, not CPU_FREQUENCY_MAX_AVAIL -- and
-       CPU_FREQUENCY_STEP); an administrator can grant them.  See
+       CPU_FREQUENCY_STEP; uncore-freq needs UNCORE::INITIAL_MIN_FREQ_KHZ for
+       its default minimum); an administrator can grant them.  See
        references/access-lists.md."
             else
                 fail "geopmopt runs but every dimension reports n/a bounds, so there is

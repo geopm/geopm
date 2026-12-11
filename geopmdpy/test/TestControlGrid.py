@@ -5,6 +5,7 @@
 from geopmdpy import grid
 from unittest import TestCase, main, mock
 import json
+import re
 import tempfile
 import os
 
@@ -26,11 +27,14 @@ class TestControlGrid(TestCase):
         # Set up pio.read_signal to return consistent values for min, max, step
         self.mock_pio.read_signal.side_effect = lambda signal, domain, idx: float({
             'CPU_FREQUENCY_MIN_AVAIL': 1000000,
+            'CPU_FREQUENCY_MAX_AVAIL': 3000000,
             'CPU_FREQUENCY_STICKER': 2000000,
             'CPU_FREQUENCY_STEP': 100000,
             'CPU_POWER_MIN_AVAIL': 100,
             'CPU_POWER_LIMIT_DEFAULT': 200,
             'CPU_UNCORE_FREQUENCY_MAX_CONTROL': 2000000,  # Add this for cpu_uncore_frequency
+            'UNCORE::INITIAL_MIN_FREQ_KHZ': 1000000,
+            'UNCORE::INITIAL_MAX_FREQ_KHZ': 2000000,
         }.get(signal, 1000.0))
         self.mock_pio.control_domain_type.return_value = 'package'
         self.mock_pio.signal_names.return_value = []
@@ -161,16 +165,12 @@ class TestControlGrid(TestCase):
 
     def test_get_dimension_grid_uneven_division(self):
         """Test error handling for uneven grid division"""
-        # Mock values that don't divide evenly
-        self.mock_pio.read_signal.side_effect = lambda signal, domain, idx: float({
-            'CPU_FREQUENCY_MIN_AVAIL': 1000000,
-            'CPU_FREQUENCY_STICKER': 2050000,  # Doesn't divide evenly by 100000
-            'CPU_FREQUENCY_STEP': 100000,
-        }.get(signal, 1000.0))
-
+        # Both ends are on the hardware step grid, but 1000000 to 2000000 is
+        # not a whole number of 300000 steps
         with self.assertRaises(ValueError) as context:
-            self.grid.get_dimension_grid(0)
-        self.assertIn("Grid for cpu_frequency is not evenly divisible", str(context.exception))
+            grid.ControlGrid(['--sweep', 'cpu-freq@package=1000000:2000000:300000'])
+        self.assertIn("max - min (1 MHz) is not evenly divisible by step size 300 kHz",
+                      str(context.exception))
 
     def test_get_dimension_grid_no_steps(self):
         """Test error handling for grid with no steps"""
@@ -324,6 +324,7 @@ class TestControlGrid(TestCase):
                         mock_topo.DOMAIN_BOARD = 0
                         mock_pio.read_signal.side_effect = lambda signal, domain, idx: float({
                             'CPU_FREQUENCY_MIN_AVAIL': 1000000,
+                            'CPU_FREQUENCY_MAX_AVAIL': 3000000,
                             'CPU_FREQUENCY_STICKER': 2000000,
                             'CPU_FREQUENCY_STEP': 100000,
                         }.get(signal, 1000.0))
@@ -502,6 +503,436 @@ class TestControlGrid(TestCase):
         with self.assertRaises(ValueError) as context:
             grid.ControlGrid(['--sweep', 'cpu-frq@package'])
         self.assertIn('--list-controls', str(context.exception))
+
+
+class TestFrequencySweepValidation(TestCase):
+    """A frequency sweep is checked against the hardware range and step (issue #4087)."""
+
+    HARDWARE = {
+        'CPU_FREQUENCY_MIN_AVAIL': 800e6,
+        'CPU_FREQUENCY_MAX_AVAIL': 3.9e9,
+        'CPU_FREQUENCY_STICKER': 2.1e9,
+        'CPU_FREQUENCY_STEP': 100e6,
+        'CPU_UNCORE_FREQUENCY_MAX_CONTROL': 2.5e9,
+        'UNCORE::INITIAL_MIN_FREQ_KHZ': 800e6,
+        'UNCORE::INITIAL_MAX_FREQ_KHZ': 2.5e9,
+        'GPU_CORE_FREQUENCY_MIN_AVAIL': 400e6,
+        'GPU_CORE_FREQUENCY_MAX_AVAIL': 1.6e9,
+        'GPU_CORE_FREQUENCY_STEP': 50e6,
+    }
+
+    def setUp(self):
+        for target in ('topo', 'pio'):
+            patcher = mock.patch(f'geopmdpy.grid.{target}')
+            setattr(self, f'mock_{target}', patcher.start())
+            self.addCleanup(patcher.stop)
+        self.mock_topo.num_domain.return_value = 1
+        self.mock_topo.domain_name.side_effect = lambda domain: domain
+        self.mock_topo.domain_nested.return_value = None
+        self.mock_pio.control_domain_type.return_value = 'board'
+        self.set_signals({})
+
+    def set_signals(self, changes):
+        """Serve HARDWARE updated with changes.
+
+        A value of None makes a signal unreadable, and a list gives one reading
+        for each instance of the signal's domain.
+        """
+        values = {**self.HARDWARE, **changes}
+
+        def read_signal(signal, domain, idx):
+            reading = values.get(signal)
+            if isinstance(reading, list):
+                reading = reading[idx]
+            if reading is None:
+                raise RuntimeError(f'{signal} is unavailable')
+            return float(reading)
+
+        def num_domain(domain):
+            # The native domain of a signal is named after the signal
+            reading = values.get(domain)
+            return len(reading) if isinstance(reading, list) else mock.DEFAULT
+        self.mock_pio.read_signal.side_effect = read_signal
+        self.mock_pio.signal_domain_type.side_effect = lambda signal: signal
+        self.mock_topo.num_domain.side_effect = num_domain
+
+    def settings(self, sweep):
+        return grid.ControlGrid(['--sweep', sweep]).get_grid_data()[0]['settings']
+
+    def error(self, sweep):
+        with self.assertRaises(ValueError) as context:
+            grid.ControlGrid(['--sweep', sweep])
+        return str(context.exception)
+
+    def test_issue_example_reports_native_step_and_a_valid_sweep(self):
+        self.assertEqual(
+            "--sweep uncore-freq@board=800MHz:2.5GHz:850MHz cannot be applied exactly:\n"
+            "  step 850 MHz is not a multiple of the native step 100 MHz\n"
+            "  hardware: min 800 MHz (UNCORE::INITIAL_MIN_FREQ_KHZ), "
+            "max 2.5 GHz (UNCORE::INITIAL_MAX_FREQ_KHZ), step 100 MHz (CPU_FREQUENCY_STEP)\n"
+            "  closest valid: --sweep uncore-freq@board=800MHz:2.4GHz:800MHz",
+            self.error('uncore-freq@board=800000000:2500000000:850000000'))
+
+    def test_min_between_two_steps_names_both_neighbours(self):
+        message = self.error('cpu-freq@board=1650000000:2100000000:100000000')
+        self.assertIn("min 1.65 GHz is not on the hardware step grid; "
+                      "the nearest valid values are 1.6 GHz and 1.7 GHz", message)
+        # The alternative stays inside the requested range, so the minimum rounds up
+        self.assertIn("closest valid: --sweep cpu-freq@board=1.7GHz:2.1GHz:100MHz", message)
+
+    def test_max_off_the_step_grid_is_reported_with_the_uneven_division(self):
+        message = self.error('uncore-freq@board=:2450000000:')
+        self.assertIn("max 2.45 GHz is not on the hardware step grid; "
+                      "the nearest valid values are 2.4 GHz and 2.5 GHz", message)
+        self.assertIn("max - min (1.65 GHz) is not evenly divisible by step size 100 MHz", message)
+        self.assertIn("closest valid: --sweep uncore-freq@board=800MHz:2.4GHz:100MHz", message)
+
+    def test_uneven_division_is_reported_beside_an_off_grid_min(self):
+        # Moving the min to either neighbour, 800 or 900 MHz, still leaves the span uneven
+        self.assertEqual(
+            "--sweep cpu-freq@board=850MHz:2.1GHz:500MHz cannot be applied exactly:\n"
+            "  min 850 MHz is not on the hardware step grid; "
+            "the nearest valid values are 800 MHz and 900 MHz\n"
+            "  max - min (1.25 GHz) is not evenly divisible by step size 500 MHz\n"
+            "  hardware: min 800 MHz (CPU_FREQUENCY_MIN_AVAIL), "
+            "max 3.9 GHz (CPU_FREQUENCY_MAX_AVAIL), step 100 MHz (CPU_FREQUENCY_STEP)\n"
+            "  closest valid: --sweep cpu-freq@board=900MHz:1.9GHz:500MHz",
+            self.error('cpu-freq@board=850000000:2100000000:500000000'))
+
+    def test_range_outside_the_hardware_is_reported_for_min_and_max(self):
+        message = self.error('cpu-freq@board=500000000:4000000000:100000000')
+        self.assertIn("min 500 MHz is below the hardware minimum 800 MHz", message)
+        self.assertIn("max 4 GHz is above the hardware maximum 3.9 GHz", message)
+        self.assertIn("closest valid: --sweep cpu-freq@board=800MHz:3.9GHz:100MHz", message)
+
+    def test_sweep_into_the_turbo_range_is_accepted(self):
+        settings = self.settings('cpu-freq@board=2100000000:3900000000:100000000')
+        self.assertEqual(19, len(settings))
+        self.assertEqual(3.9e9, settings[-1])
+
+    def test_default_ranges_are_valid(self):
+        self.assertEqual([800e6 + 100e6 * idx for idx in range(14)],
+                         self.settings('cpu-freq@board'))
+        uncore = self.settings('uncore-freq@board')
+        self.assertEqual(18, len(uncore))
+        self.assertEqual(2.5e9, uncore[-1])
+
+    def test_uneven_division_can_be_the_only_failure(self):
+        message = self.error('cpu-freq@board=800000000:2000000000:500000000')
+        self.assertIn("  max - min (1.2 GHz) is not evenly divisible by step size 500 MHz\n", message)
+        self.assertNotIn("not a multiple", message)
+        self.assertNotIn("hardware step grid", message)
+        self.assertIn("closest valid: --sweep cpu-freq@board=800MHz:1.8GHz:500MHz", message)
+
+    def test_all_failures_are_reported_together(self):
+        self.assertEqual(
+            "--sweep cpu-freq@board=500MHz:4GHz:150MHz cannot be applied exactly:\n"
+            "  step 150 MHz is not a multiple of the native step 100 MHz\n"
+            "  min 500 MHz is below the hardware minimum 800 MHz\n"
+            "  max 4 GHz is above the hardware maximum 3.9 GHz\n"
+            "  max - min (3.5 GHz) is not evenly divisible by step size 150 MHz\n"
+            "  hardware: min 800 MHz (CPU_FREQUENCY_MIN_AVAIL), "
+            "max 3.9 GHz (CPU_FREQUENCY_MAX_AVAIL), step 100 MHz (CPU_FREQUENCY_STEP)\n"
+            "  closest valid: --sweep cpu-freq@board=800MHz:3.9GHz:100MHz",
+            self.error('cpu-freq@board=500000000:4000000000:150000000'))
+
+    def test_step_smaller_than_the_native_step_is_rounded_up_to_it(self):
+        message = self.error('cpu-freq@board=800000000:900000000:50000000')
+        self.assertIn("step 50 MHz is not a multiple of the native step 100 MHz", message)
+        self.assertIn("closest valid: --sweep cpu-freq@board=800MHz:900MHz:100MHz", message)
+
+    def test_step_larger_than_the_span_suggests_the_two_end_points(self):
+        message = self.error('cpu-freq@board=800000000:1200000000:900000000')
+        self.assertIn("closest valid: --sweep cpu-freq@board=800MHz:1.2GHz:400MHz", message)
+
+    def test_suggestion_of_a_single_setting_is_labelled(self):
+        # Only 900 MHz is on the hardware step grid between 850 and 950 MHz
+        message = self.error('cpu-freq@board=850000000:950000000:100000000')
+        self.assertTrue(message.endswith(
+            "closest valid: --sweep cpu-freq@board=900MHz:900MHz:100MHz "
+            "(single-point grid; geopmopt needs a wider range to optimize)"), message)
+        self.assertEqual([900e6], self.settings('cpu-freq@board=900MHz:900MHz:100MHz'))
+
+    def test_no_alternative_when_nothing_fits_inside_the_hardware_range(self):
+        message = self.error('uncore-freq@board=3000000000:4000000000:100000000')
+        self.assertIn("min 3 GHz is above the hardware maximum 2.5 GHz", message)
+        self.assertNotIn("closest valid", message)
+
+    def test_uncore_default_minimum_is_the_uncore_hardware_minimum(self):
+        # The core minimum is 800 MHz, but the uncore cannot go below 1.2 GHz
+        self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': 1.2e9})
+        settings = self.settings('uncore-freq@board')
+        self.assertEqual(1.2e9, settings[0])
+        self.assertEqual(2.5e9, settings[-1])
+        self.assertEqual(14, len(settings))
+
+    def test_uncore_default_minimum_that_is_unusable_is_an_error(self):
+        # There is no fallback: the 800 MHz core minimum is not the uncore minimum
+        for unusable, cause in ((None, 'UNCORE::INITIAL_MIN_FREQ_KHZ is unavailable'),
+                                (0, 'reads 0.0, which is not a usable limit'),
+                                (float('nan'), 'reads nan, which is not a usable limit')):
+            with self.subTest(uncore_minimum=unusable):
+                self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': unusable})
+                with self.assertRaises(RuntimeError) as context:
+                    grid.ControlGrid(['--sweep', 'uncore-freq@board'])
+                message = str(context.exception)
+                self.assertTrue(message.startswith(
+                    'uncore-freq: the default minimum UNCORE::INITIAL_MIN_FREQ_KHZ is not usable\n'))
+                self.assertIn('\n  cause: ', message)
+                self.assertIn(cause, message)
+                self.assertIn('check with: geopmread UNCORE::INITIAL_MIN_FREQ_KHZ board 0', message)
+                self.assertIn('--sweep uncore-freq@board=MIN:MAX[:STEP]', message)
+
+    def test_explicit_uncore_minimum_does_not_need_the_default(self):
+        self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': None})
+        with self.assertLogs('geopmdpy.grid', level='WARNING') as logs:
+            settings = self.settings('uncore-freq@board=1200000000::')
+        self.assertEqual(1.2e9, settings[0])
+        self.assertEqual(2.5e9, settings[-1])
+        self.assertEqual(14, len(settings))
+        self.assertIn('minimum (UNCORE::INITIAL_MIN_FREQ_KHZ)', logs.output[0])
+
+    def test_uncore_minimum_in_list_controls_matches_the_default(self):
+        self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': 1.2e9})
+        row = [line for line in grid.ControlGrid(['--list-controls']).list_controls_str().splitlines()
+               if line.startswith('uncore-freq')][0]
+        self.assertEqual('1.2e+09', row.split()[3])
+
+    def test_unusable_uncore_minimum_is_n_a_in_list_controls(self):
+        self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': None})
+        row = [line for line in grid.ControlGrid(['--list-controls']).list_controls_str().splitlines()
+               if line.startswith('uncore-freq')][0]
+        self.assertEqual('n/a', row.split()[3])
+        # The other fields are still resolved
+        self.assertEqual('2.5e+09', row.split()[4])
+
+    def test_auto_detected_maximum_is_validated_and_named(self):
+        self.set_signals({'CPU_UNCORE_FREQUENCY_MAX_CONTROL': 2.6e9})
+        message = self.error('uncore-freq@board')
+        self.assertIn("max 2.6 GHz (auto-detected from CPU_UNCORE_FREQUENCY_MAX_CONTROL) "
+                      "is above the hardware maximum 2.5 GHz", message)
+        self.assertIn("closest valid: --sweep uncore-freq@board=800MHz:2.5GHz:100MHz", message)
+
+    def test_valid_values_are_exact_multiples_of_the_native_step(self):
+        self.set_signals({'CPU_FREQUENCY_MAX_AVAIL': 5e9})
+        # The text 4.1GHz parses to a value that is not a whole number of Hz
+        self.assertEqual(4099999999.9999995, grid.parse_quantity('4.1GHz', 'frequency'))
+        self.assertEqual([3.9e9, 4e9, 4.1e9],
+                         self.settings('cpu-freq@board=3.9GHz:4.1GHz:100MHz'))
+
+    def test_single_point_sweep_on_the_step_grid_is_accepted(self):
+        self.assertEqual([1.2e9], self.settings('cpu-freq@board=1200000000:1200000000:100000000'))
+
+    def test_unreadable_hardware_range_is_skipped_with_a_warning(self):
+        self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': None,
+                          'UNCORE::INITIAL_MAX_FREQ_KHZ': None})
+        with self.assertLogs('geopmdpy.grid', level='WARNING') as logs:
+            settings = self.settings('uncore-freq@board=800000000:3000000000:100000000')
+        self.assertEqual(23, len(settings))
+        self.assertEqual(1, len(logs.records))
+        self.assertIn('minimum (UNCORE::INITIAL_MIN_FREQ_KHZ), '
+                      'maximum (UNCORE::INITIAL_MAX_FREQ_KHZ)', logs.output[0])
+        # Without a hardware minimum the step grid starts at 0, so 850 MHz is off it
+        with self.assertLogs('geopmdpy.grid', level='WARNING'):
+            message = self.error('uncore-freq@board=850000000:2000000000:100000000')
+        self.assertIn("min 850 MHz is not on the hardware step grid; "
+                      "the nearest valid values are 800 MHz and 900 MHz", message)
+        self.assertIn("hardware: min unknown (UNCORE::INITIAL_MIN_FREQ_KHZ), "
+                      "max unknown (UNCORE::INITIAL_MAX_FREQ_KHZ), "
+                      "step 100 MHz (CPU_FREQUENCY_STEP)", message)
+
+    def test_hardware_limit_that_reads_zero_is_unknown(self):
+        self.set_signals({'UNCORE::INITIAL_MAX_FREQ_KHZ': 0})
+        with self.assertLogs('geopmdpy.grid', level='WARNING') as logs:
+            settings = self.settings('uncore-freq@board=800000000:3000000000:100000000')
+        self.assertEqual(3e9, settings[-1])
+        self.assertIn('maximum (UNCORE::INITIAL_MAX_FREQ_KHZ)', logs.output[0])
+
+    def test_unreadable_native_step_skips_the_step_checks(self):
+        self.set_signals({'CPU_FREQUENCY_STEP': None})
+        with self.assertLogs('geopmdpy.grid', level='WARNING') as logs:
+            settings = self.settings('cpu-freq@board=1000000000:2000000000:250000000')
+        self.assertEqual([1e9, 1.25e9, 1.5e9, 1.75e9, 2e9], settings)
+        self.assertIn('step (CPU_FREQUENCY_STEP)', logs.output[0])
+
+    def test_warning_is_not_repeated_for_every_domain_instance(self):
+        self.mock_topo.num_domain.return_value = 4
+        self.set_signals({'CPU_FREQUENCY_STEP': None})
+        with self.assertLogs('geopmdpy.grid', level='WARNING') as logs:
+            test_grid = grid.ControlGrid(
+                ['--sweep', 'cpu-freq@board=1000000000:2000000000:250000000'])
+        self.assertEqual(4, len(test_grid.get_grid_data()))
+        self.assertEqual(1, len(logs.records))
+
+    def test_gpu_step_off_the_reported_step_only_warns(self):
+        with self.assertLogs('geopmdpy.grid', level='WARNING') as logs:
+            settings = self.settings('gpu-freq@board=400000000:1600000000:75000000')
+        # The values are passed through instead of being rounded to the reported step
+        self.assertEqual([400e6 + 75e6 * idx for idx in range(17)], settings)
+        self.assertIn('step 75 MHz is not a multiple of the native step 50 MHz', logs.output[0])
+        self.assertIn('may not match the hardware steps', logs.output[0])
+
+    def test_gpu_min_off_the_reported_step_only_warns(self):
+        with self.assertLogs('geopmdpy.grid', level='WARNING') as logs:
+            settings = self.settings('gpu-freq@board=425000000:1575000000:50000000')
+        self.assertEqual([425e6 + 50e6 * idx for idx in range(24)], settings)
+        self.assertIn('min 425 MHz is not on the hardware step grid; '
+                      'the nearest valid values are 400 MHz and 450 MHz', logs.output[0])
+
+    def test_gpu_range_outside_the_hardware_is_an_error(self):
+        message = self.error('gpu-freq@board=200000000:1600000000:50000000')
+        self.assertIn("min 200 MHz is below the hardware minimum 400 MHz", message)
+        self.assertIn("closest valid: --sweep gpu-freq@board=400MHz:1.6GHz:50MHz", message)
+
+    def test_uncore_default_minimum_is_the_highest_minimum_of_the_packages(self):
+        # Their board average, 850 MHz, is below one minimum and off the step grid
+        self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': [800e6, 900e6]})
+        settings = self.settings('uncore-freq@board')
+        self.assertEqual(900e6, settings[0])
+        self.assertEqual(2.5e9, settings[-1])
+        self.assertEqual(17, len(settings))
+
+    def test_hardware_range_is_the_range_common_to_every_instance(self):
+        self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': [800e6, 900e6],
+                          'UNCORE::INITIAL_MAX_FREQ_KHZ': [2.5e9, 2.4e9]})
+        message = self.error('uncore-freq@board=800000000:2500000000:100000000')
+        self.assertIn("min 800 MHz is below the hardware minimum 900 MHz", message)
+        self.assertIn("max 2.5 GHz is above the hardware maximum 2.4 GHz", message)
+        self.assertIn("hardware: min 900 MHz (UNCORE::INITIAL_MIN_FREQ_KHZ, highest of 800 MHz, 900 MHz), "
+                      "max 2.4 GHz (UNCORE::INITIAL_MAX_FREQ_KHZ, lowest of 2.4 GHz, 2.5 GHz), "
+                      "step 100 MHz (CPU_FREQUENCY_STEP)", message)
+        self.assertIn("closest valid: --sweep uncore-freq@board=900MHz:2.4GHz:100MHz", message)
+        self.assertEqual(16, len(self.settings('uncore-freq@board=900000000:2400000000:100000000')))
+
+    def test_gpu_range_is_the_range_common_to_every_gpu(self):
+        self.set_signals({'GPU_CORE_FREQUENCY_MIN_AVAIL': [400e6, 500e6],
+                          'GPU_CORE_FREQUENCY_MAX_AVAIL': [1.6e9, 1.5e9]})
+        message = self.error('gpu-freq@board=400000000:1600000000:50000000')
+        self.assertIn("min 400 MHz is below the hardware minimum 500 MHz", message)
+        self.assertIn("max 1.6 GHz is above the hardware maximum 1.5 GHz", message)
+        self.assertIn("min 500 MHz (GPU_CORE_FREQUENCY_MIN_AVAIL, highest of 400 MHz, 500 MHz)", message)
+        self.assertIn("closest valid: --sweep gpu-freq@board=500MHz:1.5GHz:50MHz", message)
+
+    def test_instances_whose_minima_share_no_step_grid_are_an_error(self):
+        self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': [800e6, 850e6]})
+        for sweep in ('uncore-freq@board', 'uncore-freq@board=1000000000:2000000000:100000000'):
+            with self.subTest(sweep=sweep):
+                with self.assertRaises(ValueError) as context:
+                    grid.ControlGrid(['--sweep', sweep])
+                self.assertEqual(
+                    "uncore-freq: no value is on the hardware step grid of every instance, "
+                    "because UNCORE::INITIAL_MIN_FREQ_KHZ reads 800 MHz, 850 MHz, which are "
+                    "not a whole number of native steps (100 MHz) apart", str(context.exception))
+
+    def test_gpu_with_one_clock_keeps_its_frequency(self):
+        # Its step is NaN, and a single value does not depend on a step
+        self.set_signals({'GPU_CORE_FREQUENCY_MIN_AVAIL': 1.2e9,
+                          'GPU_CORE_FREQUENCY_MAX_AVAIL': 1.2e9,
+                          'GPU_CORE_FREQUENCY_STEP': float('nan')})
+        with self.assertLogs('geopmdpy.grid', level='WARNING') as logs:
+            settings = self.settings('gpu-freq@board')
+        self.assertEqual([1.2e9], settings)
+        self.assertIn('step (GPU_CORE_FREQUENCY_STEP)', logs.output[0])
+
+    def test_single_point_cpu_sweep_is_the_exact_step_value(self):
+        self.assertEqual([1.2e9], self.settings('cpu-freq@board=1200000000:1200000000:'))
+
+    def set_gpu_steps_that_differ(self):
+        """Give each GPU its own step, which GEOPM reads as NaN at the board domain."""
+        self.set_signals({'GPU_CORE_FREQUENCY_STEP': [50e6, 100e6]})
+        read_signal = self.mock_pio.read_signal.side_effect
+        self.mock_pio.read_signal.side_effect = lambda signal, domain, idx: (
+            float('nan') if signal == 'GPU_CORE_FREQUENCY_STEP' and domain == 'board'
+            else read_signal(signal, domain, idx))
+
+    def test_gpus_with_different_steps_keep_a_range_of_one_value(self):
+        self.set_gpu_steps_that_differ()
+        self.assertEqual([1.2e9], self.settings('gpu-freq@board=1200000000:1200000000'))
+        with self.assertRaises(RuntimeError) as context:
+            grid.ControlGrid(['--sweep', 'gpu-freq@board=400000000:1600000000'])
+        self.assertIn('the default step GPU_CORE_FREQUENCY_STEP reads nan', str(context.exception))
+        self.assertEqual(13, len(self.settings('gpu-freq@board=400000000:1600000000:100000000')))
+
+    def test_range_of_one_value_without_a_step_is_checked_against_the_hardware(self):
+        self.set_gpu_steps_that_differ()
+        for sweep, shown, problem in (
+                ('2000000000:2000000000', '2GHz:2GHz', 'min 2 GHz is above the hardware maximum 1.6 GHz'),
+                ('200000000:200000000', '200MHz:200MHz', 'min 200 MHz is below the hardware minimum 400 MHz')):
+            with self.subTest(sweep=sweep):
+                message = self.error(f'gpu-freq@board={sweep}')
+                self.assertTrue(message.startswith(
+                    f'--sweep gpu-freq@board={shown} cannot be applied exactly:\n'), message)
+                self.assertIn(problem, message)
+                self.assertNotIn(':nan', message)
+
+    def test_suggested_sweep_survives_a_step_that_is_not_a_round_number(self):
+        # The average spacing of a GPU's clock list need not be a round number
+        self.set_signals({'GPU_CORE_FREQUENCY_STEP': 50e6 / 3})
+        message = self.error('gpu-freq@board=1.3GHz:1.34GHz')
+        suggestion = re.search(r'closest valid: --sweep (\S+)', message).group(1)
+        self.assertEqual(3, len(self.settings(suggestion)))
+
+    def test_sweep_token_is_compact_only_when_it_round_trips(self):
+        self.assertEqual('2.4GHz', grid._sweep_token(2.4e9))
+        self.assertEqual('800MHz', grid._sweep_token(800e6))
+        self.assertEqual('1333333333.3333333', grid._sweep_token(1333333333.3333333))
+        self.assertEqual('nan', grid._sweep_token(float('nan')))
+
+    def test_suggested_maximum_stays_inside_the_hardware_range(self):
+        # Counting 23.99999952 steps as 24 would suggest a maximum above 1.6 GHz
+        message = self.error('gpu-freq@board=400000000:1600000000:50000001')
+        suggestion = re.search(r'closest valid: --sweep (\S+)', message).group(1)
+        settings = self.settings(suggestion)
+        self.assertEqual(24, len(settings))
+        self.assertLessEqual(settings[-1], 1.6e9)
+
+    def test_floor_count_ignores_rounding_noise_only(self):
+        self.assertEqual(16, grid._floor_count(15.999999999999998))
+        self.assertEqual(2, grid._floor_count(2.4))
+        self.assertEqual(23, grid._floor_count(23.99999952))
+
+    def test_readable_instances_are_still_checked_when_another_is_unusable(self):
+        for unusable in (float('nan'), 0, None):
+            with self.subTest(unusable=unusable):
+                self.set_signals({'UNCORE::INITIAL_MAX_FREQ_KHZ': [2.5e9, unusable]})
+                with self.assertLogs('geopmdpy.grid', level='WARNING') as logs:
+                    message = self.error('uncore-freq@board=800000000:3000000000:100000000')
+                self.assertIn("max 3 GHz is above the hardware maximum 2.5 GHz", message)
+                self.assertIn("unreadable or 0 at UNCORE::INITIAL_MAX_FREQ_KHZ (1 of 2 instances)",
+                              logs.output[0])
+
+    def test_default_minimum_needs_every_instance(self):
+        self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': [800e6, None]})
+        with self.assertRaises(RuntimeError) as context:
+            grid.ControlGrid(['--sweep', 'uncore-freq@board'])
+        self.assertIn("the default minimum UNCORE::INITIAL_MIN_FREQ_KHZ is not usable",
+                      str(context.exception))
+
+    def test_unusable_default_range_value_names_its_signal(self):
+        for signal, value, sweep, name in (
+                ('GPU_CORE_FREQUENCY_MIN_AVAIL', float('nan'), 'gpu-freq@board', 'minimum'),
+                ('GPU_CORE_FREQUENCY_MIN_AVAIL', 0, 'gpu-freq@board', 'minimum'),
+                ('GPU_CORE_FREQUENCY_MAX_AVAIL', float('nan'), 'gpu-freq@board', 'maximum'),
+                ('GPU_CORE_FREQUENCY_STEP', float('nan'), 'gpu-freq@board=400000000:1600000000:', 'step'),
+                ('GPU_CORE_FREQUENCY_STEP', 0, 'gpu-freq@board', 'step'),
+                ('CPU_FREQUENCY_STICKER', 0, 'cpu-freq@board', 'maximum'),
+                ('CPU_UNCORE_FREQUENCY_MAX_CONTROL', 0, 'uncore-freq@board', 'maximum')):
+            with self.subTest(signal=signal, value=value, sweep=sweep):
+                self.set_signals({signal: value})
+                with self.assertRaises(RuntimeError) as context:
+                    grid.ControlGrid(['--sweep', sweep])
+                alias = sweep.split('@')[0]
+                self.assertEqual(
+                    f"{alias}: the default {name} {signal} reads {float(value)}, which is not usable\n"
+                    f"  To sweep anyway, give the {name} explicitly: "
+                    f"--sweep {alias}@board=MIN:MAX[:STEP]", str(context.exception))
+
+    def test_main_prints_the_error_and_fails(self):
+        with mock.patch('sys.argv', ['grid.py', '--sweep',
+                                     'cpu-freq@board=1650000000:2100000000:100000000']):
+            with mock.patch('builtins.print') as mock_print:
+                self.assertEqual(1, grid.main())
+        self.assertIn('min 1.65 GHz is not on the hardware step grid', mock_print.call_args[0][0])
 
 
 class TestSweepParsing(TestCase):

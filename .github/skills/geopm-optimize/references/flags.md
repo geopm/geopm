@@ -110,6 +110,11 @@ $ echo $?
 1
 ```
 
+Frequency sweeps (`cpu-freq`, `uncore-freq`, `gpu-freq`) are also checked
+against the hardware range and step, so a range the hardware cannot apply
+exactly fails here too; see
+[sweep-dimensions.md](sweep-dimensions.md#validation-happens-before-anything-runs).
+
 What is **not** checked up front is whether the controls are writable, whether
 the regex will match, or whether the workload runs at all. That is what the
 smoke test in [campaign-design.md](campaign-design.md) is for.

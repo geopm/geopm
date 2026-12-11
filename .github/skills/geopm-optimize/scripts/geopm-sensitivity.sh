@@ -172,7 +172,11 @@ case "$DIMENSION" in
         ctl_max=$(read_bound CPU_FREQUENCY_STICKER)
         ctl_step=$(read_bound CPU_FREQUENCY_STEP) ;;
     uncore-freq)
-        ctl_min=$(read_bound CPU_FREQUENCY_MIN_AVAIL)
+        # The uncore's own minimum.  ControlGrid has no fallback to the core
+        # minimum: an unreadable or non-positive reading leaves the default
+        # range unusable, which the unresolved-bounds check below reports.
+        ctl_min=$(read_bound UNCORE::INITIAL_MIN_FREQ_KHZ)
+        awk -v v="${ctl_min:-}" 'BEGIN{exit !(v+0 > 0)}' 2>/dev/null || ctl_min=
         ctl_max=$(read_bound CPU_UNCORE_FREQUENCY_MAX_CONTROL)
         ctl_step=$(read_bound CPU_FREQUENCY_STEP) ;;
     cpu-power)
@@ -200,6 +204,10 @@ if [[ -z ${ctl_min:-} || -z ${ctl_max:-} || -z ${ctl_step:-} ]]; then
     echo "geopm-sensitivity.sh: could not resolve '$DIMENSION' bounds at domain '$DOMAIN'." >&2
     echo "  The bounds signals are probably not granted; see the geopm-install skill" >&2
     echo "  (references/access-lists.md)." >&2
+    if [[ $DIMENSION == uncore-freq ]]; then
+        echo "  uncore-freq's default minimum is UNCORE::INITIAL_MIN_FREQ_KHZ, with no" >&2
+        echo "  fallback: the installed libgeopmd must provide it and it must be granted." >&2
+    fi
     exit 1
 fi
 
@@ -564,7 +572,7 @@ if (( ! range_is_flat )) && ! awk -v s="$snr" 'BEGIN{exit !(s >= 2)}'; then
     steps=$(awk -v d="$step_delta" -v n="$noise" 'BEGIN{v=(d>0 ? 2*n/d : 99); printf "%d", (v<1?1:int(v+0.999))}')
     coarse=$(awk -v s="$ctl_step" -v k="$steps" 'BEGIN{printf "%.0f", s*k}')
     # The suggested step must evenly divide (max - min), or geopmopt rejects it
-    # at parse time with "Grid ... is not evenly divisible by step size".
+    # at parse time with "max - min (...) is not evenly divisible by step size".
     # Rather than hunting for a coarser step that happens to divide the whole
     # range, raise min by the remainder of (max - min) / coarse: that remainder
     # is always smaller than one coarse step, so min moves by less than a
