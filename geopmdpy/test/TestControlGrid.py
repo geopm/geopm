@@ -829,6 +829,34 @@ class TestFrequencySweepValidation(TestCase):
     def test_single_point_cpu_sweep_is_the_exact_step_value(self):
         self.assertEqual([1.2e9], self.settings('cpu-freq@board=1200000000:1200000000:'))
 
+    def set_gpu_steps_that_differ(self):
+        """Give each GPU its own step, which GEOPM reads as NaN at the board domain."""
+        self.set_signals({'GPU_CORE_FREQUENCY_STEP': [50e6, 100e6]})
+        read_signal = self.mock_pio.read_signal.side_effect
+        self.mock_pio.read_signal.side_effect = lambda signal, domain, idx: (
+            float('nan') if signal == 'GPU_CORE_FREQUENCY_STEP' and domain == 'board'
+            else read_signal(signal, domain, idx))
+
+    def test_gpus_with_different_steps_keep_a_range_of_one_value(self):
+        self.set_gpu_steps_that_differ()
+        self.assertEqual([1.2e9], self.settings('gpu-freq@board=1200000000:1200000000'))
+        with self.assertRaises(RuntimeError) as context:
+            grid.ControlGrid(['--sweep', 'gpu-freq@board=400000000:1600000000'])
+        self.assertIn('the default step GPU_CORE_FREQUENCY_STEP reads nan', str(context.exception))
+        self.assertEqual(13, len(self.settings('gpu-freq@board=400000000:1600000000:100000000')))
+
+    def test_range_of_one_value_without_a_step_is_checked_against_the_hardware(self):
+        self.set_gpu_steps_that_differ()
+        for sweep, shown, problem in (
+                ('2000000000:2000000000', '2GHz:2GHz', 'min 2 GHz is above the hardware maximum 1.6 GHz'),
+                ('200000000:200000000', '200MHz:200MHz', 'min 200 MHz is below the hardware minimum 400 MHz')):
+            with self.subTest(sweep=sweep):
+                message = self.error(f'gpu-freq@board={sweep}')
+                self.assertTrue(message.startswith(
+                    f'--sweep gpu-freq@board={shown} cannot be applied exactly:\n'), message)
+                self.assertIn(problem, message)
+                self.assertNotIn(':nan', message)
+
     def test_suggested_sweep_survives_a_step_that_is_not_a_round_number(self):
         # The average spacing of a GPU's clock list need not be a round number
         self.set_signals({'GPU_CORE_FREQUENCY_STEP': 50e6 / 3})

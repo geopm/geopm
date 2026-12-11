@@ -455,7 +455,8 @@ def _closest_valid_range(minimum: float, maximum: float, step: float,
     else:
         first = max(anchor + math.ceil((low - anchor) / native - _STEP_TOLERANCE) * native, native)
         last = anchor + math.floor((high - anchor) / native + _STEP_TOLERANCE) * native
-        new_step = max(math.floor(step / native + _STEP_TOLERANCE), 1) * native
+        # A range of one value may have a NaN step
+        new_step = max(math.floor(step / native + _STEP_TOLERANCE), 1) * native if math.isfinite(step) else step
     if first > last:
         return None
     span = last - first
@@ -910,7 +911,9 @@ class ControlGrid:
 
         values = ((1, "min", minimum), (2, "max", maximum))
         failures = []  # (is_error, text), in the order of the checks
-        if native is not None and (not _is_whole(step / native) or round(step / native) < 1):
+        # A range of one value may have a NaN step, which has nothing to check
+        if native is not None and math.isfinite(step) and (
+                not _is_whole(step / native) or round(step / native) < 1):
             failures.append((enforce_step, f"{named('step', step, 3)} is not a multiple of "
                                            f"the native step {fmt(native)}"))
         out_of_range = set()
@@ -977,7 +980,8 @@ class ControlGrid:
             anchor (float): Frequency where the native step grid starts.
         """
         def sweep(triple: Tuple[float, float, float]) -> str:
-            return f"--sweep {alias}@{domain}=" + ":".join(_sweep_token(value) for value in triple)
+            shown = triple if math.isfinite(triple[2]) else triple[:2]  # No step for a range of one value
+            return f"--sweep {alias}@{domain}=" + ":".join(_sweep_token(value) for value in shown)
 
         hardware = ", ".join(
             f"{label} {_format_frequency(value) if value is not None else 'unknown'} ({signal})"
