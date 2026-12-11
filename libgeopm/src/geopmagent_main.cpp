@@ -4,7 +4,6 @@
  */
 
 #include <cstdlib>
-#include <cstdio>
 #include <cstring>
 #include <unistd.h>
 #include <cerrno>
@@ -68,7 +67,7 @@ static int main_imp(int argc, char **argv)
     char error_str[GEOPMAGENT_STRING_LENGTH] = {0};
     char agent_str[GEOPMAGENT_STRING_LENGTH] = {0};
     char policy_vals_str[GEOPMAGENT_STRING_LENGTH] = {0};
-    char output_str[GEOPMAGENT_POLICY_MAX * GEOPMAGENT_DOUBLE_LENGTH];
+    char output_str[GEOPMAGENT_POLICY_MAX * GEOPMAGENT_DOUBLE_LENGTH] = {0};
     const char *agent_ptr = nullptr;
     char *policy_vals_ptr = nullptr;
 
@@ -95,7 +94,7 @@ static int main_imp(int argc, char **argv)
             for(int i = 0; !err && i < output_num; ++i) {
                 err = geopm_agent_name(i, sizeof(output_str), output_str);
                 if (!err) {
-                    printf("%s\n", output_str);
+                    std::cout << output_str << "\n";
                 }
             }
         }
@@ -109,21 +108,21 @@ static int main_imp(int argc, char **argv)
         }
 
         if (!err) {
-            printf("Policy: ");
+            std::cout << "Policy: ";
             for (int i = 0; !err && i < output_num; ++i) {
                 err = geopm_agent_policy_name(agent_ptr, i, sizeof(output_str), output_str);
                 if (!err) {
                     if (i > 0) {
-                        printf(",");
+                        std::cout << ",";
                     }
-                    printf("%s", output_str);
+                    std::cout << output_str;
                 }
             }
             if (!err && output_num == 0) {
-                printf("(none)\n");
+                std::cout << "(none)\n";
             }
             else {
-                printf("\n");
+                std::cout << "\n";
             }
         }
 
@@ -133,28 +132,28 @@ static int main_imp(int argc, char **argv)
         }
 
         if (!err) {
-            printf("Sample: ");
+            std::cout << "Sample: ";
             for (int i = 0; !err && i < output_num; ++i) {
                 err = geopm_agent_sample_name(agent_ptr, i, sizeof(output_str), output_str);
                 if (!err) {
                     if (i > 0) {
-                        printf(",");
+                        std::cout << ",";
                     }
-                    printf("%s", output_str);
+                    std::cout << output_str;
                 }
             }
             if (!err && output_num == 0) {
-                printf("(none)\n");
+                std::cout << "(none)\n";
             }
             else {
-                printf("\n");
+                std::cout << "\n";
             }
         }
     }
     else if (!err) {
 
         if (agent_ptr == nullptr) {
-            fprintf(stderr, "Error: Agent (-a) must be specified to create a policy.\n");
+            std::cerr << "Error: Agent (-a) must be specified to create a policy.\n";
             err = EINVAL;
         }
 
@@ -177,8 +176,9 @@ static int main_imp(int argc, char **argv)
                             policy_vals[policy_count] = geopm_crc32_str(tok);
                         }
                         else {
-                            fprintf(stderr, "Error: %s is not a valid floating-point number; "
-                                            "use \"NAN\" to indicate default.\n", tok);
+                            std::cerr << "Error: " << tok
+                                      << " is not a valid floating-point number; "
+                                      << "use \"NAN\" to indicate default.\n";
                             err = EINVAL;
                         }
                     }
@@ -189,26 +189,28 @@ static int main_imp(int argc, char **argv)
                     tok = strtok(nullptr, ",");
                 }
                 if (!err && policy_count > num_policy) {
-                    fprintf(stderr, "Error: Number of policies read from command line is greater than expected for agent.\n");
+                    std::cerr << "Error: Number of policies read from command line is greater than expected for agent.\n";
                     err = EINVAL;
                 }
             }
             else if (strncmp(policy_vals_ptr, "none", 4) != 0 &&
                      strncmp(policy_vals_ptr, "None", 4) != 0) {
-                fprintf(stderr, "Error: Must specify \"None\" for the parameter option if agent takes no parameters.\n");
+                std::cerr << "Error: Must specify \"None\" for the parameter option if agent takes no parameters.\n";
                 err = EINVAL;
             }
         }
         if (!err) {
             err = geopm_agent_policy_json_partial(agent_ptr, policy_count, policy_vals,
                                                   sizeof(output_str), output_str);
-            printf("%s\n", output_str);
+            if (!err) {
+                std::cout << output_str << "\n";
+            }
         }
     }
 
     if (err) {
         geopm_error_message(err, error_str, GEOPMAGENT_STRING_LENGTH);
-        fprintf(stderr, "Error: %s\n", error_str);
+        std::cerr << "Error: " << error_str << "\n";
     }
 
     return err;
