@@ -31,16 +31,16 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: install system dependencies
-      run: sudo apt-get update && sudo apt-get install bear clang-${LLVM_VERSION} clang-tidy-${LLVM_VERSION} libelf-dev mpich libmpich-dev libsystemd-dev liburing-dev libcap-dev zlib1g-dev autoconf automake libtool libsqlite3-dev libgrpc++-dev libgrpc-dev libprotoc-dev libprotobuf-dev protobuf-compiler protobuf-compiler-grpc zstd
+      run: sudo apt-get update && sudo apt-get install bear clang-${LLVM_VERSION} clang-tidy-${LLVM_VERSION} libomp-${LLVM_VERSION}-dev libelf-dev mpich libmpich-dev libsystemd-dev liburing-dev libcap-dev zlib1g-dev autoconf automake libtool libsqlite3-dev libgrpc++-dev libgrpc-dev libprotoc-dev libprotobuf-dev protobuf-compiler protobuf-compiler-grpc libze-dev libnvidia-ml-dev libopenblas-dev zstd
     - name: build libgeopmd and record its compile commands
       working-directory: libgeopmd
       run: |
-           ./autogen.sh && ./configure --enable-debug || (cat config.log && false)
+           ./autogen.sh && ./configure --enable-debug --enable-grpc --enable-levelzero --enable-nvml || (cat config.log && false)
            bear --output "${GITHUB_WORKSPACE}/compile_commands.json" --append -- make -j2
     - name: build libgeopm and record its compile commands
       working-directory: libgeopm
       run: |
-           ./autogen.sh && ./configure --enable-beta --disable-openmp --enable-debug --with-geopmd-lib=../libgeopmd/.libs --with-geopmd-include=../libgeopmd/src || (cat config.log && false)
+           ./autogen.sh && ./configure --enable-beta --enable-debug --enable-overhead --enable-openblas --with-geopmd-lib=../libgeopmd/.libs --with-geopmd-include=../libgeopmd/src || (cat config.log && false)
            bear --output "${GITHUB_WORKSPACE}/compile_commands.json" --append -- make -j2
     - name: run clang-tidy
       # Fails on any enabled check finding (.clang-tidy sets
