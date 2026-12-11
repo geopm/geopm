@@ -21,8 +21,10 @@
 
 #include <climits>
 #include <cmath>
-#include <cinttypes>
+#include <cstdint>
 #include <fstream>
+#include <iomanip>
+#include <locale>
 #include <sstream>
 #include <algorithm>
 #include <map>
@@ -36,8 +38,6 @@
 
 namespace geopm
 {
-    static const size_t NUMERIC_STRING_MAX = 255;
-
     std::string read_file(const std::string &path)
     {
         std::ifstream input_file(path, std::ifstream::in);
@@ -174,28 +174,26 @@ namespace geopm
 
     std::string string_format_double(double signal)
     {
-        char result[NUMERIC_STRING_MAX];
-        snprintf(result, NUMERIC_STRING_MAX, "%.16g", signal);
-        return result;
+        std::ostringstream result;
+        result.imbue(std::locale::classic());
+        result << std::setprecision(16) << signal;
+        return result.str();
     }
 
     std::string string_format_float(double signal)
     {
-        char result[NUMERIC_STRING_MAX];
-        snprintf(result, NUMERIC_STRING_MAX, "%g", signal);
-        return result;
+        std::ostringstream result;
+        result.imbue(std::locale::classic());
+        result << std::setprecision(6) << signal;
+        return result.str();
     }
 
     std::string string_format_integer(double signal)
     {
-        char result[NUMERIC_STRING_MAX];
         if (std::isnan(signal)) {
-            snprintf(result, NUMERIC_STRING_MAX, "%g", signal);
+            return string_format_float(signal);
         }
-        else {
-            snprintf(result, NUMERIC_STRING_MAX, "%lld", (long long)signal);
-        }
-        return result;
+        return std::to_string(static_cast<long long>(signal));
     }
 
     std::string string_format_hex(double signal)
@@ -203,16 +201,20 @@ namespace geopm
         if (std::isnan(signal)) {
             return "NAN";
         }
-        char result[NUMERIC_STRING_MAX];
-        snprintf(result, NUMERIC_STRING_MAX, "0x%08" PRIx64, (uint64_t)signal);
-        return result;
+        std::ostringstream result;
+        result.imbue(std::locale::classic());
+        result << "0x" << std::hex << std::setfill('0') << std::setw(8)
+               << static_cast<uint64_t>(signal);
+        return result.str();
     }
 
     std::string string_format_raw64(double signal)
     {
-        char result[NUMERIC_STRING_MAX];
-        snprintf(result, NUMERIC_STRING_MAX, "0x%016" PRIx64, geopm_signal_to_field(signal));
-        return result;
+        std::ostringstream result;
+        result.imbue(std::locale::classic());
+        result << "0x" << std::hex << std::setfill('0') << std::setw(16)
+               << geopm_signal_to_field(signal);
+        return result.str();
     }
 
 

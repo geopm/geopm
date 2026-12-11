@@ -9,8 +9,8 @@
 #endif
 #include <cstdlib>
 #include <cstring>
+#include <iostream>
 #include <unistd.h>
-#include <cstdio>
 #include <cerrno>
 #include <climits>
 
@@ -122,10 +122,10 @@ static int geopm_pmpi_init(const char *exec_name)
     if (geopm::environment().do_debug_attach_all() ||
         (geopm::environment().do_debug_attach_one() &&
          geopm::environment().debug_attach_process() == rank)) {
-        char hostname[HOST_NAME_MAX];
-        gethostname(hostname, sizeof(hostname));
-        printf("PID %d on %s ready for attach\n", getpid(), hostname);
-        fflush(stdout);
+        char hostname[HOST_NAME_MAX] = {};
+        gethostname(hostname, sizeof(hostname) - 1);
+        std::cout << "PID " << getpid() << " on " << hostname
+                  << " ready for attach" << std::endl;
         const volatile int cont = 0;
         while (!cont) {}
     }
@@ -216,7 +216,7 @@ static int geopm_pmpi_init(const char *exec_name)
         if (err) {
             char err_msg[GEOPM_MESSAGE_MAX];
             geopm_error_message(err, err_msg, GEOPM_MESSAGE_MAX);
-            fprintf(stderr, "%s", err_msg);
+            std::cerr << err_msg;
         }
 #endif
     }

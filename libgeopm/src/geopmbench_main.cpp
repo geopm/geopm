@@ -5,7 +5,6 @@
 
 
 #include <cstdlib>
-#include <cstdio>
 #include <iostream>
 #include <cstdint>
 #include <cstring>
@@ -47,12 +46,7 @@ static int main_imp(int argc, char **argv)
     int do_markup_init = 1;
     uint64_t init_rid = 0;
     const char *config_path = nullptr;
-    const char *usage = "\n"
-"%s -h | --help\n"
-"    Print this help message.\n"
-"\n"
-"%s [--verbose] [config_file]\n"
-"\n"
+    static const char usage_body[] = "\n"
 "    --verbose: Print output from rank zero as every region executes.\n"
 "\n"
 "    config_file: Path to json file containing loop count and sequence\n"
@@ -98,8 +92,8 @@ static int main_imp(int argc, char **argv)
 "                 the configuration file and the \"hostname\" and\n"
 "                 \"imbalance\" fields are provided then those\n"
 "                 regions will have an injected delay on the hosts\n"
-"                 listed.  In the above example a 5%% delay on\n"
-"                 \"my-compute-node-3\" and a 15%% delay on\n"
+"                 listed.  In the above example a 5% delay on\n"
+"                 \"my-compute-node-3\" and a 15% delay on\n"
 "                 \"my-compute-node-15\" are injected when executing\n"
 "                 the dgemm region.\n"
 "\n"
@@ -125,7 +119,12 @@ static int main_imp(int argc, char **argv)
         if (strncmp(argv[1], "--help", strlen("--help")) == 0 ||
             strncmp(argv[1], "-h", strlen("-h")) == 0) {
             if (!rank) {
-                printf(usage, argv[0], argv[0]);
+                std::cout << "\n"
+                          << argv[0] << " -h | --help\n"
+                          << "    Print this help message.\n"
+                          << "\n"
+                          << argv[0] << " [--verbose] [config_file]\n"
+                          << usage_body;
             }
             err = ERROR_HELP;
         }

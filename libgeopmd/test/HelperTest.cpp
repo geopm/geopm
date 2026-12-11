@@ -5,12 +5,14 @@
 
 #include "gtest/gtest.h"
 
+#include <cmath>
 #include <fcntl.h>
 #include <string>
 #include <vector>
 #include <unistd.h>
 
 #include "geopm/Helper.hpp"
+#include "geopm_field.h"
 #include "geopm_test.hpp"
 
 TEST(HelperTest, string_split)
@@ -139,4 +141,39 @@ TEST(HelperTest, is_all_nan)
     EXPECT_FALSE(geopm::is_all_nan({1.0, NAN, 2.0}));
     EXPECT_FALSE(geopm::is_all_nan({NAN, NAN, 2.0}));
     EXPECT_FALSE(geopm::is_all_nan({1.0, NAN, NAN}));
+}
+
+TEST(HelperTest, string_format)
+{
+    EXPECT_EQ("0", geopm::string_format_double(0.0));
+    EXPECT_EQ("0.5", geopm::string_format_double(0.5));
+    EXPECT_EQ("0.000244140625", geopm::string_format_double(0.000244140625));
+    EXPECT_EQ("6.103515625e-05", geopm::string_format_double(6.103515625e-05));
+    EXPECT_EQ("0.7071067811865476", geopm::string_format_double(std::sqrt(2.0) / 2.0));
+    EXPECT_EQ("1677607266.5", geopm::string_format_double(1677607266.5));
+    EXPECT_EQ("nan", geopm::string_format_double(NAN));
+    EXPECT_EQ("inf", geopm::string_format_double(INFINITY));
+    EXPECT_EQ("-inf", geopm::string_format_double(-INFINITY));
+
+    EXPECT_EQ("0", geopm::string_format_float(0.0));
+    EXPECT_EQ("0.5", geopm::string_format_float(0.5));
+    EXPECT_EQ("1.23457", geopm::string_format_float(1.23456789));
+    EXPECT_EQ("nan", geopm::string_format_float(NAN));
+
+    EXPECT_EQ("0", geopm::string_format_integer(0.0));
+    EXPECT_EQ("-42", geopm::string_format_integer(-42.0));
+    EXPECT_EQ("1024", geopm::string_format_integer(1024.0));
+    EXPECT_EQ("nan", geopm::string_format_integer(NAN));
+
+    EXPECT_EQ("0x00000000", geopm::string_format_hex(0.0));
+    EXPECT_EQ("0x00001a2b", geopm::string_format_hex(0x1a2b));
+    EXPECT_EQ("0x20000000000000",
+              geopm::string_format_hex(static_cast<double>(0x20000000000000ULL)));
+    EXPECT_EQ("NAN", geopm::string_format_hex(NAN));
+
+    EXPECT_EQ("0x0000000000000000", geopm::string_format_raw64(0.0));
+    EXPECT_EQ("0xffffffffffffffff",
+              geopm::string_format_raw64(geopm_field_to_signal(0xFFFFFFFFFFFFFFFFULL)));
+    EXPECT_EQ("0x0123456789abcdef",
+              geopm::string_format_raw64(geopm_field_to_signal(0x0123456789abcdefULL)));
 }
