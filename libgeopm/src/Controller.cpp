@@ -9,6 +9,7 @@
 #include <cmath>
 
 #include <algorithm>
+#include <iostream>
 #include <memory>
 #ifdef GEOPM_ENABLE_MPI
 #include <mpi.h>
@@ -78,7 +79,7 @@ extern "C"
                     int str_size = MPI_MAX_ERROR_STRING;
                     char error_str[MPI_MAX_ERROR_STRING + 1] = {};
                     PMPI_Error_string(err, error_str, &str_size);
-                    fprintf(stderr, "Error: %s\n", error_str);
+                    std::cerr << "Error: " << error_str << "\n";
                     return err;
                 }
             }

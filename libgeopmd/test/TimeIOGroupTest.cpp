@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
+#include <cerrno>
+#include <string>
+
 #include "gtest/gtest.h"
 #include "geopm/PluginFactory.hpp"
 #include "TimeIOGroup.hpp"
@@ -166,4 +169,39 @@ TEST_F(TimeIOGroupTest, read_signal_and_batch)
     double time2 = m_group.sample(0);
     EXPECT_EQ(time0, time2);
     EXPECT_LT(0.9, time1 - time2);
+}
+
+TEST_F(TimeIOGroupTest, time_real_to_iso_string)
+{
+    struct geopm_time_s t = {{1700000000, 0}};
+    char buf[GEOPM_TIME_STRING_MAX] = {};
+
+    ASSERT_EQ(0, geopm_time_real_to_iso_string(&t, sizeof(buf), buf));
+    const std::string zero_ns(buf);
+    EXPECT_NE(std::string::npos, zero_ns.find(".000000000")) << zero_ns;
+
+    t.t.tv_nsec = 123;
+    ASSERT_EQ(0, geopm_time_real_to_iso_string(&t, sizeof(buf), buf));
+    const std::string small_ns(buf);
+    EXPECT_NE(std::string::npos, small_ns.find(".000000123")) << small_ns;
+
+    t.t.tv_nsec = 987654321;
+    ASSERT_EQ(0, geopm_time_real_to_iso_string(&t, sizeof(buf), buf));
+    const std::string full_ns(buf);
+    EXPECT_NE(std::string::npos, full_ns.find(".987654321")) << full_ns;
+
+    const int exact_size = static_cast<int>(full_ns.size()) + 1;
+    char exact_buf[GEOPM_TIME_STRING_MAX] = {};
+    ASSERT_EQ(0, geopm_time_real_to_iso_string(&t, exact_size, exact_buf));
+    EXPECT_EQ(full_ns, std::string(exact_buf));
+
+    // Buffer too small for timezone, nanoseconds, or date-time
+    EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(&t, exact_size - 1, exact_buf));
+    EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(&t, 29, exact_buf));
+    EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(&t, 20, exact_buf));
+    EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(&t, 10, exact_buf));
+    EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(&t, 0, exact_buf));
+    EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(&t, -1, exact_buf));
+    EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(nullptr, sizeof(buf), buf));
+    EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(&t, sizeof(buf), nullptr));
 }

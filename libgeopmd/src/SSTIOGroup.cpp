@@ -7,9 +7,10 @@
 #include "SSTIOGroup.hpp"
 
 #include <algorithm>
-#include <cinttypes>
+#include <cstdint>
 #include <iomanip>
 #include <iterator>
+#include <locale>
 #include <sstream>
 #include <cstddef>
 
@@ -693,9 +694,12 @@ namespace geopm
             const double multiplier = field_desc.multiplier;
             auto &agg_function = field_desc.agg_function;
 
-            char hex[32];
-            snprintf(hex, 32, "0x%05" PRIx32, request_data);
-            const std::string raw_signal_name = raw_name + "_" + hex + "#";
+            std::ostringstream raw_signal_stream;
+            raw_signal_stream.imbue(std::locale::classic());
+            raw_signal_stream << raw_name << "_0x" << std::hex
+                              << std::setfill('0') << std::setw(5)
+                              << request_data << "#";
+            const std::string raw_signal_name = raw_signal_stream.str();
 
             // add raw signal for every domain index
             auto it = m_signal_available.find(raw_signal_name);
@@ -804,9 +808,12 @@ namespace geopm
             const double multiplier = field_desc.multiplier;
             auto &agg_function = field_desc.agg_function;
 
-            char hex[32];
-            snprintf(hex, 32, "0x%05" PRIx32, register_offset);
-            const std::string raw_signal_name = raw_name + "_" + hex + "#";
+            std::ostringstream raw_signal_stream;
+            raw_signal_stream.imbue(std::locale::classic());
+            raw_signal_stream << raw_name << "_0x" << std::hex
+                              << std::setfill('0') << std::setw(5)
+                              << register_offset << "#";
+            const std::string raw_signal_name = raw_signal_stream.str();
 
             // add raw signal for every domain index
             auto it = m_signal_available.find(raw_signal_name);

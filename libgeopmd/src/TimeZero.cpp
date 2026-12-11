@@ -4,6 +4,8 @@
  */
 
 
+#include <charconv>
+#include <cstring>
 #include <string>
 
 #include "geopm_time.h"
@@ -103,14 +105,16 @@ extern "C"
 
     int geopm_time_real_to_iso_string(const struct geopm_time_s *time, int buf_size, char *buf)
     {
-        if (buf_size == 0) {
+        if (buf_size <= 0 || time == nullptr || buf == nullptr) {
             return EINVAL;
         }
         int err = 0;
         size_t buf_size_u = buf_size;
         char *buf_ptr = buf;
         struct tm local;
-        localtime_r(&(time->t.tv_sec), &local);
+        if (localtime_r(&(time->t.tv_sec), &local) == nullptr) {
+            return EINVAL;
+        }
         size_t buf_off = strftime(buf_ptr, buf_size_u, "%FT%T", &local);
         if (buf_off == 0 || buf_off >= buf_size_u) {
             err = EINVAL;
@@ -118,13 +122,39 @@ extern "C"
         else {
             buf_size_u -= buf_off;
             buf_ptr += buf_off;
-            int buf_off_s = 0;
-            const int buf_size_s = buf_size_u;
-            buf_off_s = snprintf(buf_ptr, buf_size_u, ".%.9ld", time->t.tv_nsec);
-            if (buf_off_s < 0 || buf_off_s >= buf_size_s) {
+            char nsec_digits[32] = {};
+            const long nsec = time->t.tv_nsec;
+            const bool is_neg = nsec < 0;
+            const unsigned long abs_nsec = is_neg
+                ? (0UL - static_cast<unsigned long>(nsec))
+                : static_cast<unsigned long>(nsec);
+            const auto conv = std::to_chars(nsec_digits,
+                                            nsec_digits + sizeof(nsec_digits),
+                                            abs_nsec);
+            if (conv.ec != std::errc{}) {
                 err = EINVAL;
             }
-            buf_off = buf_off_s;
+            else {
+                const size_t digits_len = static_cast<size_t>(conv.ptr - nsec_digits);
+                const size_t pad_len = digits_len < 9 ? (9 - digits_len) : 0;
+                const size_t total_len = 1 + (is_neg ? 1 : 0) + pad_len + digits_len;
+                if (total_len >= buf_size_u) {
+                    err = EINVAL;
+                }
+                else {
+                    size_t pos = 0;
+                    buf_ptr[pos++] = '.';
+                    if (is_neg) {
+                        buf_ptr[pos++] = '-';
+                    }
+                    std::memset(buf_ptr + pos, '0', pad_len);
+                    pos += pad_len;
+                    std::memcpy(buf_ptr + pos, nsec_digits, digits_len);
+                    pos += digits_len;
+                    buf_ptr[pos] = '\0';
+                    buf_off = pos;
+                }
+            }
         }
         if (err == 0) {
             buf_size_u -= buf_off;
