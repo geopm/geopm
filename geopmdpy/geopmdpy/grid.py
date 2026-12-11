@@ -992,7 +992,9 @@ class ControlGrid:
             return
         closest = _closest_valid_range(*request, limits[0][0], limits[1][0], native, anchor)
         if closest is not None:
-            lines.append(f"  closest valid: {sweep(closest)}")
+            single = closest[0] == closest[1]
+            lines.append(f"  closest valid: {sweep(closest)}"
+                         + (" (single-point grid; geopmopt needs a wider range to optimize)" if single else ""))
         raise ValueError("\n".join([f"{sweep(request)} cannot be applied exactly:"] + lines))
 
     def _get_grid_data(self) -> List[dict]:
