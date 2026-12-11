@@ -190,12 +190,13 @@ Control Parameters
     a warning.
 
     A default ``MIN``, ``MAX``, or ``STEP`` that ``--sweep`` does not give must
-    be a positive number. If it reads NaN or 0, as the ``gpu-freq`` defaults can
-    when GPUs that differ are read at ``board``, the sweep is an error that
-    names the signal and shows how to give the value explicitly. The default
-    ``MIN`` of ``uncore-freq``, ``UNCORE::INITIAL_MIN_FREQ_KHZ``, is read at
-    every package and has no fallback: if it cannot be read or reads 0 at any
-    package, ``uncore-freq`` without an explicit ``MIN`` is an error and
+    be a positive number, except the ``STEP`` of a range of one value, which
+    needs none. If it reads NaN or 0, as the ``gpu-freq`` defaults can when GPUs
+    that differ are read at ``board``, the sweep is an error that names the
+    signal and shows how to give the value explicitly. The default ``MIN`` of
+    ``uncore-freq``, ``UNCORE::INITIAL_MIN_FREQ_KHZ``, is read at every package
+    and has no fallback: if it cannot be read or reads 0 at any package,
+    ``uncore-freq`` without an explicit ``MIN`` is an error and
     ``--list-controls`` shows its minimum as ``n/a``.
 
     .. note::
