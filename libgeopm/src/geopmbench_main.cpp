@@ -4,11 +4,11 @@
  */
 
 
-#include <stdlib.h>
-#include <stdio.h>
+#include <cstdlib>
+#include <cstdio>
 #include <iostream>
 #include <cstdint>
-#include <string.h>
+#include <cstring>
 #ifdef GEOPM_ENABLE_MPI
 #include <mpi.h>
 #endif
@@ -45,8 +45,8 @@ static int main_imp(int argc, char **argv)
     int rank = 0;
     int verbosity = 0;
     int do_markup_init = 1;
-    uint64_t init_rid;
-    char *config_path = NULL;
+    uint64_t init_rid = 0;
+    const char *config_path = nullptr;
     const char *usage = "\n"
 "%s -h | --help\n"
 "    Print this help message.\n"
@@ -112,7 +112,7 @@ static int main_imp(int argc, char **argv)
     const int ERROR_HELP = -4096;
 #ifdef GEOPM_ENABLE_MPI
     const geopm::GEOPMBenchConfig &config = geopm::geopmbench_config();
-    bool is_mpi_enabled = config.is_mpi_enabled();
+    const bool is_mpi_enabled = config.is_mpi_enabled();
     if (is_mpi_enabled) {
         err = MPI_Init(&argc, &argv);
         if (!err) {
@@ -196,7 +196,7 @@ static int main_imp(int argc, char **argv)
 
 #ifdef GEOPM_ENABLE_MPI
     if (is_mpi_enabled) {
-        int err_fin = MPI_Finalize();
+        const int err_fin = MPI_Finalize();
         err = err ? err : err_fin;
     }
 #endif

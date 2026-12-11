@@ -74,15 +74,15 @@ namespace geopm
 
     uint64_t OMPTImp::region_id(const void *parallel_function)
     {
-        size_t target = (size_t) parallel_function;
+        const size_t target = (size_t) parallel_function;
         uint64_t result = GEOPM_REGION_HASH_UNMARKED;
         auto it = m_function_region_id_map.find(target);
         if (m_function_region_id_map.end() != it) {
             result = it->second;
         }
         else {
-            std::string rn = region_name(parallel_function);
-            int err = geopm_prof_region(rn.c_str(), GEOPM_REGION_HINT_UNKNOWN, &result);
+            const std::string rn = region_name(parallel_function);
+            const int err = geopm_prof_region(rn.c_str(), GEOPM_REGION_HINT_UNKNOWN, &result);
             if (err) {
                 result = GEOPM_REGION_HASH_UNMARKED;
             }
@@ -95,12 +95,11 @@ namespace geopm
 
     std::string OMPTImp::region_name(const void *parallel_function)
     {
-        size_t target = (size_t) parallel_function;
+        const size_t target = (size_t) parallel_function;
         std::ostringstream name_stream;
-        std::string symbol_name;
         std::string region_name;
         name_stream << "[OMPT]";
-        std::pair<size_t, std::string> symbol = symbol_lookup(parallel_function);
+        const std::pair<size_t, std::string> symbol = symbol_lookup(parallel_function);
         if (symbol.second.size()) {
             name_stream << symbol.second << "+0x" << std::hex << target - symbol.first;
         }
@@ -116,7 +115,7 @@ namespace geopm
 
     void OMPTImp::region_enter(const void *parallel_function)
     {
-        uint64_t rid = region_id(parallel_function);
+        const uint64_t rid = region_id(parallel_function);
         if (rid != GEOPM_REGION_HASH_UNMARKED) {
             geopm_prof_enter(rid);
         }
@@ -124,7 +123,7 @@ namespace geopm
 
     void OMPTImp::region_exit(const void *parallel_function)
     {
-        uint64_t rid = region_id(parallel_function);
+        const uint64_t rid = region_id(parallel_function);
         if (rid != GEOPM_REGION_HASH_UNMARKED) {
             geopm_prof_exit(rid);
         }

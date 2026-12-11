@@ -39,7 +39,7 @@ namespace geopm
 
     void NVMLDevicePoolImp::reset(void)
     {
-        nvmlReturn_t nvml_result;
+        nvmlReturn_t nvml_result = NVML_SUCCESS;
 
         //Initialize NVML
         nvml_result = nvmlInit();
@@ -65,7 +65,7 @@ namespace geopm
     NVMLDevicePoolImp::~NVMLDevicePoolImp()
     {
         //Shutdown NVML
-        nvmlReturn_t nvml_result = nvmlShutdown();
+        const nvmlReturn_t nvml_result = nvmlShutdown();
         if (nvml_result != NVML_SUCCESS) {
 #ifdef GEOPM_DEBUG
             std::cerr << "Warning: <geopm> NVMLDevicePool::" << __func__
@@ -100,7 +100,7 @@ namespace geopm
         NVMLDevicePoolImp::cpu_affinity_ideal_mask(int gpu_idx) const
     {
         check_gpu_range(gpu_idx);
-        unsigned int cpu_set_size = CPU_ALLOC_SIZE(M_NUM_CPU) / sizeof(unsigned long);
+        const unsigned int cpu_set_size = CPU_ALLOC_SIZE(M_NUM_CPU) / sizeof(unsigned long);
         auto gpu_cpuset = make_cpu_set(M_NUM_CPU, {});
         CPU_ZERO_S(CPU_ALLOC_SIZE(M_NUM_CPU), gpu_cpuset.get());
 
@@ -109,8 +109,8 @@ namespace geopm
                             ENOMEM, __FILE__, __LINE__);
         }
 
-        nvmlReturn_t nvml_result = nvmlDeviceGetCpuAffinity(m_nvml_device.at(gpu_idx), cpu_set_size,
-                                                            (unsigned long *)gpu_cpuset.get());
+        const nvmlReturn_t nvml_result = nvmlDeviceGetCpuAffinity(m_nvml_device.at(gpu_idx), cpu_set_size,
+                                                                  (unsigned long *)gpu_cpuset.get());
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get CPU Affinity bitmask for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -120,10 +120,10 @@ namespace geopm
     uint64_t NVMLDevicePoolImp::frequency_status_sm(int gpu_idx) const
     {
         check_gpu_range(gpu_idx);
-        unsigned int result;
+        unsigned int result = 0;
 
-        nvmlReturn_t nvml_result = nvmlDeviceGetClock(m_nvml_device.at(gpu_idx), NVML_CLOCK_SM, NVML_CLOCK_ID_CURRENT,
-                                         &result);
+        const nvmlReturn_t nvml_result = nvmlDeviceGetClock(m_nvml_device.at(gpu_idx), NVML_CLOCK_SM, NVML_CLOCK_ID_CURRENT,
+                                                            &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get SM Frequency for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -159,7 +159,7 @@ namespace geopm
         check_gpu_range(gpu_idx);
         nvmlUtilization_t result;
 
-        nvmlReturn_t nvml_result =  nvmlDeviceGetUtilizationRates(m_nvml_device.at(gpu_idx), &result);
+        const nvmlReturn_t nvml_result =  nvmlDeviceGetUtilizationRates(m_nvml_device.at(gpu_idx), &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get GPU Utilization for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -169,9 +169,9 @@ namespace geopm
     uint64_t NVMLDevicePoolImp::power(int gpu_idx) const
     {
         check_gpu_range(gpu_idx);
-        unsigned int result;
+        unsigned int result = 0;
 
-        nvmlReturn_t nvml_result = nvmlDeviceGetPowerUsage(m_nvml_device.at(gpu_idx), &result);
+        const nvmlReturn_t nvml_result = nvmlDeviceGetPowerUsage(m_nvml_device.at(gpu_idx), &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get power for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -182,9 +182,9 @@ namespace geopm
     uint64_t NVMLDevicePoolImp::power_limit(int gpu_idx) const
     {
         check_gpu_range(gpu_idx);
-        unsigned int result;
+        unsigned int result = 0;
 
-        nvmlReturn_t nvml_result = nvmlDeviceGetPowerManagementLimit(m_nvml_device.at(gpu_idx), &result);
+        const nvmlReturn_t nvml_result = nvmlDeviceGetPowerManagementLimit(m_nvml_device.at(gpu_idx), &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get power limit for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -195,9 +195,9 @@ namespace geopm
     uint64_t NVMLDevicePoolImp::frequency_status_mem(int gpu_idx) const
     {
         check_gpu_range(gpu_idx);
-        unsigned int result;
+        unsigned int result = 0;
 
-        nvmlReturn_t nvml_result = nvmlDeviceGetClock(m_nvml_device.at(gpu_idx), NVML_CLOCK_MEM, NVML_CLOCK_ID_CURRENT, &result);
+        const nvmlReturn_t nvml_result = nvmlDeviceGetClock(m_nvml_device.at(gpu_idx), NVML_CLOCK_MEM, NVML_CLOCK_ID_CURRENT, &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get Memory Frequency for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -208,9 +208,9 @@ namespace geopm
     uint64_t NVMLDevicePoolImp::throttle_reasons(int gpu_idx) const
     {
         check_gpu_range(gpu_idx);
-        unsigned long long result;
+        unsigned long long result = 0;
 
-        nvmlReturn_t nvml_result = nvmlDeviceGetCurrentClocksThrottleReasons(m_nvml_device.at(gpu_idx), &result);
+        const nvmlReturn_t nvml_result = nvmlDeviceGetCurrentClocksThrottleReasons(m_nvml_device.at(gpu_idx), &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get current clock throttle reasosn for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -221,9 +221,9 @@ namespace geopm
     uint64_t NVMLDevicePoolImp::temperature(int gpu_idx) const
     {
         check_gpu_range(gpu_idx);
-        unsigned int result;
+        unsigned int result = 0;
 
-        nvmlReturn_t nvml_result =  nvmlDeviceGetTemperature(m_nvml_device.at(gpu_idx), NVML_TEMPERATURE_GPU, &result);
+        const nvmlReturn_t nvml_result =  nvmlDeviceGetTemperature(m_nvml_device.at(gpu_idx), NVML_TEMPERATURE_GPU, &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get temperature for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -234,9 +234,9 @@ namespace geopm
     uint64_t NVMLDevicePoolImp::energy(int gpu_idx) const
     {
         check_gpu_range(gpu_idx);
-        unsigned long long result;
+        unsigned long long result = 0;
 
-        nvmlReturn_t nvml_result =  nvmlDeviceGetTotalEnergyConsumption(m_nvml_device.at(gpu_idx), &result);
+        const nvmlReturn_t nvml_result =  nvmlDeviceGetTotalEnergyConsumption(m_nvml_device.at(gpu_idx), &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get energy for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -247,9 +247,9 @@ namespace geopm
     uint64_t NVMLDevicePoolImp::performance_state(int gpu_idx) const
     {
         check_gpu_range(gpu_idx);
-        nvmlPstates_t result;
+        nvmlPstates_t result = NVML_PSTATE_UNKNOWN;
 
-        nvmlReturn_t nvml_result = nvmlDeviceGetPerformanceState(m_nvml_device.at(gpu_idx), &result);
+        const nvmlReturn_t nvml_result = nvmlDeviceGetPerformanceState(m_nvml_device.at(gpu_idx), &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get performance state for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -260,9 +260,9 @@ namespace geopm
     uint64_t NVMLDevicePoolImp::throughput_rx_pcie(int gpu_idx) const
     {
         check_gpu_range(gpu_idx);
-        unsigned int result;
+        unsigned int result = 0;
 
-        nvmlReturn_t nvml_result = nvmlDeviceGetPcieThroughput(m_nvml_device.at(gpu_idx), NVML_PCIE_UTIL_RX_BYTES, &result);
+        const nvmlReturn_t nvml_result = nvmlDeviceGetPcieThroughput(m_nvml_device.at(gpu_idx), NVML_PCIE_UTIL_RX_BYTES, &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get PCIE received throughput rate for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -273,9 +273,9 @@ namespace geopm
     uint64_t NVMLDevicePoolImp::throughput_tx_pcie(int gpu_idx) const
     {
         check_gpu_range(gpu_idx);
-        unsigned int result;
+        unsigned int result = 0;
 
-        nvmlReturn_t nvml_result = nvmlDeviceGetPcieThroughput(m_nvml_device.at(gpu_idx), NVML_PCIE_UTIL_TX_BYTES, &result);
+        const nvmlReturn_t nvml_result = nvmlDeviceGetPcieThroughput(m_nvml_device.at(gpu_idx), NVML_PCIE_UTIL_TX_BYTES, &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get PCIE transmitted throughput rate for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -288,7 +288,7 @@ namespace geopm
         check_gpu_range(gpu_idx);
         nvmlUtilization_t result;
 
-        nvmlReturn_t nvml_result =  nvmlDeviceGetUtilizationRates(m_nvml_device.at(gpu_idx), &result);
+        const nvmlReturn_t nvml_result =  nvmlDeviceGetUtilizationRates(m_nvml_device.at(gpu_idx), &result);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to get memory utilization for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -302,10 +302,9 @@ namespace geopm
         std::vector<int> result;
         unsigned int temp = M_MAX_CONTEXTS;
 
-        nvmlProcessInfo_t *process_info_list;
-        process_info_list = new nvmlProcessInfo_t[temp];
+        std::vector<nvmlProcessInfo_t> process_info_list(temp);
 
-        nvmlReturn_t nvml_result = nvmlDeviceGetComputeRunningProcesses(m_nvml_device[gpu_idx], &temp, &process_info_list[0]);
+        nvmlReturn_t nvml_result = nvmlDeviceGetComputeRunningProcesses(m_nvml_device[gpu_idx], &temp, process_info_list.data());
         if (nvml_result == NVML_SUCCESS) {
             for (unsigned int i = 0; i<temp; i++) {
                 result.push_back(process_info_list[i].pid);
@@ -316,8 +315,8 @@ namespace geopm
             // will contain the correct size.  This allows us to retry the above call with better chances of
             // success.
 
-            process_info_list = new nvmlProcessInfo_t[temp];
-            nvml_result = nvmlDeviceGetComputeRunningProcesses(m_nvml_device[gpu_idx], &temp, &process_info_list[0]);
+            process_info_list.resize(temp);
+            nvml_result = nvmlDeviceGetComputeRunningProcesses(m_nvml_device[gpu_idx], &temp, process_info_list.data());
 
             if (nvml_result == NVML_ERROR_INSUFFICIENT_SIZE) {
                 throw Exception("NVMLDevicePool::" + std::string(__func__) +
@@ -345,7 +344,7 @@ namespace geopm
     {
         check_gpu_range(gpu_idx);
 
-        nvmlReturn_t nvml_result = nvmlDeviceSetGpuLockedClocks(m_nvml_device[gpu_idx], (unsigned int) min_freq, (unsigned int) max_freq);
+        const nvmlReturn_t nvml_result = nvmlDeviceSetGpuLockedClocks(m_nvml_device[gpu_idx], (unsigned int) min_freq, (unsigned int) max_freq);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to set sm frequency for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -355,7 +354,7 @@ namespace geopm
     {
         check_gpu_range(gpu_idx);
 
-        nvmlReturn_t nvml_result =  nvmlDeviceResetGpuLockedClocks(m_nvml_device[gpu_idx]);
+        const nvmlReturn_t nvml_result =  nvmlDeviceResetGpuLockedClocks(m_nvml_device[gpu_idx]);
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to reset sm frequency for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
@@ -365,7 +364,7 @@ namespace geopm
     {
         check_gpu_range(gpu_idx);
 
-        nvmlReturn_t nvml_result = nvmlDeviceSetPowerManagementLimit(m_nvml_device.at(gpu_idx), (unsigned int) (setting));
+        const nvmlReturn_t nvml_result = nvmlDeviceSetPowerManagementLimit(m_nvml_device.at(gpu_idx), (unsigned int) (setting));
         check_nvml_result(nvml_result, GEOPM_ERROR_RUNTIME, "NVMLDevicePool::" + std::string(__func__) +
                           ": NVML failed to set power limit for GPU " +
                           std::to_string(gpu_idx) + ".", __LINE__);
