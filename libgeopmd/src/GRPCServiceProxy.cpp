@@ -15,9 +15,9 @@
 #include <sstream>
 #include <iostream>
 #include <fcntl.h>
-#include <string.h>
+#include <cstring>
 #include <unistd.h>
-#include <errno.h>
+#include <cerrno>
 #include <sys/un.h>
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -70,9 +70,9 @@ namespace geopm
         GEOPMPackage::SessionKey request;
         request.set_name(m_session_key);
         GEOPMPackage::AccessLists response;
-        grpc::Status status = m_client->GetUserAccess(&context,
-                                                      request,
-                                                      &response);
+        const grpc::Status status = m_client->GetUserAccess(&context,
+                                                            request,
+                                                            &response);
         if (!status.ok()) {
             throw Exception("GRPCServiceProxy::platform_get_user_access(): " +
                             status.error_message(),
@@ -100,9 +100,9 @@ namespace geopm
         }
         GEOPMPackage::SignalInfoList response;
         grpc::ClientContext context;
-        grpc::Status status = m_client->GetSignalInfo(&context,
-                                                      request,
-                                                      &response);
+        const grpc::Status status = m_client->GetSignalInfo(&context,
+                                                            request,
+                                                            &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_get_signal_info(): " +
                             status.error_message(),
@@ -135,9 +135,9 @@ namespace geopm
         }
         GEOPMPackage::ControlInfoList response;
         grpc::ClientContext context;
-        grpc::Status status = m_client->GetControlInfo(&context,
-                                                       request,
-                                                       &response);
+        const grpc::Status status = m_client->GetControlInfo(&context,
+                                                             request,
+                                                             &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_get_control_info(): " +
                             status.error_message(),
@@ -161,9 +161,9 @@ namespace geopm
         request.set_name(m_session_key);
         grpc::ClientContext context;
         GEOPMPackage::SessionKey response;
-        grpc::Status status = m_client->OpenSession(&context,
-                                                    request,
-                                                    &response);
+        const grpc::Status status = m_client->OpenSession(&context,
+                                                          request,
+                                                          &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_open_session(): " +
                             status.error_message(),
@@ -178,9 +178,9 @@ namespace geopm
         request.set_name(m_session_key);
         grpc::ClientContext context;
         GEOPMPackage::Empty response;
-        grpc::Status status = m_client->CloseSession(&context,
-                                                     request,
-                                                     &response);
+        const grpc::Status status = m_client->CloseSession(&context,
+                                                           request,
+                                                           &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_close_session(): " +
                             status.error_message(),
@@ -194,9 +194,9 @@ namespace geopm
         request.set_name(m_session_key);
         grpc::ClientContext context;
         GEOPMPackage::Empty response;
-        grpc::Status status = m_client->RestoreControl(&context,
-                                                       request,
-                                                       &response);
+        const grpc::Status status = m_client->RestoreControl(&context,
+                                                             request,
+                                                             &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_restore_control(): " +
                             status.error_message(),
@@ -227,9 +227,9 @@ namespace geopm
         }
         grpc::ClientContext context;
         GEOPMPackage::BatchKey response;
-        grpc::Status status = m_client->StartBatch(&context,
-                                                   request,
-                                                   &response);
+        const grpc::Status status = m_client->StartBatch(&context,
+                                                         request,
+                                                         &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_start_batch(): " +
                             status.error_message(),
@@ -250,9 +250,9 @@ namespace geopm
         request.set_allocated_batch_key(batch_key);
         grpc::ClientContext context;
         GEOPMPackage::Empty response;
-        grpc::Status status = m_client->StopBatch(&context,
-                                                  request,
-                                                  &response);
+        const grpc::Status status = m_client->StopBatch(&context,
+                                                        request,
+                                                        &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_stop_batch(): " +
                             status.error_message(),
@@ -275,9 +275,9 @@ namespace geopm
         request.set_allocated_request(platform_request);
         grpc::ClientContext context;
         GEOPMPackage::Sample response;
-        grpc::Status status = m_client->ReadSignal(&context,
-                                                   request,
-                                                   &response);
+        const grpc::Status status = m_client->ReadSignal(&context,
+                                                         request,
+                                                         &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_read_signal(): " +
                             status.error_message(),
@@ -303,9 +303,9 @@ namespace geopm
         request.set_setting(setting);
         grpc::ClientContext context;
         GEOPMPackage::Empty response;
-        grpc::Status status = m_client->WriteControl(&context,
-                                                     request,
-                                                     &response);
+        const grpc::Status status = m_client->WriteControl(&context,
+                                                           request,
+                                                           &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_read_signal(): " +
                             status.error_message(),
@@ -322,9 +322,9 @@ namespace geopm
         request.set_profile_name(profile_name);
         grpc::ClientContext context;
         GEOPMPackage::Empty response;
-        grpc::Status status = m_client->StartProfile(&context,
-                                                     request,
-                                                     &response);
+        const grpc::Status status = m_client->StartProfile(&context,
+                                                           request,
+                                                           &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_start_profile(): " +
                             status.error_message(),
@@ -343,9 +343,9 @@ namespace geopm
         }
         grpc::ClientContext context;
         GEOPMPackage::Empty response;
-        grpc::Status status = m_client->StopProfile(&context,
-                                                    request,
-                                                    &response);
+        const grpc::Status status = m_client->StopProfile(&context,
+                                                          request,
+                                                          &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_stop_profile(): " +
                             status.error_message(),
@@ -363,9 +363,9 @@ namespace geopm
         request.set_profile_name(profile_name);
         grpc::ClientContext context;
         GEOPMPackage::PidList response;
-        grpc::Status status = m_client->GetProfilePids(&context,
-                                                       request,
-                                                       &response);
+        const grpc::Status status = m_client->GetProfilePids(&context,
+                                                             request,
+                                                             &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_get_profile_pids(): " +
                             status.error_message(),
@@ -387,9 +387,9 @@ namespace geopm
         request.set_profile_name(profile_name);
         grpc::ClientContext context;
         GEOPMPackage::NameList response;
-        grpc::Status status = m_client->PopProfileRegionNames(&context,
-                                                              request,
-                                                              &response);
+        const grpc::Status status = m_client->PopProfileRegionNames(&context,
+                                                                    request,
+                                                                    &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::platform_pop_profile_region_names(): " +
                             status.error_message(),
@@ -403,12 +403,12 @@ namespace geopm
 
     std::string GRPCServiceProxy::topo_get_cache(void)
     {
-        GEOPMPackage::Empty request;
+        const GEOPMPackage::Empty request;
         grpc::ClientContext context;
         GEOPMPackage::TopoCache response;
-        grpc::Status status = m_client->TopoGetCache(&context,
-                                                     request,
-                                                     &response);
+        const grpc::Status status = m_client->TopoGetCache(&context,
+                                                           request,
+                                                           &response);
         if (!status.ok()) {
             throw Exception("GRPCSericeProxy::topo_get_cache(): " +
                             status.error_message(),

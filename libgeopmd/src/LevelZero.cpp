@@ -147,8 +147,8 @@ namespace geopm
                             num_subdevice, //if there are no subdevices leave this as 0
                             std::move(subdevice_handle),
                             {}, //subdevice
+                            nullptr, //power_domain
                             0, //num_device_power_domain
-                            {}, //power domain
                             0, // cached_energy_timestamp
                             0, // metric_sampling_period_ns
                         });
@@ -221,7 +221,7 @@ namespace geopm
             }
             catch (const Exception &ex) {
                 auto &sub = m_devices.at(gpu_idx).subdevice;
-                unsigned int num_subdevice = m_devices.at(gpu_idx).num_subdevice;
+                const unsigned int num_subdevice = m_devices.at(gpu_idx).num_subdevice;
                 sub.metric_domain_cached.resize(num_subdevice, false);
                 sub.metrics_initialized.resize(num_subdevice, false);
                 sub.metric_active.resize(num_subdevice, false);
@@ -271,8 +271,8 @@ namespace geopm
     {
         //Cache frequency domains
         uint32_t num_domain = 0;
-        ze_result_t ze_result = zesDeviceEnumFrequencyDomains(m_devices.at(device_idx).device_handle,
-                                                              &num_domain, nullptr);
+        const ze_result_t ze_result = zesDeviceEnumFrequencyDomains(m_devices.at(device_idx).device_handle,
+                                                                    &num_domain, nullptr);
         if (ze_result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE) {
 #ifdef GEOPM_DEBUG
             std::cerr << "Warning: <geopm> LevelZero: Frequency domain detection is "
@@ -322,8 +322,8 @@ namespace geopm
     {
         //Cache power domains
         uint32_t num_domain = 0;
-        ze_result_t ze_result = zesDeviceEnumPowerDomains(m_devices.at(device_idx).device_handle,
-                                                          &num_domain, nullptr);
+        const ze_result_t ze_result = zesDeviceEnumPowerDomains(m_devices.at(device_idx).device_handle,
+                                                                &num_domain, nullptr);
         if (ze_result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE) {
 #ifdef GEOPM_DEBUG
             std::cerr << "Warning: <geopm> LevelZero: Power domain detection is "
@@ -395,8 +395,8 @@ namespace geopm
     {
         //Cache performance domains
         uint32_t num_domain = 0;
-        ze_result_t ze_result = zesDeviceEnumPerformanceFactorDomains(m_devices.at(device_idx).device_handle,
-                                                                      &num_domain, nullptr);
+        const ze_result_t ze_result = zesDeviceEnumPerformanceFactorDomains(m_devices.at(device_idx).device_handle,
+                                                                            &num_domain, nullptr);
         if (ze_result != ZE_RESULT_ERROR_UNSUPPORTED_FEATURE) {
             check_ze_result(ze_result, GEOPM_ERROR_RUNTIME,
                             "LevelZero::" + std::string(__func__) +
@@ -444,8 +444,8 @@ namespace geopm
     {
         //Cache engine domains
         uint32_t num_domain = 0;
-        ze_result_t ze_result = zesDeviceEnumEngineGroups(m_devices.at(device_idx).device_handle,
-                                                          &num_domain, nullptr);
+        const ze_result_t ze_result = zesDeviceEnumEngineGroups(m_devices.at(device_idx).device_handle,
+                                                                &num_domain, nullptr);
 
         if (ze_result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE) {
 #ifdef GEOPM_DEBUG
@@ -527,8 +527,8 @@ namespace geopm
     {
         //Cache frequency domains
         uint32_t num_domain = 0;
-        ze_result_t ze_result = zesDeviceEnumTemperatureSensors(m_devices.at(device_idx).device_handle,
-                                                                &num_domain, nullptr);
+        const ze_result_t ze_result = zesDeviceEnumTemperatureSensors(m_devices.at(device_idx).device_handle,
+                                                                      &num_domain, nullptr);
         if (ze_result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE) {
 #ifdef GEOPM_DEBUG
             std::cerr << "Warning: <geopm> LevelZero: Temperature domain detection is "
@@ -592,10 +592,10 @@ namespace geopm
             m_devices.at(device_idx).subdevice.metric_domain_cached.push_back(false);
             m_devices.at(device_idx).subdevice.metrics_initialized.push_back(false);
 
-            ze_result_t ze_result;
+            ze_result_t ze_result = ZE_RESULT_SUCCESS;
 
             // We create a context to support the ZET commands
-            ze_context_desc_t context_desc = {
+            const ze_context_desc_t context_desc = {
                ZE_STRUCTURE_TYPE_CONTEXT_DESC,
                nullptr,
                0
@@ -657,7 +657,7 @@ namespace geopm
                                 ": LevelZero Metric Group property acquisition failed",
                                 __LINE__);
 
-                std::string metric_group_name (metric_group_properties.name);
+                const std::string metric_group_name (metric_group_properties.name);
 
                 // Confirm metric groups of interest exist
                 // Eventually the metric group of interest may be configurable,
@@ -701,7 +701,7 @@ namespace geopm
                                        ": LevelZero Metric Property acquisition failed",
                                        __LINE__);
 
-                       std::string metric_name (metric_properties.name);
+                       const std::string metric_name (metric_properties.name);
 
                        //m_devices is a std::vector of structs, indexed by GPU
                        // subdevice is a struct inside of it.  One per GPU
@@ -781,7 +781,7 @@ namespace geopm
 
     void LevelZeroImp::metric_execute(unsigned int l0_device_idx, unsigned int l0_domain_idx)
     {
-        ze_result_t ze_result;
+        ze_result_t ze_result = ZE_RESULT_SUCCESS;
         ze_context_handle_t context = m_devices.at(l0_device_idx).subdevice.context.at(l0_domain_idx);
         ze_result = zetContextActivateMetricGroups(context, m_devices.at(l0_device_idx).subdevice_handle.at(l0_domain_idx),
                                                    1, &m_devices.at(l0_device_idx).subdevice.metric_group_handle.at(l0_domain_idx));
@@ -813,7 +813,7 @@ namespace geopm
         // Doing a read might not be the best way to set a buffer size, as the amount of data
         // available at this point in time will likely not match the amount of data at any future
         // point in time while sampling. Using a default buffer size for now...
-        size_t data_size = DEFAULT_REPORT_BUFFER_SIZE;
+        const size_t data_size = DEFAULT_REPORT_BUFFER_SIZE;
 
         std::vector<uint8_t> data(data_size);
         m_devices.at(l0_device_idx).subdevice.zet_data_size.at(l0_domain_idx) = data_size;
@@ -834,10 +834,10 @@ namespace geopm
                            ", CHIP " + std::to_string(l0_domain_idx) +
                            " not completed prior to metric_calc call.");
 
-        ze_result_t ze_result;
+        ze_result_t ze_result = ZE_RESULT_SUCCESS;
         // Calculate and convert the metric data
         uint32_t num_metric_values = 0;
-        zet_metric_group_calculation_type_t calculation_type = ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES;
+        const zet_metric_group_calculation_type_t calculation_type = ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES;
         ze_result = zetMetricGroupCalculateMetricValues(m_devices.at(l0_device_idx).subdevice.metric_group_handle.at(l0_domain_idx), calculation_type, data_size, data, &num_metric_values, nullptr);
         check_ze_result(ze_result, GEOPM_ERROR_RUNTIME,
                         "LevelZero::" + std::string(__func__) +
@@ -851,8 +851,8 @@ namespace geopm
                         ": LevelZero Metric group calculate metric values to calculate data failed",
                         __LINE__);
 
-        uint32_t num_metric = m_devices.at(l0_device_idx).subdevice.num_metric.at(l0_domain_idx);
-        unsigned int num_reports = num_metric_values / num_metric;
+        const uint32_t num_metric = m_devices.at(l0_device_idx).subdevice.num_metric.at(l0_domain_idx);
+        const unsigned int num_reports = num_metric_values / num_metric;
 
         // If num_metric_values is not evenly divisible by num_metrics
         // skip the metric and report processing for this sample
@@ -876,11 +876,11 @@ namespace geopm
         auto &accum = m_devices.at(l0_device_idx).subdevice.metric_data_accum.at(l0_domain_idx);
         for (const auto &kv : name_idx) {
             const std::string &metric_name = kv.first;
-            size_t metric_idx = kv.second;
+            const size_t metric_idx = kv.second;
 
             auto &aggregate = accum[metric_name];
             for (unsigned int report_idx = 0; report_idx < num_reports; report_idx++) {
-                zet_typed_value_t data = metric_values.at(report_idx * num_metric + metric_idx);
+                const zet_typed_value_t data = metric_values.at(report_idx * num_metric + metric_idx);
                 aggregate.sum += metric_data_convert(data);
             }
             aggregate.count += num_reports;
@@ -926,11 +926,11 @@ namespace geopm
 
         const auto &name_idx = m_devices.at(l0_device_idx).subdevice.metric_name_idx.at(l0_domain_idx);
         {
-            std::lock_guard<std::mutex> lock(m_metric_mutex);
+            const std::lock_guard<std::mutex> lock(m_metric_mutex);
 
             // Surface any failure the background thread hit while draining.
             if (m_metric_thread_error) {
-                std::exception_ptr err = m_metric_thread_error;
+                const std::exception_ptr err = m_metric_thread_error;
                 m_metric_thread_error = nullptr;
                 std::rethrow_exception(err);
             }
@@ -1008,9 +1008,9 @@ namespace geopm
         while (m_metric_thread_active.load()) {
             auto now = std::chrono::steady_clock::now();
             for (unsigned int l0_device_idx = 0; l0_device_idx < m_num_gpu; ++l0_device_idx) {
-                unsigned int num_subdevice = m_devices.at(l0_device_idx).num_subdevice;
+                const unsigned int num_subdevice = m_devices.at(l0_device_idx).num_subdevice;
                 for (unsigned int l0_domain_idx = 0; l0_domain_idx < num_subdevice; ++l0_domain_idx) {
-                    std::lock_guard<std::mutex> lock(m_metric_mutex);
+                    const std::lock_guard<std::mutex> lock(m_metric_mutex);
                     auto &sub = m_devices.at(l0_device_idx).subdevice;
                     if (!sub.metric_active.at(l0_domain_idx) ||
                         !sub.metric_domain_cached.at(l0_domain_idx) ||
@@ -1041,7 +1041,7 @@ namespace geopm
     void LevelZeroImp::metric_drain(unsigned int l0_device_idx, unsigned int l0_domain_idx)
     {
         // Caller must hold m_metric_mutex.
-        ze_result_t ze_result;
+        ze_result_t ze_result = ZE_RESULT_SUCCESS;
         zet_metric_streamer_handle_t metric_streamer =
             m_devices.at(l0_device_idx).subdevice.metric_streamer.at(l0_domain_idx);
 
@@ -1083,14 +1083,14 @@ namespace geopm
             size_t &report_byte_size = m_devices.at(l0_device_idx).subdevice.report_byte_size.at(l0_domain_idx);
             if (report_byte_size == 0) {
                 uint32_t tmp_num_values = 0;
-                zet_metric_group_calculation_type_t tmp_calc_type = ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES;
+                const zet_metric_group_calculation_type_t tmp_calc_type = ZET_METRIC_GROUP_CALCULATION_TYPE_METRIC_VALUES;
                 zetMetricGroupCalculateMetricValues(
                     m_devices.at(l0_device_idx).subdevice.metric_group_handle.at(l0_domain_idx),
                     tmp_calc_type, read_size,
                     m_devices.at(l0_device_idx).subdevice.zet_data.at(l0_domain_idx).data(),
                     &tmp_num_values, nullptr);
-                uint32_t num_metric = m_devices.at(l0_device_idx).subdevice.num_metric.at(l0_domain_idx);
-                size_t first_num_reports = (num_metric > 0) ? tmp_num_values / num_metric : 1;
+                const uint32_t num_metric = m_devices.at(l0_device_idx).subdevice.num_metric.at(l0_domain_idx);
+                const size_t first_num_reports = (num_metric > 0) ? tmp_num_values / num_metric : 1;
                 if (first_num_reports > 0) {
                     report_byte_size = read_size / first_num_reports;
                 }
@@ -1136,7 +1136,7 @@ namespace geopm
     void LevelZeroImp::ras_domain_cache(unsigned int device_idx)
     {
         uint32_t ras_handle_count = 0;
-        uint32_t num_subdevice = m_devices.at(device_idx).num_subdevice;
+        const uint32_t num_subdevice = m_devices.at(device_idx).num_subdevice;
         // Find number of RAS error sets for the GPU
         uint32_t num_errset = 0;
         ze_result_t ze_result = zesDeviceEnumRasErrorSets(m_devices.at(device_idx).device_handle,
@@ -1194,9 +1194,9 @@ namespace geopm
 		// Cache the RAS errorset handle into index - [subdevice Id][error type]
                 else if (property.type == ZES_RAS_ERROR_TYPE_CORRECTABLE ||
                          property.type == ZES_RAS_ERROR_TYPE_UNCORRECTABLE) {
-                   int ras_idx = property.subdeviceId * M_NUM_ERROR_TYPE +
-                                 (property.type == ZES_RAS_ERROR_TYPE_CORRECTABLE ?
-                                  M_ERROR_TYPE_CORRECTABLE : M_ERROR_TYPE_UNCORRECTABLE);
+                   const int ras_idx = property.subdeviceId * M_NUM_ERROR_TYPE +
+                                       (property.type == ZES_RAS_ERROR_TYPE_CORRECTABLE ?
+                                        M_ERROR_TYPE_CORRECTABLE : M_ERROR_TYPE_UNCORRECTABLE);
                    m_devices.at(device_idx).subdevice.ras_domain.at(ras_idx) = handle;
                    ++ras_handle_count;
                 }
@@ -1288,9 +1288,9 @@ namespace geopm
                                        int l0_domain) const
     {
         uint32_t num_errset = 0;
-        ze_result_t ze_result = zesDeviceEnumRasErrorSets(m_devices.at(l0_device_idx).
-							  device_handle,
-                                                          &num_errset, nullptr);
+        const ze_result_t ze_result = zesDeviceEnumRasErrorSets(m_devices.at(l0_device_idx).
+                                                                device_handle,
+                                                                &num_errset, nullptr);
         if (ze_result == ZE_RESULT_ERROR_UNSUPPORTED_FEATURE || num_errset == 0) {
 #ifdef GEOPM_DEBUG
             std::cerr << "Warning: <geopm> LevelZero: RAS Error set detection is "
@@ -1422,7 +1422,7 @@ namespace geopm
                                              int errortype) const
     {
         zes_ras_state_t pState;
-        int ras_idx = (l0_domain_idx * M_NUM_ERROR_TYPE) + errortype;
+        const int ras_idx = (l0_domain_idx * M_NUM_ERROR_TYPE) + errortype;
         zes_ras_handle_t handle = m_devices.at(l0_device_idx).subdevice.ras_domain.at(ras_idx);
         check_ze_result(zesRasGetState(handle, 0, &pState),
                         GEOPM_ERROR_RUNTIME,
