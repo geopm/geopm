@@ -357,6 +357,10 @@ Error: --sweep uncore-freq@board=800MHz:2.5GHz:850MHz cannot be applied exactly:
   closest valid: --sweep uncore-freq@board=800MHz:2.4GHz:800MHz
 ```
 
+If only one setting fits the range you asked for, the suggestion is labelled as
+a single-point grid. `geopmgrid` accepts it, but `geopmopt` needs a wider range
+to optimize.
+
 A hardware limit is read at every instance of its domain, such as every package
 or GPU, and the sweep is checked against the range they have in common: the
 highest minimum and the lowest maximum. An instance whose limit cannot be read,
