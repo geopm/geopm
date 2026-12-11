@@ -192,8 +192,8 @@ namespace geopm
         overhead(m_overhead_time_shutdown + m_overhead_time);
 #ifdef GEOPM_OVERHEAD
         std::cerr << "Info: <geopm> Overhead (seconds) PID: " << getpid()
-                  << " startup:  " << m_overhead_time_startup <<
-                  << " runtime:  " << m_overhead_time <<
+                  << " startup:  " << m_overhead_time_startup
+                  << " runtime:  " << m_overhead_time
                   << " shutdown: " << m_overhead_time_shutdown << std::endl;
 #endif
         geopm_time_s end_time;
