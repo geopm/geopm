@@ -125,8 +125,8 @@ int geopm_sched_proc_cpuset_pid(int pid, int num_cpu, cpu_set_t *cpuset)
     FILE *fid = NULL;
 
     char status_path[PATH_MAX];
-    int nprint = snprintf(status_path, PATH_MAX, "/proc/%d/status", pid);
-    if (nprint == PATH_MAX) {
+    const int nprint = snprintf(status_path, sizeof(status_path), "/proc/%d/status", pid);
+    if (nprint < 0 || (size_t)nprint >= sizeof(status_path)) {
         err = EINVAL;
     }
     if (!err) {
