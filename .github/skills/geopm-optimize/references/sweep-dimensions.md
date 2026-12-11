@@ -368,10 +368,11 @@ a GPU step or minimum off it produces a warning, not an error. A hardware limit
 that cannot be read at any instance is skipped with a warning.
 
 A default minimum, maximum, or step that `--sweep` does not give must be a
-positive number. If it reads NaN or 0, as the `gpu-freq` defaults can when GPUs
-that differ are read at `board`, the sweep is an error that names the signal and
-shows how to give the value explicitly. The default minimum of `uncore-freq` is
-stricter, see [Where the bounds come from](#where-the-bounds-come-from).
+positive number, except the step of a range of one value, which needs none. If
+it reads NaN or 0, as the `gpu-freq` defaults can when GPUs that differ are read
+at `board`, the sweep is an error that names the signal and shows how to give
+the value explicitly. The default minimum of `uncore-freq` is stricter, see
+[Where the bounds come from](#where-the-bounds-come-from).
 
 Note that `--list-metrics` returns before sweeps are parsed, so it cannot be
 used to check sweep syntax. Use a real invocation, or
