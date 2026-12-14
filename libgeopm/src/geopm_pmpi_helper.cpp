@@ -122,8 +122,9 @@ static int geopm_pmpi_init(const char *exec_name)
     if (geopm::environment().do_debug_attach_all() ||
         (geopm::environment().do_debug_attach_one() &&
          geopm::environment().debug_attach_process() == rank)) {
-        char hostname[HOST_NAME_MAX] = {};
-        gethostname(hostname, sizeof(hostname) - 1);
+        char hostname[HOST_NAME_MAX + 1] = {};
+        gethostname(hostname, sizeof(hostname));
+        hostname[sizeof(hostname) - 1] = '\0';
         std::cout << "PID " << getpid() << " on " << hostname
                   << " ready for attach" << std::endl;
         const volatile int cont = 0;
