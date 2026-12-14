@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <string>
 #include <unistd.h>
 #include <cerrno>
 #include <climits>
@@ -125,7 +126,7 @@ static int geopm_pmpi_init(const char *exec_name)
         char hostname[HOST_NAME_MAX + 1] = {};
         gethostname(hostname, sizeof(hostname));
         hostname[sizeof(hostname) - 1] = '\0';
-        std::cout << "PID " << getpid() << " on " << hostname
+        std::cout << "PID " << std::to_string(getpid()) << " on " << hostname
                   << " ready for attach" << std::endl;
         const volatile int cont = 0;
         while (!cont) {}
