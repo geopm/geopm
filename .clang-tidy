@@ -24,6 +24,10 @@ Checks: >
 # additional checks).
 WarningsAsErrors: '*'
 
-# Project headers only.  Skips system headers, vendored code, and the
-# generated protobuf headers (names ending in pb.h).
-HeaderFilterRegex: '(libgeopmd|libgeopm)/(src|include)/.*(\.hpp|[^b]\.h)$'
+# Project headers only.  Matches both subproject-relative paths
+# (src/..., ./src/..., include/..., ./include/...) recorded by bear
+# inside libgeopmd/ or libgeopm/ and repo-qualified paths.  System
+# headers are skipped by default, and generated protobuf headers are
+# excluded below.
+HeaderFilterRegex: '^(\./)?(src|include)/.*\.(h|hpp)$|(libgeopmd|libgeopm)/(src|include)/.*\.(h|hpp)$'
+ExcludeHeaderFilterRegex: '\.pb\.h$'
