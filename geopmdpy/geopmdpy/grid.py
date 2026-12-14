@@ -819,8 +819,7 @@ class ControlGrid:
 
         A default that is NaN or not positive, as when GPUs that differ are read
         at the board domain, would otherwise become a bad grid value or an
-        arithmetic error.  A range of one value needs no step, so its NaN step is
-        accepted.
+        arithmetic error.  A range of one value has no default step to check.
         """
         single = math.isclose(maximum - minimum, 0.0, rel_tol=1e-9, abs_tol=1e-12)
         for index, name, value in ((1, "minimum", minimum), (2, "maximum", maximum), (3, "step", step)):
@@ -859,7 +858,12 @@ class ControlGrid:
         domain = self.domain_type[dimension_idx]
         minimum = self.get_minimum(control, domain)
         maximum = self.get_maximum(control, domain)
-        step = self.get_step(control)
+        # A range of one value needs no step, so its default is not read
+        if (math.isclose(maximum - minimum, 0.0, rel_tol=1e-9, abs_tol=1e-12)
+                and 'step' not in self.range_overrides.get(control, {})):
+            step = math.nan
+        else:
+            step = self.get_step(control)
         if control in _FREQUENCY_HARDWARE_LIMITS:
             self._check_defaults(control, domain, minimum, maximum, step)
         if step <= 0:
