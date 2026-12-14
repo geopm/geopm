@@ -557,17 +557,19 @@ namespace geopm
                                 GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
         }
+        int total_cpus = 0;
         try {
-            num_package = std::stoi(values[3].c_str());
-            core_per_package = std::stoi(values[2].c_str());
-            thread_per_core = std::stoi(values[1].c_str());
+            total_cpus = std::stoi(values[0]);
+            num_package = std::stoi(values[3]);
+            core_per_package = std::stoi(values[2]);
+            thread_per_core = std::stoi(values[1]);
         }
-        catch (const std::invalid_argument &ex) {
+        catch (const std::logic_error &ex) {
             throw Exception("PlatformTopoImp: Unable to convert strings to numbers when parsing lscpu output: " + std::string(ex.what()),
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
         const int total_cores_expected_online = num_package * core_per_package * thread_per_core;
-        if (total_cores_expected_online != atoi(values[0].c_str())) {
+        if (total_cores_expected_online != total_cpus) {
             // Check how many CPUs are actually online
             std::string online_cpu_mask = values[4];
             if (online_cpu_mask.substr(0,2) == "0x") {
