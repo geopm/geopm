@@ -7,11 +7,15 @@
 #define SSTIOIMP_HPP_INCLUDE
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <new>
 #include <string>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 #include "SSTIO.hpp"
 
@@ -86,6 +90,13 @@ namespace geopm
                 ioctl_structs_from_vector(const std::vector<InnerStruct<OuterStruct> > &commands)
 
             {
+                static_assert(std::is_standard_layout<OuterStruct>::value,
+                              "OuterStruct must be standard-layout");
+                static_assert(std::is_trivially_destructible<OuterStruct>::value,
+                              "OuterStruct must be trivially destructible");
+                static_assert(std::is_trivially_copyable<InnerStruct<OuterStruct> >::value,
+                              "InnerStruct must be trivially copyable");
+
                 std::vector<std::unique_ptr<OuterStruct, void (*)(OuterStruct *)> > outer_structs;
 
                 size_t handled_commands = 0;
@@ -99,16 +110,21 @@ namespace geopm
                     // the inner struct's size depends on how many entries it
                     // can contain. That size is dynamically determined, so we
                     // manually allocate the outer struct here.
-                    outer_structs.emplace_back(reinterpret_cast<OuterStruct *>(
-                        new char[sizeof(OuterStruct::num_entries) +
-                                 sizeof(InnerStruct<OuterStruct>) * commands.size()]),
+                    const size_t alloc_size = std::max(
+                        sizeof(OuterStruct),
+                        offsetof(OuterStruct, interfaces) +
+                            sizeof(InnerStruct<OuterStruct>) * batch_size);
+                    std::unique_ptr<OuterStruct, void (*)(OuterStruct *)> batch(
+                        static_cast<OuterStruct *>(
+                            ::operator new(alloc_size, std::align_val_t{alignof(OuterStruct)})),
                         [](OuterStruct *outer_struct) {
-                            delete[] reinterpret_cast<char *>(outer_struct);
+                            ::operator delete(outer_struct, std::align_val_t{alignof(OuterStruct)});
                         });
-                    outer_structs.back()->num_entries = batch_size;
+                    batch->num_entries = batch_size;
                     std::copy(commands.data() + handled_commands,
                               commands.data() + handled_commands + batch_size,
-                              outer_structs.back()->interfaces);
+                              batch->interfaces);
+                    outer_structs.push_back(std::move(batch));
 
                     handled_commands += batch_size;
                 }
