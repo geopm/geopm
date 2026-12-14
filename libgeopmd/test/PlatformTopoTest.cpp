@@ -820,9 +820,24 @@ TEST_F(PlatformTopoTest, parse_error)
         "Thread(s) per core:    1\n"
         "Core(s) per socket:    2\n"
         "Socket(s):             1\n"
-        "NUMA node(s):          1\n";
+        "NUMA node(s):          1\n"
+        "On-line CPU(s) mask:   0x3\n";
     write_lscpu(lscpu_non_number);
-    EXPECT_THROW(PlatformTopoImp topo(m_lscpu_file_name, nullptr), Exception);
+    GEOPM_EXPECT_THROW_MESSAGE(PlatformTopoImp topo(m_lscpu_file_name, nullptr),
+                               GEOPM_ERROR_INVALID,
+                               "Unable to convert strings to numbers");
+
+    std::string lscpu_out_of_range =
+        "CPU(s):                999999999999999999\n"
+        "Thread(s) per core:    1\n"
+        "Core(s) per socket:    2\n"
+        "Socket(s):             1\n"
+        "NUMA node(s):          1\n"
+        "On-line CPU(s) mask:   0x3\n";
+    write_lscpu(lscpu_out_of_range);
+    GEOPM_EXPECT_THROW_MESSAGE(PlatformTopoImp topo(m_lscpu_file_name, nullptr),
+                               GEOPM_ERROR_INVALID,
+                               "Unable to convert strings to numbers");
 
     std::string lscpu_invalid =
         "CPU(s):                2\n"
