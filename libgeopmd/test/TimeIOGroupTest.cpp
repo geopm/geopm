@@ -204,4 +204,10 @@ TEST_F(TimeIOGroupTest, time_real_to_iso_string)
     EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(&t, -1, exact_buf));
     EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(nullptr, sizeof(buf), buf));
     EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(&t, sizeof(buf), nullptr));
+
+    // Out-of-range tv_nsec
+    t.t.tv_nsec = -1;
+    EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(&t, sizeof(buf), buf));
+    t.t.tv_nsec = 1000000000L;
+    EXPECT_EQ(EINVAL, geopm_time_real_to_iso_string(&t, sizeof(buf), buf));
 }
