@@ -131,12 +131,13 @@ namespace geopm
 
     std::string hostname(void)
     {
-        char hostname[HOST_NAME_MAX];
-        hostname[HOST_NAME_MAX - 1] = '\0';
-        const int err = gethostname(hostname, HOST_NAME_MAX - 1);
+        char hostname[HOST_NAME_MAX + 1] = {};
+        const int err = gethostname(hostname, sizeof(hostname));
         if (err) {
-            throw Exception("Helper::hostname() gethostname() failed", err, __FILE__, __LINE__);
+            throw Exception("Helper::hostname() gethostname() failed",
+                            errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
+        hostname[sizeof(hostname) - 1] = '\0';
         return hostname;
     }
 

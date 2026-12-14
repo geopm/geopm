@@ -5,6 +5,7 @@
 
 #include "gtest/gtest.h"
 
+#include <climits>
 #include <cmath>
 #include <fcntl.h>
 #include <string>
@@ -176,4 +177,14 @@ TEST(HelperTest, string_format)
               geopm::string_format_raw64(geopm_field_to_signal(0xFFFFFFFFFFFFFFFFULL)));
     EXPECT_EQ("0x0123456789abcdef",
               geopm::string_format_raw64(geopm_field_to_signal(0x0123456789abcdefULL)));
+}
+
+TEST(HelperTest, hostname)
+{
+    char expected[HOST_NAME_MAX + 1] = {};
+    ASSERT_EQ(0, gethostname(expected, sizeof(expected)));
+    expected[sizeof(expected) - 1] = '\0';
+    const std::string actual = geopm::hostname();
+    EXPECT_FALSE(actual.empty());
+    EXPECT_EQ(std::string(expected), actual);
 }
