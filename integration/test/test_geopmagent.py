@@ -108,6 +108,34 @@ class TestIntegrationGeopmagent(unittest.TestCase):
         self.check_output(['--agent', 'monitor', '--policy', '300'],
                           ['agent takes no parameters', 'Invalid argument'])
 
+    def get_policy_names(self, agent):
+        output = subprocess.check_output([self.exec_name, '--agent', agent],
+                                         stderr=subprocess.STDOUT)
+        for line in output.decode().splitlines():
+            if line.startswith('Policy: '):
+                return line[len('Policy: '):].split(',')
+        self.fail('No policy names reported for agent: {}'.format(agent))
+
+    def test_geopmagent_policy_count(self):
+        '''
+        Check that geopmagent rejects more policy values than the agent accepts.
+        '''
+        agent = 'frequency_map'
+        policy_names = self.get_policy_names(agent)
+        num_policy = len(policy_names)
+        too_many = ['Number of policies read from command line is greater than expected',
+                    'Invalid argument']
+        self.check_json_output(['--agent', agent, '--policy', ','.join(['1'] * num_policy)],
+                               {name: 1 for name in policy_names})
+        self.check_output(['--agent', agent, '--policy', ','.join(['1'] * (num_policy + 1))],
+                          too_many)
+        # The excess token is past the last policy name, so it must not be hashed
+        self.check_output(['--agent', agent, '--policy', ','.join(['1'] * num_policy + ['hello'])],
+                          too_many)
+        # Exceeds the former fixed 100-value policy buffer
+        self.check_output(['--agent', agent, '--policy', ','.join(['1'] * (max(num_policy, 100) + 5))],
+                          too_many)
+
 
 if __name__ == '__main__':
     unittest.main()
