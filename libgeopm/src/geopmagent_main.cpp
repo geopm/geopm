@@ -4,17 +4,19 @@
  */
 
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
 #include <cerrno>
 #include <cmath>
 
 #include <iostream>
+#include <string>
+#include <vector>
 
 #include "geopm_agent.h"
 #include "geopm_error.h"
 #include "geopm_hash.h"
 #include "geopm/Agent.hpp"
+#include "geopm/Helper.hpp"
 #include "OptionParser.hpp"
 
 
@@ -63,25 +65,14 @@ static int main_imp(int argc, char **argv)
     }
 
     int output_num = 0;
-    double policy_vals[GEOPMAGENT_DOUBLE_LENGTH] = {0};
     char error_str[GEOPMAGENT_STRING_LENGTH] = {0};
-    char agent_str[GEOPMAGENT_STRING_LENGTH] = {0};
-    char policy_vals_str[GEOPMAGENT_STRING_LENGTH] = {0};
     char output_str[GEOPMAGENT_POLICY_MAX * GEOPMAGENT_DOUBLE_LENGTH] = {0};
-    const char *agent_ptr = nullptr;
-    char *policy_vals_ptr = nullptr;
+    std::string agent;
+    std::string policy;
 
     try {
-        const std::string agent = parser.get_value("agent");
-        if (agent != "") {
-            strncpy(agent_str, agent.c_str(), GEOPMAGENT_STRING_LENGTH - 1);
-            agent_ptr = agent_str;
-        }
-        const std::string policy = parser.get_value("policy");
-        if (parser.get_value("policy") != "") {
-            strncpy(policy_vals_str, policy.c_str(), GEOPMAGENT_STRING_LENGTH - 1);
-            policy_vals_ptr = policy_vals_str;
-        }
+        agent = parser.get_value("agent");
+        policy = parser.get_value("policy");
     }
     catch (...)
     {
@@ -99,18 +90,18 @@ static int main_imp(int argc, char **argv)
             }
         }
     }
-    else if (!err && agent_ptr != nullptr && policy_vals_ptr == nullptr) {
-        err = geopm_agent_supported(agent_ptr);
+    else if (!err && !agent.empty() && policy.empty()) {
+        err = geopm_agent_supported(agent.c_str());
 
         // Policies
         if (!err) {
-            err = geopm_agent_num_policy(agent_ptr, &output_num);
+            err = geopm_agent_num_policy(agent.c_str(), &output_num);
         }
 
         if (!err) {
             std::cout << "Policy: ";
             for (int i = 0; !err && i < output_num; ++i) {
-                err = geopm_agent_policy_name(agent_ptr, i, sizeof(output_str), output_str);
+                err = geopm_agent_policy_name(agent.c_str(), i, sizeof(output_str), output_str);
                 if (!err) {
                     if (i > 0) {
                         std::cout << ",";
@@ -128,13 +119,13 @@ static int main_imp(int argc, char **argv)
 
         // Samples
         if (!err) {
-            err = geopm_agent_num_sample(agent_ptr, &output_num);
+            err = geopm_agent_num_sample(agent.c_str(), &output_num);
         }
 
         if (!err) {
             std::cout << "Sample: ";
             for (int i = 0; !err && i < output_num; ++i) {
-                err = geopm_agent_sample_name(agent_ptr, i, sizeof(output_str), output_str);
+                err = geopm_agent_sample_name(agent.c_str(), i, sizeof(output_str), output_str);
                 if (!err) {
                     if (i > 0) {
                         std::cout << ",";
@@ -152,55 +143,59 @@ static int main_imp(int argc, char **argv)
     }
     else if (!err) {
 
-        if (agent_ptr == nullptr) {
+        if (agent.empty()) {
             std::cerr << "Error: Agent (-a) must be specified to create a policy.\n";
             err = EINVAL;
         }
 
         int num_policy = 0;
         if (!err) {
-            err = geopm_agent_num_policy(agent_ptr, &num_policy);
+            err = geopm_agent_num_policy(agent.c_str(), &num_policy);
         }
 
-        int policy_count = 0;
+        std::vector<double> policy_vals;
         if (!err) {
-            if (num_policy) {
-                const char *tok = strtok(policy_vals_ptr, ",");
-                char *endptr = nullptr; // NOLINT(misc-const-correctness)  // strtod() requires char **
-                while (!err && tok != nullptr) {
-                    policy_vals[policy_count] = strtod(tok, &endptr);
-                    if (tok == endptr) {
-                        const std::string policy_name = geopm::Agent::policy_names(agent_ptr).at(policy_count);
+            if (num_policy > 0) {
+                const std::vector<std::string> policy_names = geopm::Agent::policy_names(agent);
+                const std::vector<std::string> tokens = geopm::string_split(policy, ",");
+                for (const std::string &tok : tokens) {
+                    if (tok.empty()) {
+                        continue;
+                    }
+                    if (policy_vals.size() >= static_cast<size_t>(num_policy)) {
+                        std::cerr << "Error: Number of policies read from command line is greater than expected for agent.\n";
+                        err = EINVAL;
+                        break;
+                    }
+                    char *endptr = nullptr; // NOLINT(misc-const-correctness)  // strtod() requires char **
+                    const double val = std::strtod(tok.c_str(), &endptr);
+                    if (tok.c_str() == endptr) {
+                        const std::string &policy_name = policy_names.at(policy_vals.size());
                         if (policy_name.find("HASH") != std::string::npos ||
                             policy_name.find("hash") != std::string::npos) {
-                            policy_vals[policy_count] = geopm_crc32_str(tok);
+                            policy_vals.push_back(geopm_crc32_str(tok.c_str()));
                         }
                         else {
                             std::cerr << "Error: " << tok
                                       << " is not a valid floating-point number; "
                                       << "use \"NAN\" to indicate default.\n";
                             err = EINVAL;
+                            break;
                         }
                     }
-                    ++policy_count;
-                    if (policy_count > GEOPMAGENT_DOUBLE_LENGTH) {
-                        err = E2BIG;
+                    else {
+                        policy_vals.push_back(val);
                     }
-                    tok = strtok(nullptr, ",");
-                }
-                if (!err && policy_count > num_policy) {
-                    std::cerr << "Error: Number of policies read from command line is greater than expected for agent.\n";
-                    err = EINVAL;
                 }
             }
-            else if (strncmp(policy_vals_ptr, "none", 4) != 0 &&
-                     strncmp(policy_vals_ptr, "None", 4) != 0) {
+            else if (policy != "none" && policy != "None") {
                 std::cerr << "Error: Must specify \"None\" for the parameter option if agent takes no parameters.\n";
                 err = EINVAL;
             }
         }
         if (!err) {
-            err = geopm_agent_policy_json_partial(agent_ptr, policy_count, policy_vals,
+            err = geopm_agent_policy_json_partial(agent.c_str(), policy_vals.size(),
+                                                  policy_vals.data(),
                                                   sizeof(output_str), output_str);
             if (!err) {
                 std::cout << output_str << "\n";
