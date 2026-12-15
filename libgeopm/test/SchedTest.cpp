@@ -253,4 +253,31 @@ void SchedTest::check_cpuset(const std::string &cpus_allowed, const std::vector<
     free(cpu_set);
 }
 
+TEST_F(SchedTest, test_proc_cpuset_invalid_masks)
+{
+    const std::vector<std::string> bad_masks = {
+        "   100000000\n",
+        "   ffffffffffffffffffffffff\n",
+        "   -1\n",
+        "   00000001xyz\n",
+        "   zzzz\n",
+        "   00000001xyz,00000002\n",
+    };
+    for (const auto &mask : bad_masks) {
+        std::ofstream status_file(m_status_path);
+        status_file << m_status_buffer_0 << mask << m_status_buffer_1;
+        status_file.close();
+
+        const int num_cpu = (mask.find(',') != std::string::npos) ? 64 : 32;
+        cpu_set_t *cpu_set = CPU_ALLOC(num_cpu);
+        ASSERT_TRUE(cpu_set != NULL);
+        FILE *fid = fopen(m_status_path.c_str(), "r");
+        ASSERT_TRUE(fid != NULL);
+        EXPECT_NE(0, geopm_sched_proc_cpuset_helper(num_cpu, (uint32_t *)cpu_set, fid))
+            << "Expected error for mask: " << mask;
+        fclose(fid);
+        free(cpu_set);
+    }
+}
+
 
