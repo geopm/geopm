@@ -6,11 +6,12 @@
 
 #include "PlatformTopoImp.hpp"
 
-#include <csignal>
+#include <spawn.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/sysinfo.h>
 #include <sys/time.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <cstring>
 #include <cerrno>
@@ -18,10 +19,12 @@
 
 #include <climits>
 #include <map>
+#include <memory>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <stdexcept>
+#include <vector>
 
 #include "geopm_sched.h"
 #include "geopm_time.h"
@@ -33,60 +36,58 @@
 #include "geopm/Cpuid.hpp"
 
 
+extern char **environ;
+
 int geopm_read_cpuid(void)
 {
     static const auto cpuid_obj = geopm::Cpuid::make_unique();
     return cpuid_obj->cpuid();
 }
 
-static volatile unsigned g_is_popen_complete = 0;
-static struct sigaction g_popen_complete_signal_action;
-
-static void geopm_topo_popen_complete(int signum)
+static int run_lscpu(int out_fd)
 {
-    if (signum == SIGCHLD) {
-        g_is_popen_complete = 1;
+    char lc_all[] = "LC_ALL=C";
+    std::vector<char *> child_env;
+    for (char *const *env_it = environ; env_it != nullptr && *env_it != nullptr; ++env_it) {
+        if (!geopm::string_begins_with(*env_it, "LD_PRELOAD=") &&
+            !geopm::string_begins_with(*env_it, "LC_ALL=")) {
+            child_env.push_back(*env_it);
+        }
     }
-}
+    child_env.push_back(lc_all);
+    child_env.push_back(nullptr);
+    char arg0[] = "lscpu";
+    char arg1[] = "-x";
+    char *const argv[] = {arg0, arg1, nullptr};
 
-static int geopm_topo_popen(const char *cmd, FILE **fid)
-{
-    int err = 0;
-    *fid = nullptr;
+    posix_spawn_file_actions_t file_actions;
+    int err = posix_spawn_file_actions_init(&file_actions);
+    if (err != 0) {
+        return err;
+    }
+    pid_t child_pid = -1;
+    err = posix_spawn_file_actions_adddup2(&file_actions, out_fd, STDOUT_FILENO);
+    if (err == 0) {
+        err = posix_spawnp(&child_pid, "lscpu", &file_actions, nullptr, argv, child_env.data());
+    }
+    posix_spawn_file_actions_destroy(&file_actions);
+    if (err != 0) {
+        return err;
+    }
 
-    // Unblock SIGCHLD to ensure handler runs; prevents infinite loop if caller blocked it.
-    sigset_t old_sig_mask;
-    sigset_t sigchld_set;
-    sigemptyset(&sigchld_set);
-    sigaddset(&sigchld_set, SIGCHLD);
-    if (sigprocmask(SIG_UNBLOCK, &sigchld_set, &old_sig_mask) != 0) {
+    int status = 0;
+    pid_t waited = -1;
+    do {
+        waited = waitpid(child_pid, &status, 0);
+    } while (waited == -1 && errno == EINTR);
+
+    if (waited == -1) {
         return errno ? errno : GEOPM_ERROR_RUNTIME;
     }
-
-    struct sigaction save_action;
-    g_popen_complete_signal_action.sa_handler = geopm_topo_popen_complete;
-    sigemptyset(&g_popen_complete_signal_action.sa_mask);
-    g_popen_complete_signal_action.sa_flags = 0;
-    err = sigaction(SIGCHLD, &g_popen_complete_signal_action, &save_action);
-    if (!err) {
-        *fid = popen(cmd, "r");
-        while (*fid && !g_is_popen_complete) {
-            // Waiting for SIGCHLD to set g_is_popen_complete
-        }
-        g_is_popen_complete = 0;
-        sigaction(SIGCHLD, &save_action, nullptr);
-        if (sigprocmask(SIG_SETMASK, &old_sig_mask, nullptr) != 0) {
-            err = errno ? errno : GEOPM_ERROR_RUNTIME;
-        }
-        if (*fid == nullptr && !err) {
-            err = errno ? errno : GEOPM_ERROR_RUNTIME;
-        }
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        return GEOPM_ERROR_RUNTIME;
     }
-    else {
-        // Restore original mask if handler setup failed
-        sigprocmask(SIG_SETMASK, &old_sig_mask, nullptr);
-    }
-    return err;
+    return 0;
 }
 
 namespace geopm
@@ -469,33 +470,21 @@ namespace geopm
         }
 
         if (is_file_ok == false) {
-            const std::string tmp_string = cache_file_name + "XXXXXX";
-            char tmp_path[PATH_MAX];
-            tmp_path[PATH_MAX - 1] = '\0';
-            strncpy(tmp_path, tmp_string.c_str(), PATH_MAX - 1);
+            std::string tmp_path = cache_file_name + "XXXXXX";
             const mode_t orig_mask = umask(S_IRGRP | S_IWGRP | S_IXGRP | S_IROTH | S_IWOTH | S_IXOTH);
-            const int tmp_fd = mkstemp(tmp_path);
+            const int tmp_fd = mkstemp(tmp_path.data());
             umask(orig_mask);
             if (tmp_fd == -1) {
                 throw Exception("PlatformTopo::create_cache(): Could not create temp file: ",
                                 errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
+
+            const int err = run_lscpu(tmp_fd);
             close(tmp_fd);
-
-            std::ostringstream cmd;
-            cmd << "unset LD_PRELOAD; LC_ALL=C lscpu -x >> " << tmp_path << ";";
-
-            FILE *pid = nullptr;
-            int err = geopm_topo_popen(cmd.str().c_str(), &pid);
-            if (err) {
-                unlink(tmp_path);
-                throw Exception("PlatformTopo::create_cache(): Could not popen lscpu command: ",
+            if (err != 0) {
+                unlink(tmp_path.c_str());
+                throw Exception("PlatformTopo::create_cache(): Could not execute lscpu command: ",
                                 err, __FILE__, __LINE__);
-            }
-            if (pclose(pid)) {
-                unlink(tmp_path);
-                throw Exception("PlatformTopo::create_cache(): Could not pclose lscpu command: ",
-                                errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
             if (gtopo.num_gpu() != 0) {
                 std::ofstream cache_stream;
@@ -519,11 +508,12 @@ namespace geopm
                 }
                 cache_stream.close();
             }
-            err = rename(tmp_path, cache_file_name.c_str());
-            if (err) {
-                unlink(tmp_path);
+            const int rename_err = rename(tmp_path.c_str(), cache_file_name.c_str());
+            if (rename_err != 0) {
+                const int rename_errno = errno;
+                unlink(tmp_path.c_str());
                 throw Exception("PlatformTopo::create_cache(): Could not rename tmp_path: ",
-                                errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+                                rename_errno ? rename_errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
         }
     }

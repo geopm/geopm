@@ -4,6 +4,7 @@
  */
 
 
+#include <csignal>
 #include <unistd.h>
 #include <utime.h>
 #include <sys/sysinfo.h>
@@ -1056,4 +1057,60 @@ TEST_F(PlatformTopoTest, check_file_bad_perms)
     // Verify the new file contents
     std::string new_file_contents = geopm::read_file(m_lscpu_file_name);
     ASSERT_EQ(m_hsw_lscpu_str, new_file_contents);
+}
+
+TEST_F(PlatformTopoTest, create_cache_no_shell_and_env_sanitized)
+{
+    const std::string sentinel = "PlatformTopoTest-shell-injected";
+    const std::string cache_path = "PlatformTopoTest cache; touch " + sentinel + " #";
+    unlink(sentinel.c_str());
+    unlink(cache_path.c_str());
+
+    // Spoof lscpu to verify LD_PRELOAD is unset and LC_ALL is set to C.
+    const std::string env_script =
+        "#!/bin/bash\n"
+        "if [ -n \"$LD_PRELOAD\" ] || [ \"$LC_ALL\" != \"C\" ]; then\n"
+        "    exit 1\n"
+        "fi\n"
+        "echo 'Architecture:          x86_64'\n";
+    {
+        std::ofstream script_stream("lscpu");
+        script_stream << env_script;
+    }
+    chmod("lscpu", S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
+    const std::string path_env(":" + m_path_env_save);
+    setenv("PATH", path_env.c_str(), 1);
+
+    const char *orig_preload_cstr = getenv("LD_PRELOAD");
+    const std::string orig_preload = orig_preload_cstr ? orig_preload_cstr : "";
+    const bool had_preload = (orig_preload_cstr != nullptr);
+    const char *orig_lc_all_cstr = getenv("LC_ALL");
+    const std::string orig_lc_all = orig_lc_all_cstr ? orig_lc_all_cstr : "";
+    const bool had_lc_all = (orig_lc_all_cstr != nullptr);
+    setenv("LD_PRELOAD", "/nonexistent/preload.so", 1);
+    setenv("LC_ALL", "en_US.UTF-8", 1);
+
+    MockGPUTopo gpu_topo;
+    EXPECT_CALL(gpu_topo, num_gpu()).WillOnce(Return(0));
+    EXPECT_NO_THROW(PlatformTopoImp::create_cache(cache_path, gpu_topo));
+
+    if (had_preload) {
+        setenv("LD_PRELOAD", orig_preload.c_str(), 1);
+    }
+    else {
+        unsetenv("LD_PRELOAD");
+    }
+    if (had_lc_all) {
+        setenv("LC_ALL", orig_lc_all.c_str(), 1);
+    }
+    else {
+        unsetenv("LC_ALL");
+    }
+
+    struct stat stat_struct;
+    EXPECT_EQ(-1, stat(sentinel.c_str(), &stat_struct))
+        << "Shell metacharacters in cache path must not be interpreted";
+    EXPECT_EQ("Architecture:          x86_64\n", geopm::read_file(cache_path));
+    unlink(cache_path.c_str());
+    unlink(sentinel.c_str());
 }
