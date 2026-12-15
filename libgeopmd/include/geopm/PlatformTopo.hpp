@@ -78,7 +78,7 @@ namespace geopm
             /// @return Domain type from the geopm_domain_e enum.
             static int domain_name_to_type(const std::string &domain_name);
             /// @brief Create cache file in tmpfs that can be read
-            ///        instead of popen() call.
+            ///        instead of spawning lscpu.
             static void create_cache(void);
         private:
             static std::vector<std::string> domain_names(void);
