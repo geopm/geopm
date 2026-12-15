@@ -49,6 +49,9 @@ int geopm_shmem_create_prof(const char *shm_key, size_t size, int pid, int uid, 
 
 int geopm_shmem_path_prof(const char *shm_key, int pid, int uid, size_t shm_path_max, char *shm_path)
 {
+    if (shm_path == nullptr) {
+        return GEOPM_ERROR_INVALID;
+    }
     int err = 0;
     try {
         const std::string result = geopm::shmem_path_prof(shm_key, pid, uid);
@@ -56,7 +59,7 @@ int geopm_shmem_path_prof(const char *shm_key, int pid, int uid, size_t shm_path
             throw geopm::Exception("geopm_shmem_path(): shm_path_max is too small to store result: " + result,
                                    GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        strncpy(shm_path, result.c_str(), shm_path_max);
+        std::memcpy(shm_path, result.c_str(), result.size() + 1);
     }
     catch (...) {
         err = geopm::exception_handler(std::current_exception());

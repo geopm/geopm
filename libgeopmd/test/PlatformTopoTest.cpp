@@ -989,6 +989,11 @@ TEST_F(PlatformTopoTest, call_c_wrappers)
     std::string domain_name_str;
     // negative test for domain_name()
     EXPECT_GT(0, geopm_topo_domain_name(GEOPM_NUM_DOMAIN, GEOPM_NAME_MAX, domain_name));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_topo_domain_name(GEOPM_DOMAIN_CPU, 0, domain_name));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_topo_domain_name(GEOPM_DOMAIN_CPU, GEOPM_NAME_MAX, nullptr));
+    char tiny_name[3] = {'X', 'X', 'X'};
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_topo_domain_name(GEOPM_DOMAIN_CPU, sizeof(tiny_name), tiny_name));
+    EXPECT_EQ(std::string("cp"), std::string(tiny_name));
     // simple test for domain_name()
     EXPECT_EQ(0, geopm_topo_domain_name(GEOPM_DOMAIN_CPU, GEOPM_NAME_MAX, domain_name));
     domain_name_str = domain_name;

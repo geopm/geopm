@@ -23,6 +23,7 @@
 #include "gmock/gmock.h"
 #include "geopm/json11.hpp"
 
+#include "geopm_access.h"
 #include "geopm_sched.h"
 #include "geopm_hash.h"
 #include "geopm_field.h"
@@ -1733,4 +1734,11 @@ TEST_F(MSRIOGroupTest, power_limit_enable_bit)
     EXPECT_CALL(*m_msrio, adjust(PL1_LIMIT_0, encoded_power_200w, pl1_limit_enable_mask - 1)).Times(m_num_cpu);
 
     m_msrio_group->adjust(power_limit_idx, 200);
+}
+
+TEST_F(MSRIOGroupTest, allowlist_c_api_bounds)
+{
+    char buf[8] = {};
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_msr_allowlist(0, buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_msr_allowlist(sizeof(buf), nullptr));
 }

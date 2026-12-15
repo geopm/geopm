@@ -15,6 +15,8 @@
 
 #include "geopm_hash.h"
 #include "geopm_field.h"
+#include "geopm_pio.h"
+#include "geopm/Helper.hpp"
 #include "PlatformIOImp.hpp"
 #include "geopm/IOGroup.hpp"
 #include "MockIOGroup.hpp"
@@ -829,4 +831,27 @@ TEST_F(PlatformIOTest, is_valid_value)
         uint64_t temp = 0x7ff00ff000000000;  // One of the possible NaN values
         EXPECT_EQ(false, m_platio->is_valid_value(geopm_field_to_signal(temp)));
     }
+}
+
+TEST_F(PlatformIOTest, c_api_buffer_bounds)
+{
+    char buf[8] = {};
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_pio_signal_description("TIME", 0, buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_pio_signal_description("TIME", sizeof(buf), nullptr));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_pio_control_description("TIME", 0, buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_pio_control_description("TIME", sizeof(buf), nullptr));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_pio_format_signal(1.5, geopm::STRING_FORMAT_DOUBLE, 0, buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_pio_format_signal(1.5, geopm::STRING_FORMAT_DOUBLE, sizeof(buf), nullptr));
+
+    char small_buf[3] = {'X', 'X', 'X'};
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_pio_format_signal(123.5, geopm::STRING_FORMAT_DOUBLE, sizeof(small_buf), small_buf));
+    EXPECT_EQ(std::string("12"), std::string(small_buf));
+    EXPECT_EQ(0, geopm_pio_format_signal(123.5, geopm::STRING_FORMAT_DOUBLE, sizeof(buf), buf));
+    EXPECT_EQ(std::string("123.5"), std::string(buf));
+
+    int server_pid = 0;
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_pio_start_batch_server(1, 0, nullptr, 0, nullptr, &server_pid, 0, buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_pio_start_batch_server(1, 0, nullptr, 0, nullptr, &server_pid, -1, buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_pio_start_batch_server(1, 0, nullptr, 0, nullptr, &server_pid, sizeof(buf), nullptr));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_pio_start_batch_server(1, 0, nullptr, 0, nullptr, nullptr, sizeof(buf), buf));
 }

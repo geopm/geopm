@@ -256,6 +256,9 @@ int geopm_stats_collector_update_count(const struct geopm_stats_collector_s *col
 int geopm_stats_collector_report_yaml(const struct geopm_stats_collector_s *collector,
                                       size_t *max_report_size, char *report_yaml)
 {
+    if (max_report_size == nullptr) {
+        return GEOPM_ERROR_INVALID;
+    }
     int err = 0;
     try {
         const geopm::StatsCollector *collector_cpp = static_cast<const geopm::StatsCollector *>(collector);
@@ -264,8 +267,11 @@ int geopm_stats_collector_report_yaml(const struct geopm_stats_collector_s *coll
             // This call is querying the size of the buffer
             *max_report_size = report_str.size() + 1;
         }
+        else if (report_yaml == nullptr) {
+            err = GEOPM_ERROR_INVALID;
+        }
         else if (report_str.size() < *max_report_size) {
-            strncpy(report_yaml, report_str.c_str(), report_str.size() + 1);
+            std::memcpy(report_yaml, report_str.c_str(), report_str.size() + 1);
         }
         else {
             err = ENOBUFS;
@@ -299,14 +305,13 @@ int geopm_stats_collector_report(const struct geopm_stats_collector_s *collector
             throw geopm::Exception("geopm_stats_collector_report(): Host name too long: " + report_cpp.host,
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        report->host[GEOPM_NAME_MAX - 1] = '\0';
-        strncpy(report->host, report_cpp.host.c_str(), GEOPM_NAME_MAX - 1);
+        std::memcpy(report->host, report_cpp.host.c_str(), report_cpp.host.size() + 1);
         if (report_cpp.sample_time_first.size() >= GEOPM_NAME_MAX) {
             throw geopm::Exception("geopm_stats_collector_report(): Date too long: " + report_cpp.sample_time_first,
                                    GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        report->sample_time_first[GEOPM_NAME_MAX - 1] = '\0';
-        strncpy(report->sample_time_first, report_cpp.sample_time_first.c_str(), GEOPM_NAME_MAX - 1);
+        std::memcpy(report->sample_time_first, report_cpp.sample_time_first.c_str(),
+                    report_cpp.sample_time_first.size() + 1);
         memcpy(report->sample_stats, report_cpp.sample_stats.data(), sizeof(double) * GEOPM_NUM_SAMPLE_STATS);
         report->num_metric = report_cpp.metric_names.size();
         for (size_t metric_idx = 0; metric_idx < report->num_metric; ++metric_idx) {
@@ -314,8 +319,9 @@ int geopm_stats_collector_report(const struct geopm_stats_collector_s *collector
                 throw geopm::Exception("geopm_stats_collector_report(): Metric name too long: " + report_cpp.metric_names[metric_idx],
                                        GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
-            report->metric_stats[metric_idx].name[GEOPM_NAME_MAX - 1] = '\0';
-            strncpy(report->metric_stats[metric_idx].name, report_cpp.metric_names[metric_idx].c_str(), GEOPM_NAME_MAX - 1);
+            std::memcpy(report->metric_stats[metric_idx].name,
+                        report_cpp.metric_names[metric_idx].c_str(),
+                        report_cpp.metric_names[metric_idx].size() + 1);
             memcpy(report->metric_stats[metric_idx].stats, report_cpp.metric_stats[metric_idx].data(), sizeof(double) * GEOPM_NUM_METRIC_STATS);
         }
     }

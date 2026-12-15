@@ -109,6 +109,14 @@ TEST_F(ExceptionTest, last_message)
     geopm_error_message(GEOPM_ERROR_LOGIC, message_cstr, 256);
     message = message_cstr;
     EXPECT_EQ("<geopm> Logic error", message);
+
+    // Check degenerate buffer sizes and null pointer
+    message_cstr[0] = 'Z';
+    geopm_error_message(GEOPM_ERROR_LOGIC, message_cstr, 0);
+    EXPECT_EQ('Z', message_cstr[0]);
+    geopm_error_message(GEOPM_ERROR_LOGIC, message_cstr, 1);
+    EXPECT_EQ('\0', message_cstr[0]);
+    geopm_error_message(GEOPM_ERROR_LOGIC, nullptr, 16);
 }
 
 TEST_F(ExceptionTest, check_ronn)

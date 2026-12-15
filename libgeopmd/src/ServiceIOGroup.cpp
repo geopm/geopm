@@ -160,11 +160,10 @@ namespace geopm
             throw Exception("ServiceIOGroup::push_signal(): signal_name: " + signal_name + " is too long",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        geopm_request_s request;
+        geopm_request_s request = {};
         request.domain_type = domain_type;
         request.domain_idx = domain_idx;
-        request.name[GEOPM_NAME_MAX - 1] = '\0';
-        strncpy(request.name, signal_name_strip.c_str(), GEOPM_NAME_MAX - 1);
+        std::memcpy(request.name, signal_name_strip.c_str(), signal_name_strip.size() + 1);
         m_signal_requests.push_back(request);
         return m_signal_requests.size() - 1;
     }
@@ -191,11 +190,10 @@ namespace geopm
             throw Exception("ServiceIOGroup::push_control(): control_name: " + control_name + " is too long",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        geopm_request_s request;
+        geopm_request_s request = {};
         request.domain_type = domain_type;
         request.domain_idx = domain_idx;
-        request.name[GEOPM_NAME_MAX - 1] = '\0';
-        strncpy(request.name, control_name_strip.c_str(), GEOPM_NAME_MAX - 1);
+        std::memcpy(request.name, control_name_strip.c_str(), control_name_strip.size() + 1);
         m_control_requests.push_back(request);
         return m_control_requests.size() - 1;
     }
