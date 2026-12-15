@@ -298,11 +298,19 @@ int geopm_endpoint_agent(struct geopm_endpoint_c *endpoint,
                          size_t agent_name_max,
                          char *agent_name)
 {
+    if (endpoint == nullptr || agent_name == nullptr || agent_name_max == 0) {
+        return GEOPM_ERROR_INVALID;
+    }
     int err = 0;
     geopm::EndpointImp *end = (geopm::EndpointImp*)endpoint;
     try {
         const std::string agent = end->get_agent();
-        strncpy(agent_name, agent.c_str(), agent_name_max);
+        if (agent.size() >= agent_name_max) {
+            err = GEOPM_ERROR_INVALID;
+        }
+        else {
+            std::memcpy(agent_name, agent.c_str(), agent.size() + 1);
+        }
     }
     catch (...) {
         err = geopm::exception_handler(std::current_exception(), true);
@@ -355,11 +363,19 @@ int geopm_endpoint_profile_name(struct geopm_endpoint_c *endpoint,
                                 size_t profile_name_max,
                                 char *profile_name)
 {
+    if (endpoint == nullptr || profile_name == nullptr || profile_name_max == 0) {
+        return GEOPM_ERROR_INVALID;
+    }
     int err = 0;
     geopm::EndpointImp *end = (geopm::EndpointImp*)endpoint;
     try {
         const std::string profile = end->get_profile_name();
-        strncpy(profile_name, profile.c_str(), profile_name_max);
+        if (profile.size() >= profile_name_max) {
+            err = GEOPM_ERROR_INVALID;
+        }
+        else {
+            std::memcpy(profile_name, profile.c_str(), profile.size() + 1);
+        }
     }
     catch (...) {
         err = geopm::exception_handler(std::current_exception(), true);
@@ -387,6 +403,9 @@ int geopm_endpoint_node_name(struct geopm_endpoint_c *endpoint,
                              size_t node_name_max,
                              char *node_name)
 {
+    if (endpoint == nullptr || node_name == nullptr || node_name_max == 0) {
+        return GEOPM_ERROR_INVALID;
+    }
     int err = 0;
     try {
         geopm::EndpointImp *end = (geopm::EndpointImp*)endpoint;
@@ -394,8 +413,12 @@ int geopm_endpoint_node_name(struct geopm_endpoint_c *endpoint,
         std::vector<std::string> hostlist{temp.begin(), temp.end()};
         try {
             const std::string &host = hostlist.at(node_idx);
-            strncpy(node_name, host.c_str(), node_name_max - 1);
-            node_name[node_name_max - 1] = '\0';
+            if (host.size() >= node_name_max) {
+                err = GEOPM_ERROR_INVALID;
+            }
+            else {
+                std::memcpy(node_name, host.c_str(), host.size() + 1);
+            }
         }
         catch (const std::out_of_range& ex) {
             throw geopm::Exception("Parameter node_idx is out of range: " + std::to_string(node_idx),

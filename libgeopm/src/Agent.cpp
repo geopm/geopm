@@ -293,6 +293,9 @@ int geopm_agent_policy_name(const char *agent_name,
                             size_t policy_name_max,
                             char *policy_name)
 {
+    if (policy_name == nullptr) {
+        return GEOPM_ERROR_INVALID;
+    }
     int num_policy = 0;
     int err = geopm_agent_num_policy(agent_name, &num_policy);
     if (!err && (policy_idx < 0 || policy_idx >= num_policy)) {
@@ -305,8 +308,7 @@ int geopm_agent_policy_name(const char *agent_name,
                 err = E2BIG;
             }
             if (!err) {
-                strncpy(policy_name, policy_name_cxx.c_str(), policy_name_max);
-                policy_name[policy_name_max - 1] = '\0';
+                std::memcpy(policy_name, policy_name_cxx.c_str(), policy_name_cxx.size() + 1);
             }
         }
         catch (const geopm::Exception &ex) {
@@ -329,6 +331,9 @@ int geopm_agent_sample_name(const char *agent_name,
                             size_t sample_name_max,
                             char *sample_name)
 {
+    if (sample_name == nullptr) {
+        return GEOPM_ERROR_INVALID;
+    }
     int num_sample = 0;
     int err = geopm_agent_num_sample(agent_name, &num_sample);
     if (!err && (sample_idx < 0 || sample_idx >= num_sample)) {
@@ -341,8 +346,7 @@ int geopm_agent_sample_name(const char *agent_name,
                 err = E2BIG;
             }
             if (!err) {
-                strncpy(sample_name, sample_name_cxx.c_str(), sample_name_max);
-                sample_name[sample_name_max - 1] = '\0';
+                std::memcpy(sample_name, sample_name_cxx.c_str(), sample_name_cxx.size() + 1);
             }
         }
         catch (const geopm::Exception &ex) {
@@ -413,12 +417,12 @@ int geopm_agent_policy_json_partial(const char *agent_name,
     }
 
     if (!err) {
-        if (output_str.str().size() >= json_string_max) {
+        const std::string output = output_str.str();
+        if (json_string == nullptr || output.size() >= json_string_max) {
             err = GEOPM_ERROR_INVALID;
         }
         if (!err) {
-            strncpy(json_string, output_str.str().c_str(), json_string_max);
-            json_string[json_string_max - 1] = '\0';
+            std::memcpy(json_string, output.c_str(), output.size() + 1);
         }
     }
     return err;
@@ -428,15 +432,18 @@ int geopm_agent_name(int agent_idx,
                      size_t agent_name_max,
                      char *agent_name)
 {
+    if (agent_name == nullptr) {
+        return GEOPM_ERROR_INVALID;
+    }
     int err = 0;
     try {
-        std::vector<std::string> agent_names = geopm::Agent::agent_names();
-        if (agent_names.at(agent_idx).size() >= agent_name_max) {
+        const std::vector<std::string> agent_names = geopm::Agent::agent_names();
+        const std::string &name = agent_names.at(agent_idx);
+        if (name.size() >= agent_name_max) {
             err = GEOPM_ERROR_INVALID;
         }
         if (!err) {
-            strncpy(agent_name, agent_names.at(agent_idx).c_str(), agent_name_max);
-            agent_name[agent_name_max - 1] = '\0';
+            std::memcpy(agent_name, name.c_str(), name.size() + 1);
         }
     }
     catch (...) {

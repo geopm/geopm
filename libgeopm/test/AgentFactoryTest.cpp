@@ -3,9 +3,13 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
+#include <cerrno>
+
 #include "gtest/gtest.h"
 #include "gmock/gmock.h"
 
+#include "geopm_agent.h"
+#include "geopm_error.h"
 #include "geopm/PluginFactory.hpp"
 #include "geopm/Agent.hpp"
 #include "MonitorAgent.hpp"
@@ -127,4 +131,32 @@ TEST(AgentFactoryTest, static_info_frequency_map)
 
     EXPECT_EQ(exp_sample, Agent::sample_names(agent_name));
     EXPECT_EQ(exp_policy, Agent::policy_names(agent_name));
+}
+
+TEST(AgentFactoryTest, c_api_buffer_bounds)
+{
+    char buf[64] = {};
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_agent_policy_name("power_governor", 0, sizeof(buf), nullptr));
+    EXPECT_EQ(E2BIG, geopm_agent_policy_name("power_governor", 0, 0, buf));
+    EXPECT_EQ(E2BIG, geopm_agent_policy_name("power_governor", 0, 4, buf));
+    EXPECT_EQ(0, geopm_agent_policy_name("power_governor", 0, sizeof(buf), buf));
+    EXPECT_STREQ("CPU_POWER_LIMIT", buf);
+
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_agent_sample_name("power_governor", 0, sizeof(buf), nullptr));
+    EXPECT_EQ(E2BIG, geopm_agent_sample_name("power_governor", 0, 0, buf));
+    EXPECT_EQ(E2BIG, geopm_agent_sample_name("power_governor", 0, 3, buf));
+    EXPECT_EQ(0, geopm_agent_sample_name("power_governor", 0, sizeof(buf), buf));
+    EXPECT_STREQ("POWER", buf);
+
+    const double policy = 150.0;
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_agent_policy_json_partial("power_governor", 1, &policy, sizeof(buf), nullptr));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_agent_policy_json_partial("power_governor", 1, &policy, 4, buf));
+    EXPECT_EQ(0, geopm_agent_policy_json_partial("power_governor", 1, &policy, sizeof(buf), buf));
+    EXPECT_STREQ("{\"CPU_POWER_LIMIT\": 150}", buf);
+
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_agent_name(0, sizeof(buf), nullptr));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_agent_name(0, 0, buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_agent_name(0, 2, buf));
+    EXPECT_EQ(0, geopm_agent_name(0, sizeof(buf), buf));
+    EXPECT_GT(std::string(buf).size(), 0u);
 }
