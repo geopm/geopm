@@ -9,8 +9,9 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
-#include <fstream>
 #include <climits>
+#include <cstring>
+#include <fstream>
 
 #include "EndpointImp.hpp"  // for shmem region structs and constants
 #include "geopm/Helper.hpp"
@@ -70,13 +71,15 @@ namespace geopm
             throw Exception("EndpointImp(): Profile name is too long for endpoint storage: " + profile_name,
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
+        if (hostlist_path.size() >= GEOPM_ENDPOINT_HOSTLIST_PATH_MAX) {
+            throw Exception("EndpointUserImp(): Hostlist path is too long for endpoint storage: " + hostlist_path,
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
         data->count = m_num_sample;
         std::fill(data->values, data->values + m_num_sample, NAN);
         geopm_time(&data->timestamp);
-        data->agent[GEOPM_ENDPOINT_AGENT_NAME_MAX - 1] = '\0';
-        data->profile_name[GEOPM_ENDPOINT_PROFILE_NAME_MAX - 1] = '\0';
-        strncpy(data->agent, agent_name.c_str(), GEOPM_ENDPOINT_AGENT_NAME_MAX - 1);
-        strncpy(data->profile_name, profile_name.c_str(), GEOPM_ENDPOINT_PROFILE_NAME_MAX - 1);
+        std::memcpy(data->agent, agent_name.c_str(), agent_name.size() + 1);
+        std::memcpy(data->profile_name, profile_name.c_str(), profile_name.size() + 1);
         /// write hostnames to file
         m_hostlist_path = hostlist_path;
         if (m_hostlist_path == "") {
@@ -95,8 +98,7 @@ namespace geopm
         for (const auto &host : hosts) {
             outfile << host << "\n";
         }
-        data->hostlist_path[GEOPM_ENDPOINT_HOSTLIST_PATH_MAX -1] = '\0';
-        strncpy(data->hostlist_path, m_hostlist_path.c_str(), GEOPM_ENDPOINT_HOSTLIST_PATH_MAX - 1);
+        std::memcpy(data->hostlist_path, m_hostlist_path.c_str(), m_hostlist_path.size() + 1);
     }
 
     EndpointUserImp::~EndpointUserImp()

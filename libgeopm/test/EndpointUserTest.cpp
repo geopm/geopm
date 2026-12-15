@@ -157,6 +157,22 @@ TEST_F(EndpointUserTest, profile_name_too_long)
         GEOPM_ERROR_INVALID, "Profile name is too long");
 }
 
+TEST_F(EndpointUserTest, hostlist_path_too_long)
+{
+    std::string too_long(GEOPM_ENDPOINT_HOSTLIST_PATH_MAX, 'X');
+    std::set<std::string> hosts;
+    GEOPM_EXPECT_THROW_MESSAGE(
+        geopm::make_unique<EndpointUserImp>("/FAKE_PATH",
+                                            std::move(m_policy_shmem_user),
+                                            std::move(m_sample_shmem_user),
+                                            "myagent",
+                                            0,
+                                            "myprofile",
+                                            too_long,
+                                            hosts),
+        GEOPM_ERROR_INVALID, "Hostlist path is too long");
+}
+
 TEST_F(EndpointUserTestIntegration, parse_shm)
 {
     std::string full_path("/dev/shm" + m_shm_path);

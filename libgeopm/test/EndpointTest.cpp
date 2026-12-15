@@ -429,3 +429,46 @@ TEST_F(EndpointTest, wait_detach_timeout_0)
     EXPECT_EQ("", mio->get_agent());
     mio->close();
 }
+
+TEST_F(EndpointTest, c_api_string_buffer_bounds)
+{
+    set_up_expectations();
+    struct geopm_endpoint_sample_shmem_s *data = (struct geopm_endpoint_sample_shmem_s *) m_sample_shmem->pointer();
+    EndpointImp ep(m_shm_path, m_policy_shmem, m_sample_shmem, 0, 0);
+    ep.open();
+    struct geopm_endpoint_c *ep_c = reinterpret_cast<struct geopm_endpoint_c *>(&ep);
+
+    const std::string hostlist_path = "EndpointTest_c_api_hostlist";
+    {
+        std::ofstream hostlist(hostlist_path);
+        hostlist << "node0\n";
+    }
+    memcpy(data->agent, "monitor", sizeof("monitor"));
+    memcpy(data->profile_name, "my_prof", sizeof("my_prof"));
+    memcpy(data->hostlist_path, hostlist_path.c_str(), hostlist_path.size() + 1);
+
+    char buf[32] = {};
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_agent(nullptr, sizeof(buf), buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_agent(ep_c, sizeof(buf), nullptr));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_agent(ep_c, 0, buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_agent(ep_c, 7, buf));
+    EXPECT_EQ(0, geopm_endpoint_agent(ep_c, 8, buf));
+    EXPECT_STREQ("monitor", buf);
+
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_profile_name(nullptr, sizeof(buf), buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_profile_name(ep_c, sizeof(buf), nullptr));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_profile_name(ep_c, 0, buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_profile_name(ep_c, 7, buf));
+    EXPECT_EQ(0, geopm_endpoint_profile_name(ep_c, 8, buf));
+    EXPECT_STREQ("my_prof", buf);
+
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_node_name(nullptr, 0, sizeof(buf), buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_node_name(ep_c, 0, sizeof(buf), nullptr));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_node_name(ep_c, 0, 0, buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_endpoint_node_name(ep_c, 0, 5, buf));
+    EXPECT_EQ(0, geopm_endpoint_node_name(ep_c, 0, 6, buf));
+    EXPECT_STREQ("node0", buf);
+
+    ep.close();
+    unlink(hostlist_path.c_str());
+}
