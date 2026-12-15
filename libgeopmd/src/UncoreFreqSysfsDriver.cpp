@@ -6,7 +6,6 @@
 #include "UncoreFreqSysfsDriver.hpp"
 
 #include <cmath>
-#include <cstdio>
 #include <sstream>
 #include <string>
 #include <exception>
@@ -44,6 +43,20 @@ static bool try_read_int(const std::string &path, int &value)
     return true;
 }
 
+static bool try_parse_nonneg_int(const std::string &str, int &value)
+{
+    if (str.empty() || str.find_first_not_of("0123456789") != std::string::npos) {
+        return false;
+    }
+    try {
+        value = std::stoi(str);
+    }
+    catch (const std::exception &) {
+        return false;
+    }
+    return true;
+}
+
 // Map package index -> package_*_die_* directory path.  On the TPMI
 // intel_uncore_frequency driver each package exposes a single
 // package_*_die_* node (die 0) whose max/min write the kernel fans out to
@@ -56,12 +69,12 @@ static std::map<int, std::string> load_control_dirs(const std::string &uncore_di
 {
     std::map<int, std::string> result;
     for (const auto &entry : geopm::list_directory_files(uncore_directory)) {
-        if (entry.rfind("package_", 0) != 0) {
-            continue;
-        }
+        const std::vector<std::string> parts = geopm::string_split(entry, "_");
         int package_idx = -1;
         int die_idx = -1;
-        if (std::sscanf(entry.c_str(), "package_%d_die_%d", &package_idx, &die_idx) != 2) {
+        if (parts.size() != 4 || parts[0] != "package" || parts[2] != "die" ||
+            !try_parse_nonneg_int(parts[1], package_idx) ||
+            !try_parse_nonneg_int(parts[3], die_idx)) {
             continue;
         }
         result.emplace(package_idx, uncore_directory + "/" + entry);

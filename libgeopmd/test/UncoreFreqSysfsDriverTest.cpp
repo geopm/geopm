@@ -239,3 +239,29 @@ TEST_F(UncoreFreqSysfsDriverTest, missing_directory_throws)
         geopm::Exception
     ) << "Constructing against an absent sysfs tree should throw (pre-TPMI hardware)";
 }
+
+TEST_F(UncoreFreqSysfsDriverTest, ignores_malformed_package_die_dirs)
+{
+    const std::string base = m_dir_manager->get_driver_dir();
+    const std::vector<std::string> bad_dirs = {
+        base + "/package_1_die_0_extra",
+        base + "/package_-2_die_0",
+        base + "/package_99999999999999999999_die_0",
+        base + "/package__die_0",
+        base + "/package_3_die_",
+    };
+    for (const auto &dir : bad_dirs) {
+        ASSERT_EQ(0, mkdir(dir.c_str(), 0755));
+    }
+
+    UncoreFreqSysfsDriver driver(base);
+    EXPECT_EQ(base + "/package_00_die_00/max_freq_khz",
+              driver.attribute_path("UNCORE::MAX_FREQ_KHZ", 0));
+    EXPECT_THROW(driver.attribute_path("UNCORE::MAX_FREQ_KHZ", 1), geopm::Exception);
+    EXPECT_THROW(driver.attribute_path("UNCORE::MAX_FREQ_KHZ", -2), geopm::Exception);
+    EXPECT_THROW(driver.attribute_path("UNCORE::MAX_FREQ_KHZ", 3), geopm::Exception);
+
+    for (const auto &dir : bad_dirs) {
+        rmdir(dir.c_str());
+    }
+}

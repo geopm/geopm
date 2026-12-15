@@ -6,6 +6,7 @@
 #define _GNU_SOURCE
 #endif
 
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -13,7 +14,6 @@
 #include <unistd.h>
 #include <pthread.h>
 #include <errno.h>
-#include <string.h>
 #include <limits.h>
 
 #include "geopm_sched.h"
@@ -78,18 +78,18 @@ int geopm_sched_proc_cpuset_helper(int num_cpu, uint32_t *proc_cpuset, FILE *fid
                 }
             }
             for (read_idx = num_read - 1; !err && read_idx >= 0; --read_idx) {
-                int num_match = sscanf(line_ptr, "%x", proc_cpuset + read_idx);
-                if (num_match != 1) {
+                errno = 0;
+                char *end_ptr = NULL;
+                /* strtoul() wraps "-N" above UINT32_MAX, so signs are rejected */
+                const unsigned long val = strtoul(line_ptr, &end_ptr, 16);
+                if (end_ptr == line_ptr || errno == ERANGE || val > UINT32_MAX ||
+                    (read_idx != 0 && *end_ptr != ',') ||
+                    (read_idx == 0 && *end_ptr != '\0' && !isspace((unsigned char)*end_ptr))) {
                     err = GEOPM_ERROR_RUNTIME;
                 }
-                else if (read_idx != 0) {
-                    line_ptr = strchr(line_ptr, ',');
-                    if (line_ptr == NULL) {
-                        err = GEOPM_ERROR_RUNTIME;
-                    }
-                    else {
-                        ++line_ptr;
-                    }
+                else {
+                    proc_cpuset[read_idx] = (uint32_t)val;
+                    line_ptr = end_ptr + 1;
                 }
             }
         }
