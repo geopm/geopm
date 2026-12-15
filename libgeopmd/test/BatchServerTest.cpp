@@ -5,8 +5,11 @@
 
 #include <unistd.h>
 #include <cmath>
+#include <sstream>
+#include <string>
 #include "gtest/gtest.h"
 #include "gmock/gmock.h"
+#include "geopm_pio.h"
 #include "BatchServer.hpp"
 #include "BatchStatus.hpp"
 #include "POSIXSignal.hpp"
@@ -182,4 +185,14 @@ TEST_F(BatchServerTest, register_handler)
     EXPECT_CALL(*m_posix_signal, sig_action(_, _, _));
 
     m_batch_server->register_handler();
+}
+
+TEST_F(BatchServerTest, main_rejects_oversized_request_name)
+{
+    const std::string long_name(GEOPM_NAME_MAX, 'a');
+    std::istringstream read_input("read " + long_name + " 0 0\n");
+    EXPECT_THROW(BatchServer::main(m_client_pid, read_input), geopm::Exception);
+
+    std::istringstream write_input("write " + long_name + " 0 0\n");
+    EXPECT_THROW(BatchServer::main(m_client_pid, write_input), geopm::Exception);
 }

@@ -546,7 +546,7 @@ namespace geopm
                         throw geopm::Exception("SysfsIOGroup control value is too long",
                                                GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
                     }
-                    std::strncpy(info.buf.data(), setting.c_str(), info.buf.size());
+                    std::memcpy(info.buf.data(), setting.c_str(), setting.length() + 1);
                     m_batch_writer->prep_write(
                         info.last_io_return, info.fd.get(), info.buf.data(),
                         static_cast<unsigned>(setting.length() + 1), 0);

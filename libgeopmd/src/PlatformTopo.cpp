@@ -828,13 +828,15 @@ extern "C"
     int geopm_topo_domain_name(int domain_type, size_t domain_name_max,
                                char *domain_name)
     {
+        if (domain_name == nullptr || domain_name_max == 0) {
+            return GEOPM_ERROR_INVALID;
+        }
         int err = 0;
         try {
             const std::string domain_name_string = geopm::platform_topo().domain_type_to_name(domain_type);
-            domain_name[domain_name_max - 1] = '\0';
-            strncpy(domain_name, domain_name_string.c_str(), domain_name_max);
-            if (domain_name[domain_name_max - 1] != '\0') {
-                domain_name[domain_name_max - 1] = '\0';
+            const size_t copy_len = domain_name_string.copy(domain_name, domain_name_max - 1);
+            domain_name[copy_len] = '\0';
+            if (domain_name_string.size() >= domain_name_max) {
                 err = GEOPM_ERROR_INVALID;
             }
         }

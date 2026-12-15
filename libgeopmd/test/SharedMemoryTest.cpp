@@ -12,6 +12,7 @@
 
 #include "gtest/gtest.h"
 #include "geopm_error.h"
+#include "geopm_shmem.h"
 #include "geopm/Exception.hpp"
 #include "geopm/SharedMemory.hpp"
 #include "SharedMemoryImp.hpp"
@@ -356,4 +357,14 @@ TEST_F(SharedMemoryTest, secure_permissions_file)
 {
     std::string key_path = construct_shm_path(m_key_file);
     secure_permissions_test(m_key_file, key_path);
+}
+
+TEST_F(SharedMemoryTest, path_prof_c_api_bounds)
+{
+    char buf[64] = {};
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_shmem_path_prof("status", 123, 456, sizeof(buf), nullptr));
+    EXPECT_EQ(GEOPM_ERROR_RUNTIME, geopm_shmem_path_prof("status", 123, 456, 0, buf));
+    EXPECT_EQ(GEOPM_ERROR_RUNTIME, geopm_shmem_path_prof("status", 123, 456, 4, buf));
+    EXPECT_EQ(0, geopm_shmem_path_prof("status", 123, 456, sizeof(buf), buf));
+    EXPECT_EQ("/run/geopm/profile-456-status", std::string(buf));
 }

@@ -1868,13 +1868,15 @@ namespace geopm
 extern "C" {
     int geopm_msr_allowlist(size_t result_max, char *result)
     {
+        if (result == nullptr || result_max == 0) {
+            return GEOPM_ERROR_INVALID;
+        }
         int err = 0;
-        result[result_max - 1] = '\0';
         try {
             const std::string allowlist = geopm::MSRIOGroup::msr_allowlist(geopm_read_cpuid());
-            strncpy(result, allowlist.c_str(), result_max);
-            if (result[result_max - 1] != '\0') {
-                result[result_max - 1] = '\0';
+            const size_t copy_len = allowlist.copy(result, result_max - 1);
+            result[copy_len] = '\0';
+            if (allowlist.size() >= result_max) {
                 err = GEOPM_ERROR_INVALID;
             }
         }

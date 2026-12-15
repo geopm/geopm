@@ -41,10 +41,10 @@ extern "C"
 {
     void geopm_error_message(int error_value, char *error_message, size_t message_size)
     {
-        if (message_size != 0) {
+        if (error_message != nullptr && message_size != 0) {
             const std::string msg(geopm::ErrorMessage::get().message_last(error_value));
-            error_message[message_size - 1] = '\0';
-            strncpy(error_message, msg.c_str(), message_size - 1);
+            const size_t copy_len = msg.copy(error_message, message_size - 1);
+            error_message[copy_len] = '\0';
         }
     }
 }

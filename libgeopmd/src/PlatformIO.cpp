@@ -845,6 +845,16 @@ namespace geopm
     }
 }
 
+static int copy_string_to_cstr(const std::string &src, size_t dst_max, char *dst)
+{
+    if (dst == nullptr || dst_max == 0) {
+        return GEOPM_ERROR_INVALID;
+    }
+    const size_t copy_len = src.copy(dst, dst_max - 1);
+    dst[copy_len] = '\0';
+    return (src.size() >= dst_max) ? GEOPM_ERROR_INVALID : 0;
+}
+
 extern "C" {
 
     int geopm_pio_num_signal_name(void)
@@ -866,6 +876,7 @@ extern "C" {
         // Check user inputs
         if (name_idx < 0 ||
             (size_t)name_idx >= name_set.size() ||
+            result == nullptr ||
             result_max == 0) {
             return GEOPM_ERROR_INVALID;
         }
@@ -873,12 +884,7 @@ extern "C" {
         int name_count = 0;
         for (const auto &ns_it : name_set) {
             if (name_count == name_idx) {
-                result[result_max - 1] = '\0';
-                strncpy(result, ns_it.c_str(), result_max);
-                if (result[result_max - 1] != '\0') {
-                    err = GEOPM_ERROR_INVALID;
-                    result[result_max - 1] = '\0';
-                }
+                err = copy_string_to_cstr(ns_it, result_max, result);
                 break;
             }
             ++name_count;
@@ -889,7 +895,7 @@ extern "C" {
     int geopm_pio_signal_name(int name_idx, size_t result_max, char *result)
     {
         int err = 0;
-        if (result_max != 0) {
+        if (result != nullptr && result_max != 0) {
             result[0] = '\0';
         }
         try {
@@ -919,7 +925,7 @@ extern "C" {
     int geopm_pio_control_name(int name_idx, size_t result_max, char *result)
     {
         int err = 0;
-        if (result_max != 0) {
+        if (result != nullptr && result_max != 0) {
             result[0] = '\0';
         }
         try {
@@ -1121,15 +1127,13 @@ extern "C" {
     int geopm_pio_signal_description(const char *signal_name, size_t description_max,
                                      char *description)
     {
+        if (description == nullptr || description_max == 0) {
+            return GEOPM_ERROR_INVALID;
+        }
         int err = 0;
         try {
             const std::string description_string = geopm::platform_io().signal_description(signal_name);
-            description[description_max - 1] = '\0';
-            strncpy(description, description_string.c_str(), description_max);
-            if (description[description_max - 1] != '\0') {
-                description[description_max - 1] = '\0';
-                err = GEOPM_ERROR_INVALID;
-            }
+            err = copy_string_to_cstr(description_string, description_max, description);
         }
         catch (...) {
             err = geopm::exception_handler(std::current_exception());
@@ -1141,15 +1145,13 @@ extern "C" {
     int geopm_pio_control_description(const char *control_name, size_t description_max,
                                       char *description)
     {
+        if (description == nullptr || description_max == 0) {
+            return GEOPM_ERROR_INVALID;
+        }
         int err = 0;
         try {
             const std::string description_string = geopm::platform_io().control_description(control_name);
-            description[description_max - 1] = '\0';
-            strncpy(description, description_string.c_str(), description_max);
-            if (description[description_max - 1] != '\0') {
-                description[description_max - 1] = '\0';
-                err = GEOPM_ERROR_INVALID;
-            }
+            err = copy_string_to_cstr(description_string, description_max, description);
         }
         catch (...) {
             err = geopm::exception_handler(std::current_exception());
@@ -1188,6 +1190,9 @@ extern "C" {
                                      int key_size,
                                      char *server_key)
     {
+        if (server_pid == nullptr || server_key == nullptr || key_size <= 0) {
+            return GEOPM_ERROR_INVALID;
+        }
         int err = 0;
         try {
             std::vector<geopm_request_s> signal_config_vec(num_signal);
@@ -1208,11 +1213,7 @@ extern "C" {
                                                     control_config_vec,
                                                     *server_pid,
                                                     server_key_str);
-            strncpy(server_key, server_key_str.c_str(), key_size);
-            if (server_key[key_size - 1] != '\0') {
-                server_key[key_size - 1] = '\0';
-                err = GEOPM_ERROR_INVALID;
-            }
+            err = copy_string_to_cstr(server_key_str, static_cast<size_t>(key_size), server_key);
         }
         catch (...) {
             err = geopm::exception_handler(std::current_exception());
@@ -1239,16 +1240,14 @@ extern "C" {
                                 size_t result_max,
                                 char *result)
     {
+        if (result == nullptr || result_max == 0) {
+            return GEOPM_ERROR_INVALID;
+        }
         int err = 0;
         try {
             auto format_func = geopm::string_format_type_to_function(format_type);
             const std::string result_cxx = format_func(signal);
-            result[result_max - 1] = '\0';
-            strncpy(result, result_cxx.c_str(), result_max);
-            if (result[result_max - 1] != '\0') {
-                err = GEOPM_ERROR_INVALID;
-                result[result_max - 1] = '\0';
-            }
+            err = copy_string_to_cstr(result_cxx, result_max, result);
         }
         catch (...) {
             err = geopm::exception_handler(std::current_exception());

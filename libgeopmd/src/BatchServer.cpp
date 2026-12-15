@@ -380,7 +380,7 @@ namespace geopm
             if (!is_read && split_line[0] != "write") {
                 throw Exception(err_str, GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
-            geopm_request_s request;
+            geopm_request_s request = {};
             try {
                 request.domain_type = stoi(split_line[2]);
                 request.domain_idx = stoi(split_line[3]);
@@ -391,22 +391,15 @@ namespace geopm
 	    catch(const std::out_of_range &ex) {
                 throw Exception(err_str, GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
+            const size_t name_max = sizeof(request.name);
+            if (split_line[1].size() >= name_max) {
+                throw Exception(err_str, GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+            }
+            std::memcpy(request.name, split_line[1].c_str(), split_line[1].size() + 1);
             if (is_read) {
-                const size_t name_max = sizeof(request.name);
-                request.name[name_max - 1] = '\0';
-                std::strncpy(request.name, split_line[1].c_str(), name_max - 1);
-                if (request.name[name_max - 1] != '\0') {
-                    throw Exception(err_str, GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
-                }
                 signal_config.push_back(std::move(request));
             }
             else {
-                const size_t name_max = sizeof(request.name);
-                request.name[name_max - 1] = '\0';
-                std::strncpy(request.name, split_line[1].c_str(), name_max - 1);
-                if (request.name[name_max - 1] != '\0') {
-                    throw Exception(err_str, GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
-                }
                 control_config.push_back(std::move(request));
             }
         }
