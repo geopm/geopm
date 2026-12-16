@@ -474,7 +474,27 @@ class TestBayesianOptimizer(unittest.TestCase):
         with self.assertRaises(ValueError) as context:
             optimizer.BayesianOptimizer(self.mock_grid, self.mock_evaluator)
 
-        self.assertIn("Only one setting available", str(context.exception))
+        self.assertEqual(
+            "Only one setting available for CPU_FREQUENCY_MAX_CONTROL@package (2000000): "
+            "geopmopt needs at least two settings to optimize, so widen the range of its --sweep.",
+            str(context.exception))
+
+    def test_create_search_space_rejects_any_dimension_with_one_setting(self):
+        """A dimension with one setting is an error even if the others have several."""
+        self.mock_grid.control_name = ['cpu_frequency', 'cpu_uncore_frequency']
+        for settings in (([1000000, 2000000], [2500000]), ([2500000], [1000000, 2000000])):
+            self.mock_grid.get_grid_data.return_value = [
+                {"control": "CPU_FREQUENCY_MAX_CONTROL", "domain": "board",
+                 "domain_idx": 0, "settings": settings[0]},
+                {"control": "CPU_UNCORE_FREQUENCY_MAX_CONTROL", "domain": "board",
+                 "domain_idx": 0, "settings": settings[1]}]
+            with self.subTest(settings=settings):
+                with self.assertRaises(ValueError) as context:
+                    optimizer.BayesianOptimizer(self.mock_grid, self.mock_evaluator)
+                name = ('CPU_UNCORE_FREQUENCY_MAX_CONTROL' if len(settings[1]) == 1
+                        else 'CPU_FREQUENCY_MAX_CONTROL')
+                self.assertIn(f"Only one setting available for {name}@board (2500000)",
+                              str(context.exception))
 
     def test_create_search_space_dimension_mismatch(self):
         """Test search space creation with dimension mismatch."""
