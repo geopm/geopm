@@ -16,7 +16,6 @@ import pandas
 import numpy
 import glob
 import sys
-import subprocess # nosec
 import psutil
 import copy
 try:
@@ -37,10 +36,7 @@ import shutil
 from natsort import natsorted
 from . import __version__
 
-try:
-    _, os.environ['COLUMNS'] = subprocess.check_output(['stty', 'size']).decode().split()
-except subprocess.CalledProcessError:
-    os.environ['COLUMNS'] = "200"
+os.environ['COLUMNS'] = str(shutil.get_terminal_size(fallback=(200, 24)).columns)
 
 pandas.set_option('display.width', int(os.environ['COLUMNS']))
 pandas.set_option('display.max_colwidth', 80)

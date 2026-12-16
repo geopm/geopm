@@ -206,5 +206,28 @@ class TestLauncher(unittest.TestCase):
             mask_value = int(mask, 16)
             self.assertEqual(mask_value & disallowed_cpus, 0, f"CPU mask {mask} does not exclude CPUs 0 and 1 as expected.")
 
+    def test_get_cpuset_cgroup_fallback_on_malformed_entry(self):
+        """Test _get_cpuset skips malformed cgroup content without leaking partial CPUs."""
+        file_contents = {
+            '/proc/self/cpuset': '/job',
+            '/sys/fs/cgroup/cpuset/job/cpuset.effective_cpus': '0,1-2-3',
+            '/sys/fs/cgroup/job/cpuset.cpus.effective': '4-5,8',
+        }
+
+        def fake_open(path, *args, **kwargs):
+            if path not in file_contents:
+                raise FileNotFoundError(path)
+            return mock.mock_open(read_data=file_contents[path])()
+
+        with mock.patch('builtins.open', side_effect=fake_open):
+            self.assertEqual([4, 5, 8], geopmpy.launcher._get_cpuset())
+
+    def test_get_cpuset_fallback_to_topo_on_oserror(self):
+        """Test _get_cpuset falls back to all CPUs when /proc/self/cpuset is unreadable."""
+        with mock.patch('builtins.open', side_effect=OSError('unreadable')), \
+             mock.patch('geopmpy.launcher.topo.num_domain', return_value=4) as mock_num:
+            self.assertEqual([0, 1, 2, 3], geopmpy.launcher._get_cpuset())
+            mock_num.assert_called_once_with(geopmpy.launcher.topo.DOMAIN_CPU)
+
 if __name__ == '__main__':
     unittest.main()
