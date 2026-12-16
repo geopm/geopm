@@ -199,7 +199,7 @@ geopmsession -i sig.conf --control-config best.conf -o /dev/null -- ./bench.sh
 
 ## The applied setting differs from the requested one
 
-Requesting 3.5 GHz and reading back 3.515 GHz is normal when a value is set by
+Requesting 3.515 GHz and reading back 3.5 GHz is normal when a value is set by
 hand: hardware snaps to the nearest supported step. `geopmopt` avoids this for
 `cpu-freq` and `uncore-freq` by rejecting a sweep whose MIN or STEP is off the
 hardware step before anything runs, see

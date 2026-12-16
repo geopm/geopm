@@ -41,9 +41,8 @@ The `cpu-freq` MAX above is `2.4e+09`, the **sticker (base) frequency**, not the
 sweeps to the sticker by default; see
 [Frequencies above the sticker](#frequencies-above-the-sticker-are-not-guaranteed).
 
-The `uncore-freq` MIN above is the core minimum, which older `geopmopt` used as
-the default. Current `geopmopt` reads it from `UNCORE::INITIAL_MIN_FREQ_KHZ`
-(`8e+08` on a Granite Rapids node); see
+The `uncore-freq` MIN above is the core minimum. Current `geopmopt` reads it
+from `UNCORE::INITIAL_MIN_FREQ_KHZ` (`8e+08` on a Granite Rapids node); see
 [Where the bounds come from](#where-the-bounds-come-from).
 
 Never assume a dimension exists. Run `--list-controls` on the machine that will
