@@ -14,7 +14,7 @@ to evaluate different configurations.
 
 import sys
 import os
-import subprocess
+import subprocess # nosec
 import re
 import time
 import math
@@ -1311,7 +1311,7 @@ class BayesianOptimizer:
             schedule = [list(point) for point in itertools.product(
                 *(range(n) for n in self.grid_shape))]
             # Shuffle so that drift over the run does not track the settings.
-            random.Random(random_state).shuffle(schedule)
+            random.Random(random_state).shuffle(schedule)  # nosec
             for coordinate in schedule:
                 objective(coordinate)
             result = None
