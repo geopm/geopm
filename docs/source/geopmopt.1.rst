@@ -178,9 +178,11 @@ Control Parameters
          hardware: min 800 MHz (UNCORE::INITIAL_MIN_FREQ_KHZ), max 2.5 GHz (UNCORE::INITIAL_MAX_FREQ_KHZ), step 100 MHz (CPU_FREQUENCY_STEP)
          closest valid: --sweep uncore-freq@board=800MHz:2.4GHz:800MHz
 
-    If only one setting fits the requested range, the suggestion is labelled as
-    a single-point grid. ``geopmgrid`` accepts it, but ``geopmopt`` needs a
-    wider range to optimize.
+    If the only valid range inside the requested one is a single setting, the
+    ``closest valid`` line says so. ``geopmopt`` needs at least two settings in
+    every dimension and rejects one with ``Only one setting available``, so
+    widen the requested range instead. ``geopmgrid`` accepts a single-point
+    grid.
 
     A hardware limit is read at every instance of its domain, such as every
     package or GPU, and the sweep is checked against the range they have in

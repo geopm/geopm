@@ -1026,7 +1026,10 @@ class BayesianOptimizer:
             if len(settings) == 0:
                 raise ValueError(f"No settings available for {dim['control']}.")
             if len(settings) == 1:
-                raise ValueError(f"Only one setting available for {dim['control']}.")
+                raise ValueError(
+                    f"Only one setting available for {dim['control']}@{dim['domain']} "
+                    f"({settings[0]:.10g}): geopmopt needs at least two settings to "
+                    f"optimize, so widen the range of its --sweep.")
 
             logger.debug(f"Dimension {idx}: {dim['control']}@{dim['domain']}-{dim['domain_idx']} "
                         f"with {len(settings)} settings")
