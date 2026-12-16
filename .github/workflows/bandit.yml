@@ -1,0 +1,201 @@
+#
+#  Copyright (c) 2015 - 2026 Intel Corporation
+#  SPDX-License-Identifier: BSD-3-Clause
+#
+
+name: bandit
+
+on:
+  push:
+    branches: [ dev ]
+  pull_request:
+    branches: [ dev ]
+
+permissions: read-all
+
+concurrency:
+  group: bandit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bandit:
+    name: "bandit"
+    # Runner and Bandit version are pinned so a new release doesn't change the
+    # findings under us.
+    runs-on: ubuntu-26.04
+    env:
+      BANDIT_VERSION: "1.9.4"
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: install bandit
+      run: |
+           python3 -m venv "${RUNNER_TEMP}/bandit-venv"
+           "${RUNNER_TEMP}/bandit-venv/bin/python" -m pip install --no-cache-dir "bandit==${BANDIT_VERSION}"
+           "${RUNNER_TEMP}/bandit-venv/bin/bandit" --version
+    - name: run bandit
+      # Runs all Bandit checks at all severities and confidences. Fails CI on
+      # enforced blacklist checks (B3xx/B4xx) or scan errors; reports all other
+      # checks as non-blocking advisory findings in the job summary.
+      run: |
+           report="${RUNNER_TEMP}/bandit.json"
+           excludes="geopmdpy/test,geopmdpy/integration_test,geopmpy/test,*_pb2.py,*_pb2_grpc.py,*/.svn/*,*/CVS/*,*/.bzr/*,*/.hg/*,*/.git/*,*/__pycache__/*,*/.tox/*,*/.eggs/*,*/*.egg/*"
+           bandit_rc=0
+           "${RUNNER_TEMP}/bandit-venv/bin/bandit" \
+               -r -l -i -f json \
+               -x "${excludes}" \
+               -o "${report}" \
+               geopmdpy geopmpy geopmpy/geopmlaunch || bandit_rc=$?
+           if [[ "${bandit_rc}" -ge 2 ]] || [[ ! -s "${report}" ]]; then
+               echo "::error::Bandit failed to complete scan (exit code ${bandit_rc})"
+               if [[ "${bandit_rc}" -ge 2 ]]; then
+                   exit "${bandit_rc}"
+               fi
+               exit 2
+           fi
+           REPORT_PATH="${report}" python3 - <<'EOF'
+           import collections
+           import json
+           import os
+           import sys
+
+           ENFORCED_CHECKS = frozenset({
+               # Blacklisted calls (B3xx)
+               "B301", "B302", "B303", "B304", "B305", "B306", "B308",
+               "B310", "B311", "B312", "B313", "B314", "B315", "B316",
+               "B317", "B318", "B319", "B321", "B323", "B324",
+               # Blacklisted imports (B4xx)
+               "B401", "B402", "B403", "B404", "B405", "B406", "B407",
+               "B408", "B409", "B411", "B412", "B413",
+           })
+
+           ws = os.path.realpath(os.environ.get("GITHUB_WORKSPACE", os.getcwd()))
+
+           def norm_path(path):
+               full = path if os.path.isabs(path) else os.path.join(ws, path)
+               real = os.path.realpath(full)
+               if real == ws or real.startswith(ws + os.sep):
+                   return os.path.relpath(real, ws).replace(os.sep, "/")
+               return os.path.normpath(full).replace(os.sep, "/")
+
+           def esc_prop(s):
+               return (s.replace("%", "%25").replace("\r", "%0D")
+                        .replace("\n", "%0A").replace(":", "%3A").replace(",", "%2C"))
+
+           def esc_data(s):
+               return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+           with open(os.environ["REPORT_PATH"], encoding="utf-8") as f:
+               data = json.load(f)
+
+           metrics = data.get("metrics", {})
+           totals = metrics.get("_totals", {})
+           scanned_files = sum(1 for k in metrics if k != "_totals")
+           loc = int(totals.get("loc", 0))
+           nosec = int(totals.get("nosec", 0))
+
+           scan_errors = []
+           for err in data.get("errors", []):
+               rel = norm_path(err.get("filename", "")) if err.get("filename") else ""
+               scan_errors.append((rel, err.get("reason", "unknown scan error")))
+
+           enforced = []
+           advisory = []
+           for r in data.get("results", []):
+               rel = norm_path(r.get("filename", ""))
+               lno = int(r.get("line_number", 0))
+               col = int(r.get("col_offset", 0)) + 1
+               tid = r.get("test_id", "bandit")
+               tname = r.get("test_name", "")
+               sev = r.get("issue_severity", "")
+               conf = r.get("issue_confidence", "")
+               msg = r.get("issue_text", "")
+               item = (rel, lno, col, tid, tname, sev, conf, msg)
+               if tid in ENFORCED_CHECKS:
+                   enforced.append(item)
+               else:
+                   advisory.append(item)
+
+           enforced.sort()
+           advisory.sort()
+
+           header_note = (
+               f"Scanned {scanned_files} files ({loc} LOC); "
+               f"{len(scan_errors)} scan errors; "
+               f"{len(enforced)} enforced, {len(advisory)} advisory, "
+               f"{nosec} `# nosec`."
+           )
+           summary_lines = [header_note, ""]
+           log_lines = [header_note, ""]
+
+           if scan_errors:
+               err_block = ["### bandit scan errors", "```"]
+               for rel, reason in scan_errors:
+                   loc_str = f"{rel}: " if rel else ""
+                   err_block.append(f"{loc_str}{reason}")
+               err_block.append("```")
+               log_lines.extend(err_block)
+               summary_lines.extend(err_block)
+
+           sections = [
+               ("enforced blacklist finding", "### bandit enforced blacklist findings by check", enforced),
+               ("advisory finding", "### bandit advisory findings by check (non-blocking)", advisory),
+           ]
+           for label, heading, items in sections:
+               counts = collections.Counter((it[3], it[4]) for it in items)
+               block = [heading, "```"]
+               if counts:
+                   for (tid, tname), cnt in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+                       suffix = f" ({tname})" if tname else ""
+                       block.append(f"{cnt:7d} {tid}{suffix}")
+               else:
+                   block.append("(none)")
+               block.append("```")
+               log_lines.extend(block)
+               summary_lines.extend(block)
+               if items:
+                   plural = "" if len(items) == 1 else "s"
+                   summary_lines.extend([
+                       "<details>",
+                       f"<summary>All {len(items)} {label}{plural}</summary>",
+                       "",
+                       "```",
+                   ])
+                   for rel, lno, col, tid, tname, sev, conf, msg in items:
+                       loc_str = f"{rel}:{lno}:{col}: " if rel else ""
+                       summary_lines.append(f"{loc_str}[{tid}:{tname}] ({sev}/{conf}) {msg}")
+                   summary_lines.extend(["```", "", "</details>"])
+
+           print("\n".join(log_lines))
+
+           # GitHub Actions caps workflow-command annotations at 10 per
+           # severity per step.
+           max_ann = 10
+           error_anns = []
+           for rel, reason in scan_errors:
+               props = [f"file={esc_prop(rel)}"] if rel else []
+               props.append("title=bandit-scan-error")
+               error_anns.append((",".join(props), reason))
+           for rel, lno, col, tid, tname, sev, conf, msg in enforced:
+               props = []
+               if rel:
+                   props.extend([f"file={esc_prop(rel)}", f"line={lno}", f"col={col}"])
+               title = f"{tid}:{tname}" if tname else tid
+               props.append(f"title={esc_prop(title)}")
+               error_anns.append((",".join(props), f"({sev}/{conf}) {msg}"))
+
+           for props_str, msg in error_anns[:max_ann]:
+               print(f"::error {props_str}::{esc_data(msg)}")
+           if len(error_anns) > max_ann:
+               print(
+                   f"::notice::Showing {max_ann} of {len(error_anns)} bandit errors "
+                   f"as annotations; see the job summary for the full list."
+               )
+
+           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+           if summary_path:
+               with open(summary_path, "a", encoding="utf-8") as f:
+                   f.write("\n".join(summary_lines) + "\n")
+
+           if scan_errors or enforced or scanned_files == 0:
+               sys.exit(1)
+           EOF
