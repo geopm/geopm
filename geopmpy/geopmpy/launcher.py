@@ -129,19 +129,21 @@ def _get_cpuset():
                     cpus_content = f.read().strip()
 
                 # Parse CPU ranges and build result list
+                cpus = []
                 for part in cpus_content.split(','):
                     if '-' in part:  # CPU range (e.g., "0-207")
                         start, end = map(int, part.split('-'))
-                        result.extend(range(start, end + 1))
+                        cpus.extend(range(start, end + 1))
                     elif part:  # Single CPU number
-                        result.append(int(part))
+                        cpus.append(int(part))
 
+                result = cpus
                 # If we successfully parsed this path, stop trying others
                 break
-            except Exception:
+            except (OSError, ValueError):
                 # Try next path
                 continue
-    except Exception:
+    except OSError:
         # Fall through to default behavior if we can't read cpuset_path
         pass
 
