@@ -29,7 +29,6 @@ import uuid
 import grp
 import pwd
 import fcntl
-import subprocess # nosec
 import tempfile
 import locale
 from functools import lru_cache
