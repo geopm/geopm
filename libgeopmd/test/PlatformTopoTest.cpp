@@ -1119,3 +1119,46 @@ TEST_F(PlatformTopoTest, create_cache_no_shell_and_env_sanitized)
     unlink(cache_path.c_str());
     unlink(sentinel.c_str());
 }
+
+TEST_F(PlatformTopoTest, create_cache_sigchld_autoreap)
+{
+    spoof_lscpu();
+    const std::string ok_path = "PlatformTopoTest-autoreap-ok";
+    const std::string err_path = "PlatformTopoTest-autoreap-err";
+
+    struct sigaction ign_action = {};
+    ign_action.sa_handler = SIG_IGN;
+    sigemptyset(&ign_action.sa_mask);
+    struct sigaction nocldwait_action = {};
+    nocldwait_action.sa_handler = SIG_DFL;
+    sigemptyset(&nocldwait_action.sa_mask);
+    nocldwait_action.sa_flags = SA_NOCLDWAIT;
+
+    for (const struct sigaction &action : {ign_action, nocldwait_action}) {
+        unlink(ok_path.c_str());
+        unlink(err_path.c_str());
+        MockGPUTopo gpu_topo;
+        EXPECT_CALL(gpu_topo, num_gpu()).WillOnce(Return(0));
+
+        struct sigaction saved_action = {};
+        ASSERT_EQ(0, sigaction(SIGCHLD, &action, &saved_action));
+        setenv("PLATFORM_TOPO_TEST_LSCPU_ERROR", "", 1);
+        EXPECT_NO_THROW(PlatformTopoImp::create_cache(ok_path, gpu_topo));
+        // The failing spoofed lscpu writes nothing, so its output is rejected.
+        setenv("PLATFORM_TOPO_TEST_LSCPU_ERROR", "1", 1);
+        EXPECT_THROW(PlatformTopoImp::create_cache(err_path, gpu_topo), geopm::Exception);
+        struct sigaction after_action = {};
+        ASSERT_EQ(0, sigaction(SIGCHLD, &saved_action, &after_action));
+
+        EXPECT_EQ(action.sa_handler, after_action.sa_handler);
+        EXPECT_EQ(action.sa_flags & SA_NOCLDWAIT, after_action.sa_flags & SA_NOCLDWAIT);
+        EXPECT_TRUE(geopm::string_begins_with(geopm::read_file(ok_path), "Architecture:"));
+        struct stat stat_struct = {};
+        EXPECT_EQ(-1, stat(err_path.c_str(), &stat_struct));
+        for (const auto &file_path : geopm::list_directory_files("./")) {
+            EXPECT_THAT(file_path, Not(StartsWith(err_path)))
+                << "PlatformTopoImp::create_cache leaked a temporary file";
+        }
+    }
+    unlink(ok_path.c_str());
+}
