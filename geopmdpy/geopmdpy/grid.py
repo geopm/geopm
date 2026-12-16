@@ -35,16 +35,8 @@ _MAX_PREFETCH_DISABLE_LEVEL = len(_PREFETCHER_CONTROL_SEQUENCE)
 # sweeps force the "performance" governor to make the requested value stick.
 _GOVERNOR_CONTROL = "CPU_FREQUENCY_GOVERNOR_CONTROL"
 _GOVERNOR_PERFORMANCE = 0
-
-
-class _PositiveSignal(str):
-    """A signal name whose NaN or non-positive reading counts as unavailable.
-
-    As a default range key that is not part of a tuple of fallbacks there is
-    nothing to fall back to, so an unavailable reading is an error that says how
-    to continue, see ControlGrid._get_range().  Such a default is read at every
-    instance of the signal's domain and is the value that is valid on all of them.
-    """
+# A default range signal in this set must read as a positive number, see ControlGrid._get_range().
+_POSITIVE_SIGNALS = {"UNCORE::INITIAL_MIN_FREQ_KHZ"}
 
 
 _CLI_FLAG_TO_CONTROL = {
@@ -57,7 +49,7 @@ _CLI_FLAG_TO_CONTROL = {
     "cpu_uncore_frequency": (
         "CPU_UNCORE_FREQUENCY_MAX_CONTROL",
         # The uncore has its own minimum, which is not the core minimum, so there is no fallback.
-        _PositiveSignal("UNCORE::INITIAL_MIN_FREQ_KHZ"),
+        "UNCORE::INITIAL_MIN_FREQ_KHZ",
         "CPU_UNCORE_FREQUENCY_MAX_CONTROL", # The current limit is read dynamically and used as the maximum value because it reflects the hardware's current configuration.
         "CPU_FREQUENCY_STEP",
     ),
@@ -641,8 +633,8 @@ class ControlGrid:
             float: The requested range value for the specified control.
         Raises:
             RuntimeError: If the value cannot be read.  A default that is a lone
-                _PositiveSignal has no fallback, so the error names the signal and
-                the --sweep that avoids it.
+                signal in _POSITIVE_SIGNALS has no fallback, so the error names the
+                signal and the --sweep that avoids it.
         """
         if control_name not in _CLI_FLAG_TO_CONTROL:
             raise ValueError(f"Control {control_name} is not recognized.")
@@ -655,13 +647,13 @@ class ControlGrid:
             return override['step']
         key = _CLI_FLAG_TO_CONTROL[control_name][index]
         try:
-            if isinstance(key, _PositiveSignal):
+            if key in _POSITIVE_SIGNALS:
                 # The value that is valid on every instance: the highest minimum or lowest maximum
                 readings = _read_instances(key)
                 return max(readings) if index == 1 else min(readings)
             return self._resolve_range_value(key, domain)
         except RuntimeError as err:
-            if not isinstance(key, _PositiveSignal):
+            if key not in _POSITIVE_SIGNALS:
                 raise
             alias = _PREFERRED_ALIAS[control_name]
             name = ("minimum", "maximum", "step")[index - 1]
@@ -692,8 +684,8 @@ class ControlGrid:
             If `key` is a tuple, each element is treated as a candidate key. The method recursively attempts
             to resolve each candidate in order. The first candidate that does not raise a RuntimeError is used,
             and its value is returned. If all candidates fail, the last RuntimeError is raised. If the tuple is empty,
-            a ValueError is raised. A _PositiveSignal candidate also fails if it reads NaN or a value that is not
-            positive.
+            a ValueError is raised. A candidate in _POSITIVE_SIGNALS also fails if it reads NaN or a value that is
+            not positive.
 
         Raises:
             RuntimeError: If all tuple candidates fail with a RuntimeError.
@@ -727,7 +719,7 @@ class ControlGrid:
                 value = pio.read_signal(key, domain, 0)
             except RuntimeError:
                 value = pio.read_signal(key, 0, 0)
-            if isinstance(key, _PositiveSignal) and not (math.isfinite(value) and value > 0):
+            if key in _POSITIVE_SIGNALS and not (math.isfinite(value) and value > 0):
                 raise RuntimeError(f"{key} reads {value}, which is not a usable limit")
             return value, str(key)
         raise TypeError(f"Unsupported range key type: {type(key)}")
