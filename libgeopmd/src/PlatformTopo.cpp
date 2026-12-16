@@ -82,7 +82,13 @@ static int run_lscpu(int out_fd)
     } while (waited == -1 && errno == EINTR);
 
     if (waited == -1) {
-        return errno ? errno : GEOPM_ERROR_RUNTIME;
+        const int wait_err = errno;
+        // Auto-reaping callers get ECHILD only after lscpu exits, so accept non-empty output.
+        struct stat out_stat = {};
+        if (wait_err == ECHILD && fstat(out_fd, &out_stat) == 0 && out_stat.st_size > 0) {
+            return 0;
+        }
+        return wait_err ? wait_err : GEOPM_ERROR_RUNTIME;
     }
     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
         return GEOPM_ERROR_RUNTIME;
