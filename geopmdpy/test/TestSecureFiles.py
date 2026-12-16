@@ -15,6 +15,7 @@ with mock.patch('cffi.FFI.dlopen', return_value=mock.MagicMock()):
     from geopmdpy.system_files import secure_make_dirs
     from geopmdpy.system_files import secure_make_file
     from geopmdpy.system_files import secure_read_file
+    from geopmdpy.system_files import resolve_executable
 
 class TestSecureFiles(unittest.TestCase):
     def setUp(self):
@@ -593,6 +594,79 @@ class TestSecureFiles(unittest.TestCase):
         with open(full_file_path, "r") as file:
             output_contents = file.read()
             self.assertEqual(input_contents, output_contents)
+
+    def test_resolve_executable_invalid_name(self):
+        """Reject empty or path-containing executable names."""
+        for bad_name in ('', '.', '..', '/usr/bin/geopmbatch', '../geopmbatch', 'bin/geopmbatch'):
+            with self.assertRaises(ValueError):
+                resolve_executable(bad_name)
+
+    def test_resolve_executable_prefers_entry_point_and_sibling_sbin(self):
+        """Resolve from entry-point bin/ directory or sibling sbin/ ignoring PATH."""
+        prefix = Path(self._TEMP_DIR.name) / 'prefix'
+        bin_dir = prefix / 'bin'
+        sbin_dir = prefix / 'sbin'
+        decoy_dir = Path(self._TEMP_DIR.name) / 'decoy'
+        for d in (bin_dir, sbin_dir, decoy_dir):
+            d.mkdir(parents=True)
+
+        entry = bin_dir / 'geopmd'
+        entry.write_text('#!/bin/sh\n')
+        entry.chmod(0o755)
+
+        decoy = decoy_dir / 'geopmbatch'
+        decoy.write_text('#!/bin/sh\n')
+        decoy.chmod(0o755)
+
+        # Executable in sibling sbin/ is found even when PATH points to decoy first
+        sbin_exe = sbin_dir / 'geopmbatch'
+        sbin_exe.write_text('#!/bin/sh\n')
+        sbin_exe.chmod(0o755)
+        with mock.patch('sys.argv', [str(entry)]), \
+             mock.patch('geopmdpy.system_files._TRUSTED_BIN_DIRS', ()), \
+             mock.patch.dict(os.environ, {'PATH': str(decoy_dir)}):
+            self.assertEqual(str(sbin_exe), resolve_executable('geopmbatch'))
+
+        # Executable in entry-point bin/ takes precedence over sibling sbin/
+        bin_exe = bin_dir / 'geopmbatch'
+        bin_exe.write_text('#!/bin/sh\n')
+        bin_exe.chmod(0o755)
+        with mock.patch('sys.argv', [str(entry)]), \
+             mock.patch('geopmdpy.system_files._TRUSTED_BIN_DIRS', ()), \
+             mock.patch.dict(os.environ, {'PATH': str(decoy_dir)}):
+            self.assertEqual(str(bin_exe), resolve_executable('geopmbatch'))
+
+    def test_resolve_executable_skips_non_executable_and_ignores_path(self):
+        """Skip non-executable files and directories; raise FileNotFoundError if absent."""
+        trusted = Path(self._TEMP_DIR.name) / 'trusted'
+        fallback = Path(self._TEMP_DIR.name) / 'fallback'
+        decoy_dir = Path(self._TEMP_DIR.name) / 'decoy'
+        for d in (trusted, fallback, decoy_dir):
+            d.mkdir(parents=True)
+
+        # Non-executable file in first trusted dir must be skipped
+        non_exec = trusted / 'geopmd-proxy'
+        non_exec.write_text('#!/bin/sh\n')
+        non_exec.chmod(0o644)
+
+        # Directory with the same name must be skipped
+        (trusted / 'geopmbatch').mkdir()
+
+        # Decoy on PATH must be ignored
+        decoy = decoy_dir / 'geopmd-proxy'
+        decoy.write_text('#!/bin/sh\n')
+        decoy.chmod(0o755)
+
+        valid = fallback / 'geopmd-proxy'
+        valid.write_text('#!/bin/sh\n')
+        valid.chmod(0o755)
+
+        with mock.patch('sys.argv', ['relative-geopmd']), \
+             mock.patch('geopmdpy.system_files._TRUSTED_BIN_DIRS', (str(trusted), str(fallback))), \
+             mock.patch.dict(os.environ, {'PATH': str(decoy_dir)}):
+            self.assertEqual(str(valid), resolve_executable('geopmd-proxy'))
+            with self.assertRaises(FileNotFoundError):
+                resolve_executable('geopmbatch')
 
 if __name__ == '__main__':
     unittest.main()

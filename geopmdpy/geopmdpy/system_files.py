@@ -1484,3 +1484,58 @@ def is_log_request(request):
     if len(request) == 1 and request[0] == '0_LOG_REQUEST':
         return True
     return False
+
+
+_TRUSTED_BIN_DIRS = (
+    '/usr/sbin',
+    '/usr/bin',
+    '/usr/local/sbin',
+    '/usr/local/bin',
+    '/sbin',
+    '/bin',
+)
+
+
+def resolve_executable(name):
+    """Resolve a companion executable without consulting PATH.
+
+    Searches the directory containing the running entry point (and its
+    sibling ``sbin`` or ``bin`` directory when invoked from a ``bin`` or
+    ``sbin`` directory), followed by fixed system binary directories.
+
+    Args:
+        name (str): Bare executable name (no path separators).
+
+    Returns:
+        str: Absolute path to the executable.
+
+    Raises:
+        ValueError: If ``name`` is empty or contains path separators.
+        FileNotFoundError: If no executable matching ``name`` is found.
+
+    """
+    if not name or os.sep in name or (os.altsep and os.altsep in name) or name in ('.', '..'):
+        raise ValueError(f'Invalid executable name: {name!r}')
+
+    search_dirs = []
+    if sys.argv and os.path.isabs(sys.argv[0]):
+        exe_dir = os.path.dirname(os.path.realpath(sys.argv[0]))
+        search_dirs.append(exe_dir)
+        exe_base = os.path.basename(exe_dir)
+        if exe_base == 'bin':
+            search_dirs.append(os.path.join(os.path.dirname(exe_dir), 'sbin'))
+        elif exe_base == 'sbin':
+            search_dirs.append(os.path.join(os.path.dirname(exe_dir), 'bin'))
+    for directory in _TRUSTED_BIN_DIRS:
+        if directory not in search_dirs:
+            search_dirs.append(directory)
+
+    for directory in search_dirs:
+        candidate = os.path.join(directory, name)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+
+    raise FileNotFoundError(
+        f'Executable {name!r} not found in trusted directories: '
+        f'{", ".join(search_dirs)}'
+    )
