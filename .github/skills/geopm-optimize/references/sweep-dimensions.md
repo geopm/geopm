@@ -30,8 +30,8 @@ numerically sane (`max > 0`, `min <= max`, `step > 0`).** Bounds alone are not
 sufficient: `board-power` above shows a plausible-looking `200 … 6000` range
 while being entirely unavailable, because those numbers are hardcoded defaults
 that are printed whether or not the control exists. A resolved domain is not
-sufficient either — `uncore-freq` can report a real domain beside a degenerate
-`max=0`, described under
+sufficient either — `uncore-freq` can report a real domain beside an `n/a`
+bound, described under
 [Where the bounds come from](#where-the-bounds-come-from). On this
 host only `cpu-freq`, `uncore-freq`, `cpu-power`, and `prefetch` can actually
 be swept.
@@ -132,14 +132,16 @@ dimension becomes unusable.
 | `board-power` | 200 W (hardcoded) | 6000 W (hardcoded) | 1 W |
 | `prefetch` | 0 | 4 | 1 |
 
-`uncore-freq`'s minimum is the uncore's own hardware minimum, not the core
-minimum, and it has no fallback. It is read at every package, and the default is
-the highest minimum. If `UNCORE::INITIAL_MIN_FREQ_KHZ` is unavailable at any
-package (the installed libgeopmd does not provide it, or it is not granted) or
-reads 0 there, `--list-controls` prints the minimum as `n/a` and a sweep without
-an explicit `MIN` fails with an error that names the signal. Give `MIN`
-explicitly (`--sweep uncore-freq=MIN:MAX`) to sweep anyway; the range is then
-checked against the hardware limits that can be read.
+A default for `cpu-freq`, `uncore-freq`, or `gpu-freq` is read at every instance
+of its signal's domain, such as every package, and is the value that is valid
+on all of them: the highest minimum, the lowest maximum, and the highest step.
+It has no fallback; in particular `uncore-freq`'s minimum is the uncore's own
+hardware minimum, not the core minimum. If the signal is unavailable at any
+instance (the installed libgeopmd does not provide it, or it is not granted) or
+reads 0 or NaN there, `--list-controls` prints the value as `n/a` and a sweep
+without an explicit value fails with an error that names the signal. Give the
+value explicitly (`--sweep uncore-freq=MIN:MAX`) to sweep anyway; the range is
+then checked against the hardware limits that can be read.
 
 Three consequences worth knowing:
 
@@ -152,8 +154,9 @@ Three consequences worth knowing:
   previously lowered uncore limit narrows the search space. Check with
   `geopmread CPU_UNCORE_FREQUENCY_MAX_CONTROL package 0` if the range looks
   small — and note the reading can be exactly `0` rather than merely small,
-  which makes `min > max` and the dimension completely unusable (`--list-controls`
-  prints it as `min=8e+08 max=0`). A hard zero is a plausible reading on
+  which makes the maximum unusable: `--list-controls` prints it as `n/a`, and a
+  plain `--sweep uncore-freq` fails with an error that names the signal and its
+  reading of 0. A hard zero is a plausible reading on
   hardware that has never had its uncore limit explicitly set, not necessarily
   a sign that a prior GEOPM user lowered it — flag it to a system administrator
   as a possible firmware/BIOS default rather than assuming it is recoverable
