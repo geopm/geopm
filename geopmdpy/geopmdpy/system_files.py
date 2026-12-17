@@ -1366,29 +1366,35 @@ class WriteLock(object):
 
         """
         self._rpc_lock()
-        old_mask = os.umask(0o077)
         try:
-            trial_count = 0
-            while self._fid is None and trial_count < 2:
-                if os.path.exists(self._LOCK_PATH):
-                    # Rename existing file if it is not secure
-                    is_secure_path(self._LOCK_PATH)
-                self._fid = open(self._LOCK_PATH, 'a+')
-                if not is_secure_file(self._LOCK_PATH, self._fid):
-                    # File is insecure and was renamed, try again
-                    self._fid.close()
-                    self._fid = None
-                trial_count += 1
-        finally:
-            os.umask(old_mask)
-        if self._fid == None:
+            old_mask = os.umask(0o077)
+            try:
+                trial_count = 0
+                while self._fid is None and trial_count < 2:
+                    if os.path.exists(self._LOCK_PATH):
+                        # Rename existing file if it is not secure
+                        is_secure_path(self._LOCK_PATH)
+                    self._fid = open(self._LOCK_PATH, 'a+')
+                    if not is_secure_file(self._LOCK_PATH, self._fid):
+                        # File is insecure and was renamed, try again
+                        self._fid.close()
+                        self._fid = None
+                    trial_count += 1
+            finally:
+                os.umask(old_mask)
+            if self._fid == None:
+                raise RuntimeError('Unable to open write lock securely after two tries')
+            # Advisory lock protects against simultaneous multi-process
+            # modifications to the file, although we expect only one geopmd
+            # process using this class.
+            fcntl.lockf(self._fid, fcntl.LOCK_EX)
+            self._fid.seek(0)
+        except BaseException:
+            if self._fid is not None:
+                self._fid.close()
+                self._fid = None
             self._rpc_unlock()
-            raise RuntimeError('Unable to open write lock securely after two tries')
-        # Advisory lock protects against simultaneous multi-process
-        # modifications to the file, although we expect only one geopmd
-        # process using this class.
-        fcntl.lockf(self._fid, fcntl.LOCK_EX)
-        self._fid.seek(0)
+            raise
         return self
 
     def __exit__(self, type, value, traceback):
