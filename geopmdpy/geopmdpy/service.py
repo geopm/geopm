@@ -784,17 +784,21 @@ class PlatformService(object):
 
         For the session associated to the given process, restore the state
         of all controls, which is recorded at the beginning of the session.
+        The session must already be in write mode.
 
         Raises:
             RuntimeError: If client_pid does not have an open session or
-                          if a different client currently has an open
-                          session in write mode
+                          if the session is not in write mode
         """
         if not self._check_client_active(client_pid, 'PlatformRestoreControl'):
             return
-        self._write_mode(client_pid)
-        save_dir = os.path.join(self._RUN_PATH, self._SAVE_DIR)
-        self._pio.restore_control_dir(save_dir)
+        write_pid = self._get_write_pid(client_pid)
+        with system_files.WriteLock(self._RUN_PATH) as lock:
+            lock_pid = lock.try_lock()
+            if lock_pid not in (client_pid, write_pid):
+                raise RuntimeError(f'The PID {client_pid} requested to restore controls, but it does not have a write mode session')
+            save_dir = os.path.join(self._RUN_PATH, self._SAVE_DIR)
+            self._pio.restore_control_dir(save_dir)
 
     def start_profile(self, user, client_pid, profile_name):
         """Begin profiling a user PID
@@ -889,16 +893,18 @@ class PlatformService(object):
             elif lock_pid != client_pid:
                 raise RuntimeError(f'The PID {client_pid} requested control of application profile, but the geopm service already has an application profile controlling client with PID {lock_pid}.  To start a new controller kill {lock_pid} and retry.')
 
-    def _write_mode(self, client_pid):
-        write_pid = client_pid
-        do_open_session = False
+    def _get_write_pid(self, client_pid):
         # If the session leader is an active process then tie the write lock
         # to the session leader, otherwise the write lock is associated with
         # the requesting process.
         client_sid = os.getsid(client_pid)
         if client_sid != client_pid and psutil.pid_exists(client_sid):
-            write_pid = client_sid
-            do_open_session = True
+            return client_sid
+        return client_pid
+
+    def _write_mode(self, client_pid):
+        write_pid = self._get_write_pid(client_pid)
+        do_open_session = write_pid != client_pid
         with system_files.WriteLock(self._RUN_PATH) as lock:
             lock_pid = lock.try_lock()
             if lock_pid is None:

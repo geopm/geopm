@@ -502,25 +502,62 @@ class TestPlatformService(unittest.TestCase):
         mock_pwuid = mock.MagicMock()
         mock_pwuid.pw_name = 'test_user'
         self._mock_write_lock.try_lock.return_value = other_pid
-        err_msg = f'The PID {client_pid} requested write access, but the geopm service already has write mode client with PID or SID of {abs(other_pid)}'
+        err_msg = f'The PID {client_pid} requested to restore controls, but it does not have a write mode session'
         with self.assertRaisesRegex(RuntimeError, err_msg), \
-             mock.patch('geopmdpy.pio.restore_control_dir'), \
+             mock.patch('geopmdpy.pio.restore_control_dir') as mock_restore_control_dir, \
              mock.patch('os.getsid', return_value=client_sid), \
              mock.patch('pwd.getpwuid', return_value=mock_pwuid), \
              mock.patch('psutil.pid_exists', return_value=True):
             self._platform_service.restore_control(client_pid)
+        mock_restore_control_dir.assert_not_called()
+
+    def _hold_write_lock(self, pid):
+        with WriteLock(self._RUN_PATH.name) as lock:
+            lock.try_lock(pid)
+
+    def _get_write_lock(self):
+        with WriteLock(self._RUN_PATH.name) as lock:
+            return lock.try_lock()
+
+    def test_restore_control_no_write_session(self):
+        session_data = self.open_mock_session('')
+        client_pid = session_data['client_pid']
+        err_msg = f'The PID {client_pid} requested to restore controls, but it does not have a write mode session'
+        with self.assertRaisesRegex(RuntimeError, err_msg), \
+             mock.patch('geopmdpy.pio.save_control_dir') as mock_save_control_dir, \
+             mock.patch('geopmdpy.pio.restore_control_dir') as mock_restore_control_dir, \
+             mock.patch('os.getsid', return_value=client_pid):
+            self._platform_service.restore_control(client_pid)
+        mock_save_control_dir.assert_not_called()
+        mock_restore_control_dir.assert_not_called()
+        self.assertIsNone(self._get_write_lock())
+        self.assertIsNone(self._platform_service._write_pid)
 
     def test_restore_control(self):
         session_data = self.open_mock_session('')
         client_pid = session_data['client_pid']
-        self._mock_write_lock.try_lock.return_value = client_pid
-        with mock.patch('geopmdpy.pio.save_control_dir'), \
+        self._hold_write_lock(client_pid)
+        with mock.patch('geopmdpy.pio.save_control_dir') as mock_save_control_dir, \
              mock.patch('os.getsid', return_value=client_pid), \
              mock.patch('geopmdpy.pio.restore_control_dir') as mock_restore_control_dir:
             self._platform_service.restore_control(client_pid)
             save_dir = os.path.join(self._platform_service._RUN_PATH,
                                     self._platform_service._SAVE_DIR)
             mock_restore_control_dir.assert_called_once_with(save_dir)
+            mock_save_control_dir.assert_not_called()
+
+    def test_restore_control_session_leader(self):
+        client_pid = 999
+        client_sid = 333
+        self.open_mock_session('', client_pid)
+        self._hold_write_lock(client_sid)
+        with mock.patch('geopmdpy.pio.restore_control_dir') as mock_restore_control_dir, \
+             mock.patch('os.getsid', return_value=client_sid), \
+             mock.patch('psutil.pid_exists', return_value=True):
+            self._platform_service.restore_control(client_pid)
+        save_dir = os.path.join(self._platform_service._RUN_PATH,
+                                self._platform_service._SAVE_DIR)
+        mock_restore_control_dir.assert_called_once_with(save_dir)
 
     def test_get_cache(self):
         topo = mock.MagicMock()
