@@ -352,11 +352,10 @@ else
         # A dimension is usable only when the platform resolved a native domain
         # and reported real, numerically sane bounds.  Bounds alone are not
         # enough: unavailable power dimensions still print hardcoded defaults
-        # next to an n/a domain, and a never-tuned uncore control can
-        # auto-detect its max bound from the control's current value, which
-        # reads 0 on such a host.  A non-positive step is equally unusable:
-        # ControlGrid.get_dimension_grid() rejects it outright.  See
-        # references/sweep-dimensions.md.
+        # next to an n/a domain.  A frequency default that reads 0, as the max
+        # of a never-tuned uncore control does, prints as n/a.  A non-positive
+        # step is equally unusable: ControlGrid.get_dimension_grid() rejects it
+        # outright.  See references/sweep-dimensions.md.
         usable=$(printf '%s\n' "$opt_out" | awk 'NR>1 && NF>=6 && $2!="n/a" && $4!="n/a" && $5!="n/a" && $6!="n/a" && ($5+0)>0 && ($4+0)<=($5+0) && ($6+0)>0 {print $1}')
         usable_count=$(printf '%s' "$usable" | grep -c . || true)
         if (( usable_count > 0 )); then
@@ -404,27 +403,31 @@ else
             fi
         else
             say "${FAIL_MARK} no sweep dimension has usable bounds"
-            # Three distinct failures reach here.  Only a row with every bound
-            # present yet numerically degenerate (e.g. uncore-freq's max=0) is
-            # a platform configuration problem; an n/a bound is usually a
-            # missing bounds-signal grant, which an administrator can fix.
+            # Three distinct failures reach here.  A row with every bound
+            # present yet numerically degenerate is a platform configuration
+            # problem; an n/a bound is usually a missing bounds-signal grant,
+            # which an administrator can fix, but it is also how a default
+            # that reads 0 prints, as the max of a never-tuned uncore control
+            # does.
             bad_bounds_count=$(printf '%s\n' "$opt_out" \
                 | awk 'NR>1 && NF>=6 && $2!="n/a" && $4!="n/a" && $5!="n/a" && $6!="n/a" && !(($5+0)>0 && ($4+0)<=($5+0) && ($6+0)>0)' | grep -c . || true)
             resolved_count=$(printf '%s\n' "$opt_out" | awk 'NR>1 && NF>=6 && $2!="n/a"' | grep -c . || true)
             if (( bad_bounds_count > 0 )); then
                 fail "geopmopt runs and ${bad_bounds_count} dimension(s) report complete but
        invalid bounds (max<=0, min>max, or step<=0) -- see --list-controls.
-       That subset is a platform configuration issue (a control that was
-       never explicitly tuned), not a hardware or access-list limitation.
-       See references/sweep-dimensions.md."
+       That subset is a platform configuration issue, not a hardware or
+       access-list limitation.  See references/sweep-dimensions.md."
             elif (( resolved_count > 0 )); then
                 fail "geopmopt runs and ${resolved_count} dimension(s) have a resolved domain,
        but at least one of their min/max/step bounds is n/a, so there is
        nothing to search.  The bounds signals are usually the missing piece
        (cpu-freq needs CPU_FREQUENCY_MIN_AVAIL, CPU_FREQUENCY_STICKER -- which
        grid.py uses as the default maximum, not CPU_FREQUENCY_MAX_AVAIL -- and
-       CPU_FREQUENCY_STEP); an administrator can grant them.  See
-       references/access-lists.md."
+       CPU_FREQUENCY_STEP; uncore-freq needs UNCORE::INITIAL_MIN_FREQ_KHZ for
+       its default minimum); an administrator can grant them.  A bound is also
+       n/a when its signal reads 0, as uncore-freq's max does where the control
+       was never tuned: 'geopmopt --sweep uncore-freq' names the signal, and an
+       administrator has to set a sane limit.  See references/access-lists.md."
             else
                 fail "geopmopt runs but every dimension reports n/a bounds, so there is
        nothing to search.  The platform may not expose the frequency and

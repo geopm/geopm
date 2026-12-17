@@ -66,7 +66,8 @@ PREFETCH_CONTROLS=(
 # a *signal*, including the two controls it reads back as a bound
 # (CPU_UNCORE_FREQUENCY_MAX_CONTROL, GPU_POWER_LIMIT_CONTROL).  Without them a
 # freshly granted control still reports n/a bounds and the dimension is
-# unusable.  Unsupported names are dropped by the filtering below.
+# unusable.  UNCORE::INITIAL_MIN_FREQ_KHZ is uncore-freq's default minimum, with
+# no fallback.  Unsupported names are dropped by the filtering below.
 DEFAULT_SIGNALS=(
     TIME
     CPU_POWER
@@ -77,6 +78,8 @@ DEFAULT_SIGNALS=(
     CPU_FREQUENCY_STICKER
     CPU_FREQUENCY_STEP
     CPU_UNCORE_FREQUENCY_MAX_CONTROL
+    UNCORE::INITIAL_MIN_FREQ_KHZ
+    UNCORE::INITIAL_MAX_FREQ_KHZ
     CPU_POWER_LIMIT_DEFAULT
     CPU_POWER_MIN_AVAIL
     CPU_POWER_MAX_AVAIL

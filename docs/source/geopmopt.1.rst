@@ -163,6 +163,49 @@ Control Parameters
     ``prefetch`` control takes non-negative integer levels and rejects unit
     suffixes.
 
+    The range of a frequency control (``cpu-freq``, ``uncore-freq``, and
+    ``gpu-freq``) is checked against the hardware before anything runs.
+    ``STEP`` must be a whole multiple of the hardware step, ``MIN`` and ``MAX``
+    must lie inside the hardware range and on the hardware step grid, and
+    ``MAX - MIN`` must divide evenly by ``STEP``. A sweep that fails is rejected
+    with every problem found, the hardware minimum, maximum, and step, and a
+    valid ``--sweep`` that stays inside the requested range:
+
+    .. code-block:: text
+
+       Error: --sweep uncore-freq@board=800MHz:2.5GHz:850MHz cannot be applied exactly:
+         step 850 MHz is not a multiple of the native step 100 MHz
+         hardware: min 800 MHz (UNCORE::INITIAL_MIN_FREQ_KHZ), max 2.5 GHz (UNCORE::INITIAL_MAX_FREQ_KHZ), step 100 MHz (CPU_FREQUENCY_STEP)
+         closest valid: --sweep uncore-freq@board=800MHz:2.4GHz:800MHz
+
+    If the only valid range inside the requested one is a single setting, the
+    ``closest valid`` line says so. ``geopmopt`` needs at least two settings in
+    every dimension and rejects one with ``Only one setting available``, so
+    widen the requested range instead. ``geopmgrid`` accepts a single-point
+    grid.
+
+    A hardware limit is read at every instance of its domain, such as every
+    package or GPU, and the sweep is checked against the range they have in
+    common: the highest minimum and the lowest maximum. An instance whose limit
+    cannot be read, or reads 0 or NaN, is left out with a warning that names the
+    signal, and the readable instances are still checked.
+
+    The ``gpu-freq`` step is only the average spacing of the driver's supported
+    clocks, so a step or minimum that is off it produces a warning instead of an
+    error. A hardware limit that cannot be read at any instance is skipped with
+    a warning.
+
+    A default ``MIN``, ``MAX``, or ``STEP`` that ``--sweep`` does not give is
+    read at every instance of its signal's domain, such as every package or GPU,
+    and is the value that is valid on all of them: the highest ``MIN``, the
+    lowest ``MAX``, and the highest ``STEP``. It has no fallback. If it cannot
+    be read, or reads 0 or NaN, at any instance, the sweep is an error that
+    names the signal and shows how to give the value explicitly, and
+    ``--list-controls`` shows it as ``n/a``. The ``STEP`` of a range of one
+    value is not read. For example, the default ``MIN`` of ``uncore-freq`` is
+    ``UNCORE::INITIAL_MIN_FREQ_KHZ``, the uncore's own minimum, and the core
+    minimum is not a fallback.
+
     .. note::
 
        For a ``cpu-freq`` sweep the auto-detected maximum is

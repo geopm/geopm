@@ -53,7 +53,14 @@ Options:
                     the campaign overrides the default range with its own
                     --sweep DIM=MIN:MAX:STEP; the baseline then caps at that
                     range's MAX instead of the auto-detected default, so it
-                    stays inside the campaign's search space.
+                    stays inside the campaign's search space.  A MIN or STEP
+                    given there also replaces its auto-detected default, so a
+                    campaign range can be baselined where the default cannot
+                    be read (for example UNCORE::INITIAL_MIN_FREQ_KHZ for
+                    uncore-freq).  A frequency MIN or any MAX below the
+                    auto-detected minimum is rejected, since no campaign could
+                    use it, and an unreadable minimum is not checked.  Any
+                    field may be left empty to keep its default.
                     prefetch/prefetch-disable is NOT supported here: geopmopt
                     expands it into four ordered MSR prefetcher-disable
                     controls rather than one value.  This helper leaves the
@@ -192,20 +199,31 @@ if (( ${#DIMENSIONS[@]} )); then
         return 1
     }
 
+    # A minimum that is not a positive number, such as a NaN read from GPUs that differ, is unknown
+    is_below() { awk -v v="$1" -v mn="$2" 'BEGIN{exit !(mn+0 > 0 && v+0 < mn+0)}' 2>/dev/null; }
+
     seen_dims=""
     for raw_dim in "${DIMENSIONS[@]}"; do
         # An optional =REF or =MIN:MAX:STEP suffix pins the reference to the
         # campaign's actual range instead of the auto-detected default.
         ref_override=""
+        range_min=""
+        range_step=""
         DIMENSION="$raw_dim"
         if [[ $raw_dim == *=* ]]; then
             DIMENSION="${raw_dim%%=*}"
             ref_override="${raw_dim#*=}"
             # MIN:MAX:STEP -> the baseline caps at MAX, the top of the sweep.
-            [[ $ref_override == *:* ]] && ref_override=$(printf '%s' "$ref_override" | cut -d: -f2)
-            if ! awk -v v="$ref_override" 'BEGIN{exit !(v+0==v && v+0>0)}' 2>/dev/null; then
+            [[ $ref_override == *:* ]] && IFS=: read -r range_min ref_override range_step <<< "$ref_override"
+            bad_range=0
+            for field in "$range_min" "$ref_override" "$range_step"; do
+                [[ -n $field ]] && ! awk -v v="$field" 'BEGIN{exit !(v+0==v && v+0>0)}' 2>/dev/null \
+                    && bad_range=1
+            done
+            if [[ -z $range_min$ref_override$range_step ]] || (( bad_range )); then
                 echo "geopm-check-workload.sh: '$raw_dim' reference must be a positive number" >&2
-                echo "  in raw units (no GHz/W suffix); MIN:MAX:STEP is also accepted." >&2
+                echo "  in raw units (no GHz/W suffix); MIN:MAX:STEP is also accepted, with any" >&2
+                echo "  field left empty to keep its default." >&2
                 exit 2
             fi
         fi
@@ -256,7 +274,12 @@ if (( ${#DIMENSIONS[@]} )); then
                 ctl_step=$(read_bound CPU_FREQUENCY_STEP) ;;
             uncore-freq)
                 CONTROL=CPU_UNCORE_FREQUENCY_MAX_CONTROL
-                ctl_min=$(read_bound CPU_FREQUENCY_MIN_AVAIL)
+                # The uncore's own minimum.  ControlGrid has no fallback to the
+                # core minimum: an unreadable or non-positive reading leaves the
+                # default range unusable, which the unresolved-bounds check below
+                # reports.
+                ctl_min=$(read_bound UNCORE::INITIAL_MIN_FREQ_KHZ)
+                awk -v v="${ctl_min:-}" 'BEGIN{exit !(v+0 > 0)}' 2>/dev/null || ctl_min=
                 ctl_max=$(read_bound CPU_UNCORE_FREQUENCY_MAX_CONTROL)
                 ctl_step=$(read_bound CPU_FREQUENCY_STEP) ;;
             cpu-power)
@@ -283,9 +306,34 @@ if (( ${#DIMENSIONS[@]} )); then
                exit 2 ;;
         esac
 
+        # ControlGrid rejects a frequency range below the hardware minimum, so a value
+        # given with the dimension is checked against it before it replaces the default.
+        # A minimum that cannot be read is not checked.
+        below=""
+        [[ $DIMENSION == *-freq && -n $range_min ]] && is_below "$range_min" "${ctl_min:-}" \
+            && below="minimum ${range_min}"
+        [[ -z $below && -n $ref_override ]] && is_below "$ref_override" "${ctl_min:-}" \
+            && below="reference ${ref_override}"
+        if [[ -n $below ]]; then
+            echo "geopm-check-workload.sh: '$DIMENSION' ${below} is below the" >&2
+            echo "  platform minimum ${ctl_min}, so no campaign could use it.  See --list-controls." >&2
+            exit 2
+        fi
+
+        # A value given with the dimension replaces its default, as in grid.py, which
+        # does not read the default signal of a value that --sweep supplies.
+        [[ -n $range_min ]] && ctl_min=$range_min
+        [[ -n $range_step ]] && ctl_step=$range_step
+        [[ -n $ref_override ]] && ctl_max=$ref_override
+
         if [[ -z ${ctl_min:-} || -z ${ctl_max:-} || -z ${ctl_step:-} ]]; then
             echo "geopm-check-workload.sh: could not resolve '$DIMENSION' bounds at ${BASELINE_DOMAIN}." >&2
             echo "  The bounds signals are probably not granted; see the geopm-install skill." >&2
+            if [[ $DIMENSION == uncore-freq ]]; then
+                echo "  uncore-freq's default minimum is UNCORE::INITIAL_MIN_FREQ_KHZ, with no" >&2
+                echo "  fallback: the installed libgeopmd must provide it and it must be granted," >&2
+                echo "  or give the minimum with --dimension uncore-freq=MIN:MAX:STEP." >&2
+            fi
             exit 2
         fi
         # A never-tuned uncore control resolves its max from the control's
@@ -318,17 +366,6 @@ if (( ${#DIMENSIONS[@]} )); then
                 echo "  cpu-freq cannot be swept as the campaign would.  Choose another dimension." >&2
                 exit 2
             fi
-        fi
-
-        # An explicit campaign range overrides the auto-detected reference, but
-        # must still be a real setting on this platform.
-        if [[ -n $ref_override ]]; then
-            if awk -v r="$ref_override" -v mn="$ctl_min" 'BEGIN{exit !(r < mn)}' 2>/dev/null; then
-                echo "geopm-check-workload.sh: '$DIMENSION' reference ${ref_override} is below the" >&2
-                echo "  platform minimum ${ctl_min}, so no campaign could use it.  See --list-controls." >&2
-                exit 2
-            fi
-            ref=$ref_override
         fi
 
         CTL_LINES+=("$(printf '%s %s 0 %s' "$CONTROL" "$BASELINE_DOMAIN" "$ref")")

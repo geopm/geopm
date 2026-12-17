@@ -82,10 +82,10 @@ echo
 # A dimension is usable only when its native domain resolved and its bounds
 # are numerically sane.  Unavailable power dimensions still print hardcoded
 # default bounds next to an n/a domain, so an n/a check alone would give a
-# false positive; a never-tuned uncore control can also auto-detect its max
-# bound from the control's current value, which reads 0 on such a host, so a
-# numeric max>0 and min<=max check is needed too.  A non-positive step is
-# equally unusable: ControlGrid.get_dimension_grid() rejects it outright.  See
+# false positive, and a numeric max>0 and min<=max check is needed too.  A
+# frequency default that reads 0, as the max of a never-tuned uncore control
+# does, prints as n/a.  A non-positive step is equally unusable:
+# ControlGrid.get_dimension_grid() rejects it outright.  See
 # references/sweep-dimensions.md for the uncore-freq max=0 case.
 usable=$(printf '%s\n' "$controls_out" \
     | awk 'NR>1 && NF>=6 && $2!="n/a" && $4!="n/a" && $5!="n/a" && $6!="n/a" && ($5+0)>0 && ($4+0)<=($5+0) && ($6+0)>0 {print $1}')
@@ -205,7 +205,7 @@ if [[ -n $unusable ]]; then
             board-power)
                 reason="platform exposes no board-level power limit" ;;
             uncore-freq)
-                reason="uncore control unavailable, its bounds signals are not granted, or its max resolved to a degenerate 0 (never tuned on this platform)" ;;
+                reason="uncore control unavailable, its bounds signals are not granted, its max resolved to a degenerate 0 (never tuned on this platform), or UNCORE::INITIAL_MIN_FREQ_KHZ (its default minimum, no fallback) is unreadable" ;;
             cpu-power)
                 reason="RAPL package power limit unavailable, or bounds signals not granted" ;;
             cpu-freq)
@@ -232,9 +232,10 @@ fi
 
 if (( usable_count == 0 )); then
     # Four distinct failures reach here.  Only a row with every bound present
-    # yet numerically degenerate (e.g. uncore-freq's max=0) is a platform
-    # configuration problem; an n/a bound is an availability/access problem and
-    # must fall through to the access-list diagnosis below instead.
+    # yet numerically degenerate is a platform configuration problem; an n/a
+    # bound is an availability/access problem, or a default that reads 0 (as
+    # the max of a never-tuned uncore control does), and must fall through to
+    # the access-list diagnosis below instead.
     bad_bounds=$(printf '%s\n' "$controls_out" \
         | awk 'NR>1 && NF>=6 && $2!="n/a" && $4!="n/a" && $5!="n/a" && $6!="n/a" && !(($5+0)>0 && ($4+0)<=($5+0) && ($6+0)>0) {print $1}')
     bad_bounds_count=$(printf '%s' "$bad_bounds" | grep -c . || true)
@@ -252,9 +253,8 @@ MSG
 
 ${bad_bounds_count} dimension(s) report a resolved domain and complete bounds
 that are nonetheless invalid (max<=0, min>max, or step<=0) -- see the table
-above.  That subset is a platform configuration issue (a control that was
-never explicitly tuned), not a hardware or access-list limitation.  See
-references/sweep-dimensions.md.
+above.  That subset is a platform configuration issue, not a hardware or
+access-list limitation.  See references/sweep-dimensions.md.
 MSG
     elif (( resolved_count > 0 )); then
         cat <<MSG
@@ -262,7 +262,9 @@ MSG
 ${resolved_count} dimension(s) have a resolved domain, but at least one of
 their min/max/step bounds is n/a, so geopmopt has no search space.  The
 bounds signals are usually the missing piece -- see the access-list
-diagnosis below and the geopm-install skill.
+diagnosis below and the geopm-install skill.  A bound is also n/a when its
+signal reads 0, as uncore-freq's max does where the control was never tuned;
+'geopmopt --sweep uncore-freq' names the signal.
 MSG
     else
         cat <<'MSG'
