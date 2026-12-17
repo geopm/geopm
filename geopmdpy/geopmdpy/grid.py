@@ -44,7 +44,6 @@ _CLI_FLAG_TO_CONTROL = {
     ),
     "cpu_uncore_frequency": (
         "CPU_UNCORE_FREQUENCY_MAX_CONTROL",
-        # The uncore has its own minimum, which is not the core minimum, so there is no fallback.
         "UNCORE::INITIAL_MIN_FREQ_KHZ",
         "CPU_UNCORE_FREQUENCY_MAX_CONTROL", # The current limit is read dynamically and used as the maximum value because it reflects the hardware's current configuration.
         "CPU_FREQUENCY_STEP",
