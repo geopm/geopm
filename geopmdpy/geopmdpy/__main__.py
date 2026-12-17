@@ -21,12 +21,14 @@ TOPO_CACHE_PATH = os.path.join(system_files.GEOPM_SERVICE_RUN_PATH, 'geopm-topo-
 _bus = None
 _loop = None
 _service = None
+_signum = None
 
 def term_handler(signum, frame):
-    if signum == SIGTERM:
-        stop()
-    if signum == SIGINT:
-        pause()
+    # Only quit the loop here: the signal may interrupt a DBus method call
+    global _signum
+    _signum = signum
+    if _loop is not None:
+        _loop.quit()
 
 def stop():
     pause()
@@ -61,7 +63,10 @@ def main_dbus():
             _service = service.GEOPMService()
             _bus.publish_object("/io/github/geopm", _service)
             _bus.register_service("io.github.geopm")
-            _loop.run()
+            if _signum is None:
+                _loop.run()
+            if _signum == SIGTERM:
+                stop()
         finally:
             pause()
 
