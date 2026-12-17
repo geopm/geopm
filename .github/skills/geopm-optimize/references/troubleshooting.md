@@ -66,15 +66,17 @@ A dimension is usable only when its **domain** is not `n/a` *and* its bounds
 are numerically sane (`max>0`, `min<=max`, `step>0`). Bounds alone are not
 enough — unavailable power dimensions print hardcoded defaults next to an
 `n/a` domain, as `board-power` does above — but a resolved domain is not
-sufficient either: `uncore-freq` can report a real domain with a degenerate
-`max=0` bound, auto-detected from a control that was never explicitly tuned
-on this platform. `geopm-probe-controls.sh` rejects both cases the same way.
+sufficient either: `uncore-freq` can report a real domain with an `n/a` MAX,
+auto-detected from a control that was never explicitly tuned on this platform
+and so reads 0. `geopm-probe-controls.sh` rejects both cases the same way.
 
-`uncore-freq` also shows `n/a` for its MIN, and a plain `--sweep uncore-freq`
-fails, when `UNCORE::INITIAL_MIN_FREQ_KHZ` cannot be read: the installed
-libgeopmd does not provide it, or it is not granted. There is no fallback to the
-core minimum. Check with `geopmread UNCORE::INITIAL_MIN_FREQ_KHZ board 0`, or
-give the minimum explicitly (`--sweep uncore-freq@board=MIN:MAX`).
+A frequency dimension shows `n/a` for a default, and a plain `--sweep` fails,
+when the signal it comes from cannot be read at every instance or reads 0. For
+`uncore-freq`'s MIN that signal is `UNCORE::INITIAL_MIN_FREQ_KHZ`: the installed
+libgeopmd does not provide it, or it is not granted, and there is no fallback to
+the core minimum. Check with the `geopmread` command in the error, for example
+`geopmread UNCORE::INITIAL_MIN_FREQ_KHZ board 0`, or give the value explicitly
+(`--sweep uncore-freq@board=MIN:MAX`).
 
 ```bash
 ./scripts/geopm-probe-controls.sh --venv ~/geopm-venv
