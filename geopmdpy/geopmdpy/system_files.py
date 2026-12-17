@@ -1137,11 +1137,19 @@ class AccessLists(object):
         Raises:
             RuntimeError: The group name is not valid on the system.
 
+            ValueError: The group is not a non-negative integer.
+
         """
         if group is None or group == '':
             path_name = GEOPM_SERVICE_DEFAULT_ACCESS
         else:
-            path_name = str(group)
+            try:
+                gid = int(group)
+            except ValueError:
+                raise ValueError(f'Group ID is not an integer: group = "{group}"')
+            if gid < 0:
+                raise ValueError(f'Group ID is negative: group = "{group}"')
+            path_name = str(gid)
         group_dir = os.path.join(self._CONFIG_PATH, path_name)
         if os.path.isdir(group_dir):
             group = self._validate_group(group)

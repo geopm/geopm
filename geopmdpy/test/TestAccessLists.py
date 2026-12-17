@@ -169,6 +169,17 @@ default
         self.assertEqual([], signals)
         self.assertEqual([], controls)
 
+    def test_get_group_access_invalid(self):
+        for group in ['..', '../1234', '/tmp', '1234/..', 'GEOPM_TEST_INVALID_GROUP_NAME']:
+            with mock.patch('os.path.isdir') as mock_isdir, \
+                 self.assertRaisesRegex(ValueError, 'Group ID is not an integer'):
+                self._access_lists.get_group_access(group)
+            mock_isdir.assert_not_called()
+        with mock.patch('os.path.isdir') as mock_isdir, \
+             self.assertRaisesRegex(ValueError, 'Group ID is negative'):
+            self._access_lists.get_group_access('-1')
+        mock_isdir.assert_not_called()
+
     def test_get_group_access_default(self):
         default_dir = os.path.join(self._CONFIG_PATH.name, '0.DEFAULT_ACCESS')
         signal_file = os.path.join(default_dir, 'allowed_signals')
