@@ -50,9 +50,13 @@ namespace geopm
         std::ostringstream id;
         id << getuid() << "," << getpid();
         m_session_key = id.str();
+        grpc::ChannelArguments args;
+        // geopmd-proxy rejects the socket path that newer gRPC sends as :authority.
+        args.SetString(GRPC_ARG_DEFAULT_AUTHORITY, "localhost");
         m_client = std::make_shared<GEOPMPackage::GEOPMService::Stub>(
-                   grpc::CreateChannel(m_grpc_socket,
-                                       grpc::experimental::LocalCredentials(UDS)));
+                   grpc::CreateCustomChannel(m_grpc_socket,
+                                             grpc::experimental::LocalCredentials(UDS),
+                                             args));
         try {
             platform_open_session();
         }

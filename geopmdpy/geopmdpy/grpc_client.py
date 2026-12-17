@@ -16,7 +16,9 @@ class GRPCClient:
             address (str): The path to the gRPC UDS (default: /run/geopm/grpc.sock).
         """
         credentials = grpc.local_channel_credentials(grpc.LocalConnectionType.UDS)
-        self.channel = grpc.secure_channel(f'unix://{address}', credentials)
+        # geopmd-proxy rejects the socket path that newer gRPC sends as :authority.
+        options = [('grpc.default_authority', 'localhost')]
+        self.channel = grpc.secure_channel(f'unix://{address}', credentials, options)
         self.stub = geopm_service_pb2_grpc.GEOPMServiceStub(self.channel)
 
     def PlatformGetGroupAccess(self, group):
