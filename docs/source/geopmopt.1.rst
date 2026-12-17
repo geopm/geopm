@@ -184,11 +184,13 @@ Control Parameters
     widen the requested range instead. ``geopmgrid`` accepts a single-point
     grid.
 
-    A hardware limit is read at every instance of its domain, such as every
-    package or GPU, and the sweep is checked against the range they have in
-    common: the highest minimum and the lowest maximum. An instance whose limit
-    cannot be read, or reads 0 or NaN, is left out with a warning that names the
-    signal, and the readable instances are still checked.
+    A hardware limit is read at the instances of its own domain, such as
+    packages or GPUs, that belong to the swept domain instance: every instance
+    for ``board``, and only its own GPU for each dimension of ``gpu``. The
+    sweep is checked against the range the instances have in common: the
+    highest minimum and the lowest maximum. An instance whose limit cannot be
+    read, or reads 0 or NaN, is left out with a warning that names the signal,
+    and the readable instances are still checked.
 
     The ``gpu-freq`` step is only the average spacing of the driver's supported
     clocks, so a step or minimum that is off it produces a warning instead of an
@@ -196,11 +198,13 @@ Control Parameters
     a warning.
 
     A default ``MIN``, ``MAX``, or ``STEP`` that ``--sweep`` does not give is
-    read at every instance of its signal's domain, such as every package or GPU,
-    and is the value that is valid on all of them: the highest ``MIN``, the
-    lowest ``MAX``, and the highest ``STEP``. It has no fallback. If it cannot
-    be read, or reads 0 or NaN, at any instance, the sweep is an error that
-    names the signal and shows how to give the value explicitly, and
+    read at the same instances and is the value that is valid on all of them:
+    the highest ``MIN``, the lowest ``MAX``, and the highest ``STEP``. A
+    ``gpu-freq@gpu`` sweep therefore gives each GPU the defaults of its own
+    range even if the GPUs differ, and ``--list-controls`` shows the values that
+    are valid on every instance. A default has no fallback. If it cannot be
+    read, or reads 0 or NaN, at an instance, the sweep is an error that names
+    the signal and the instance and shows how to give the value explicitly, and
     ``--list-controls`` shows it as ``n/a``. The ``STEP`` of a range of one
     value is not read. For example, the default ``MIN`` of ``uncore-freq`` is
     ``UNCORE::INITIAL_MIN_FREQ_KHZ``, the uncore's own minimum, and the core

@@ -457,25 +457,26 @@ def _closest_valid_range(minimum: float, maximum: float, step: float,
         last = first + _floor_count(span / new_step) * new_step
     return first, last, new_step
 
-def _read_instance(signal: str, domain_type: int, idx: int) -> float:
-    """Read one instance of a hardware limit, which must be a positive number."""
-    value = pio.read_signal(signal, domain_type, idx)
-    if not (math.isfinite(value) and value > 0):
-        raise RuntimeError(f"{signal} reads {value}, which is not a usable limit")
-    return value
+def _native_instances(signal_domain: int, domain: Union[int, str], domain_idx: Optional[int]) -> List[int]:
+    """List the instances of a signal's own domain that belong to one instance of a domain.
 
-def _read_instances(signal: str) -> List[float]:
-    """Read a hardware limit at every instance of its own domain.
-
-    Raises:
-        RuntimeError: If the signal cannot be read at an instance, or reads NaN or a value that
-            is not positive there.
+    Args:
+        signal_domain: The domain that the signal is read in.
+        domain: The domain of a sweep dimension.
+        domain_idx: The instance of domain, or None for every instance of the signal's domain.
+    Returns:
+        The instances nested in the instance of domain.  If the signal's domain holds domain,
+        the one instance that holds the instance of domain.
     """
-    domain_type = pio.signal_domain_type(signal)
-    count = topo.num_domain(domain_type)
-    if count == 0:
-        raise RuntimeError(f"{signal} has no instances")
-    return [_read_instance(signal, domain_type, idx) for idx in range(count)]
+    if domain_idx is None:
+        return list(range(topo.num_domain(signal_domain)))
+    if topo.domain_name(signal_domain) == topo.domain_name(domain):
+        return [domain_idx]
+    try:
+        return topo.domain_nested(signal_domain, domain, domain_idx)
+    except RuntimeError:
+        return [idx for idx in range(topo.num_domain(signal_domain))
+                if domain_idx in topo.domain_nested(domain, signal_domain, idx)]
 
 class ControlGrid:
     """
@@ -503,6 +504,8 @@ class ControlGrid:
         self.list_controls = False
         self.parser = self._create_parser()
         self.do_write = False
+        # Warnings that were logged, so that dimensions with the same one log it only once
+        self._warned = set()
 
         args = self.parser.parse_args(argv)
         self.range_overrides = {}
@@ -594,44 +597,56 @@ class ControlGrid:
             self.domain_idx.append(domain_idx)
         return len(self.control_name) - 1
 
-    def get_minimum(self, control_name: str, domain: str) -> float:
+    def get_minimum(self, control_name: str, domain: str, domain_idx: Optional[int] = None) -> float:
         """Get the minimum value for a control parameter.
         Args:
             control_name (str): Name of the control to query.
             domain (str): Name of domain where the control applies.
+            domain_idx (int, optional): Index of the instance of domain that the value is
+                for.  By default it is for every instance, see _get_range().
         Returns:
             float: Minimum value for the specified control.
         """
-        return self._get_range(control_name, domain, 1)
+        return self._get_range(control_name, domain, 1, domain_idx)
 
-    def get_maximum(self, control_name: str, domain: str) -> float:
+    def get_maximum(self, control_name: str, domain: str, domain_idx: Optional[int] = None) -> float:
         """Get the maximum value for a control parameter.
         Args:
             control_name (str): Name of the control to query.
             domain (str): Name of domain where the control applies.
+            domain_idx (int, optional): Index of the instance of domain that the value is
+                for.  By default it is for every instance, see _get_range().
         Returns:
             float: Maximum value for the specified control.
         """
-        return self._get_range(control_name, domain, 2)
+        return self._get_range(control_name, domain, 2, domain_idx)
 
-    def get_step(self, control_name: str) -> float:
+    def get_step(self, control_name: str, domain: str = 'board',
+                 domain_idx: Optional[int] = None) -> float:
         """Get the step size for a control parameter.
         Args:
             control_name (str): Name of the control to query.
+            domain (str): Name of domain where the control applies.
+            domain_idx (int, optional): Index of the instance of domain that the value is
+                for.  By default it is for every instance, see _get_range().
         Returns:
             float: Step size for the specified control.
         """
-        return self._get_range(control_name, 'board', 3)
+        return self._get_range(control_name, domain, 3, domain_idx)
 
-    def _get_range(self, control_name: str, domain: str, index: int) -> float:
+    def _get_range(self, control_name: str, domain: str, index: int,
+                   domain_idx: Optional[int] = None) -> float:
         """Get a specific range value for a control parameter.
 
-        A default range value of a frequency control is read at every instance of
-        its signal's domain and is the value that is valid on all of them.
+        A default range value of a frequency control is read at the instances of its
+        signal's domain that belong to the instance of domain, or at every instance if
+        domain_idx is None, and is the value that is valid on all of them.
         Args:
             control_name (str): Name of the control to query.
             domain (str): Name of domain where the control applies.
             index (int): Index of the range value to retrieve (1: min, 2: max, 3: step).
+            domain_idx (int, optional): Index of the instance of domain that the value is
+                for, or None for every instance.
         Returns:
             float: The requested range value for the specified control. An
                    automatic power bound is rounded inward if the step cannot
@@ -639,7 +654,8 @@ class ControlGrid:
         Raises:
             RuntimeError: If a default range value of a frequency control cannot be read at
                 an instance, or reads NaN or a value that is not positive there.  It has no
-                fallback, so the error names the signal and the --sweep that avoids it.
+                fallback, so the error names the signal, the instance, and the --sweep that
+                avoids it.
         """
         if control_name not in _CLI_FLAG_TO_CONTROL:
             raise ValueError(f"Control {control_name} is not recognized.")
@@ -656,18 +672,15 @@ class ControlGrid:
             if index in (1, 2) and _CONTROL_CATEGORY[control_name] == "power":
                 value = self._align_power_bound(control_name, domain, index, value)
             return value
-        try:
-            readings = _read_instances(key)
-        except RuntimeError as err:
+        readings, failures = self._read_limits(key, domain, domain_idx)
+        if failures:
             alias = _PREFERRED_ALIAS[control_name]
             name = ("minimum", "maximum", "step")[index - 1]
             raise RuntimeError(
                 f"{alias}: the default {name} {key} is not usable\n"
-                f"  cause: {err}\n"
-                f"  The installed libgeopmd may not provide this signal, or the access list "
-                f"may not grant it; check with: geopmread {key} {domain} 0\n"
+                f"  cause: {failures[0]}\n"
                 f"  To sweep anyway, give the {name} explicitly: "
-                f"--sweep {alias}@{domain}=MIN:MAX[:STEP]") from err
+                f"--sweep {alias}@{domain}=MIN:MAX[:STEP]")
         # The value that is valid on every instance: the lowest maximum, or the highest minimum or step
         return min(readings) if index == 2 else max(readings)
 
@@ -760,25 +773,47 @@ class ControlGrid:
         raise TypeError(f"Unsupported range key type: {type(key)}")
 
     @staticmethod
-    def _read_limits(signal: str) -> Tuple[List[float], int]:
-        """Read a hardware limit at every instance of its own domain.
+    def _read_limits(signal: str, domain: Union[int, str],
+                     domain_idx: Optional[int]) -> Tuple[List[float], List[str]]:
+        """Read a hardware limit at the instances of its own domain that belong to one instance of a domain.
 
+        Args:
+            signal (str): Name of the signal.
+            domain (str): Name of the domain of a sweep dimension.
+            domain_idx (int): Index of the instance of domain, or None for every instance
+                of the signal's domain.
         Returns:
-            The usable readings and the number of instances.  An instance that cannot
-            be read, or reads NaN or a value that is not positive, has no reading.
+            The usable readings, and a description of each instance that has none because it
+            cannot be read, or reads NaN or a value that is not positive.  A description names
+            the instance and the geopmread command that reads it.
         """
+        def unreadable(where: str, err: Exception) -> str:
+            return (f"{signal} cannot be read at {where}: {err}\n"
+                    f"  The installed libgeopmd may not provide this signal, or the access list "
+                    f"may not grant it; check with: geopmread {signal} {where}")
+
         try:
-            domain_type = pio.signal_domain_type(signal)
-            count = topo.num_domain(domain_type)
-        except RuntimeError:
-            return [], 0
-        readings = []
-        for idx in range(count):
+            signal_domain = pio.signal_domain_type(signal)
+            instances = _native_instances(signal_domain, domain, domain_idx)
+            signal_domain_name = topo.domain_name(signal_domain)
+        except RuntimeError as err:
+            return [], [unreadable(f"{domain} {domain_idx or 0}", err)]
+        if not instances:
+            return [], [f"{signal} has no instance at {domain} {domain_idx or 0}"]
+        readings, failures = [], []
+        for idx in instances:
+            where = f"{signal_domain_name} {idx}"
             try:
-                readings.append(_read_instance(signal, domain_type, idx))
-            except RuntimeError:
-                pass
-        return readings, count
+                value = pio.read_signal(signal, signal_domain, idx)
+            except RuntimeError as err:
+                failures.append(unreadable(where, err))
+                continue
+            if math.isfinite(value) and value > 0:
+                readings.append(value)
+            else:
+                failures.append(f"{signal} reads {value:g} at {where}, which is not a usable limit\n"
+                                f"  check with: geopmread {signal} {where}")
+        return readings, failures
 
     def get_dimensions(self) -> List[tuple]:
         """Get the dimensions of the control grid.
@@ -802,20 +837,21 @@ class ControlGrid:
         """
         control = self.control_name[dimension_idx]
         domain = self.domain_type[dimension_idx]
-        minimum = self.get_minimum(control, domain)
-        maximum = self.get_maximum(control, domain)
+        domain_idx = self.domain_idx[dimension_idx]
+        minimum = self.get_minimum(control, domain, domain_idx)
+        maximum = self.get_maximum(control, domain, domain_idx)
         # A range of one value needs no step, so its default is not read
         if (math.isclose(maximum - minimum, 0.0, rel_tol=1e-9, abs_tol=1e-12)
                 and 'step' not in self.range_overrides.get(control, {})):
             step = math.nan
         else:
-            step = self.get_step(control)
+            step = self.get_step(control, domain, domain_idx)
         if step <= 0:
             raise ValueError(f"Grid for {control} has a non-positive step size.")
         if maximum < minimum:
             raise ValueError(f"Grid for {control} has maximum less than minimum.")
         if control in _FREQUENCY_HARDWARE_LIMITS:
-            return self._get_frequency_grid(control, domain, minimum, maximum, step)
+            return self._get_frequency_grid(control, domain, domain_idx, minimum, maximum, step)
         span = maximum - minimum
         if math.isclose(span, 0.0, rel_tol=1e-9, abs_tol=1e-12):
             # Zero-span: return a single value grid
@@ -832,8 +868,9 @@ class ControlGrid:
     # Frequency sweeps are validated against the hardware (issue #4087).  An
     # "error" stops the run before anything is written; a "warning" only logs.
     # A hardware limit that is unreadable, 0 or NaN is treated as unknown.
-    # Each hardware limit is read at every instance of its signal's domain and the
-    # range common to all of them is used: the highest minimum and the lowest
+    # Each hardware limit is read at the instances of its signal's domain that
+    # belong to the dimension, which for a board dimension is every instance, and
+    # the range common to all of them is used: the highest minimum and the lowest
     # maximum.  An instance that cannot be read is left out with a warning.  For
     # cpu-freq and uncore-freq the minima must be a whole number of native steps
     # apart, so that one step grid is valid on every instance.  A default minimum,
@@ -850,13 +887,14 @@ class ControlGrid:
     # | 3. Min on the hardware step              | error                       | error; if the range can't be read, require a multiple of 100 MHz | warning                          |
     # | 4. Max - min divides evenly by the step  | error (as today)            | error                                                            | error                            |
     # | Output values rounded to exact steps     | yes                         | yes                                                              | no                               |
-    def _get_frequency_grid(self, control: str, domain: str, minimum: float,
+    def _get_frequency_grid(self, control: str, domain: str, domain_idx: int, minimum: float,
                             maximum: float, step: float) -> List[float]:
         """Validate a frequency sweep against the hardware and build its grid.
 
         Args:
             control (str): A key of _FREQUENCY_HARDWARE_LIMITS.
             domain (str): Name of the domain where the control applies.
+            domain_idx (int): Index of the instance of domain that the sweep is for.
             minimum (float): Minimum of the sweep in Hz.
             maximum (float): Maximum of the sweep in Hz.
             step (float): Step of the sweep in Hz.
@@ -870,8 +908,9 @@ class ControlGrid:
         alias = _PREFERRED_ALIAS[control]
         min_signal, max_signal, step_signal, enforce_step = _FREQUENCY_HARDWARE_LIMITS[control]
         fmt = _format_frequency
-        (mins, min_count), (maxs, max_count), (steps, step_count) = (
-            self._read_limits(signal) for signal in (min_signal, max_signal, step_signal))
+        (mins, min_failures), (maxs, max_failures), (steps, step_failures) = (
+            self._read_limits(signal, domain, domain_idx)
+            for signal in (min_signal, max_signal, step_signal))
         # The range common to every instance is valid on all of them
         hw_min = max(mins) if mins else None
         hw_max = min(maxs) if maxs else None
@@ -880,16 +919,16 @@ class ControlGrid:
                    (("minimum", hw_min, min_signal), ("maximum", hw_max, max_signal),
                     ("step", native, step_signal)) if limit is None]
         if unknown:
-            logger.warning(f"{alias}: not checking against hardware limits that are unreadable "
-                           f"or 0: {', '.join(unknown)}")
-        partial = [f"{signal} ({count - len(readings)} of {count} instances)"
-                   for signal, readings, count in ((min_signal, mins, min_count),
-                                                   (max_signal, maxs, max_count),
-                                                   (step_signal, steps, step_count))
-                   if readings and len(readings) < count]
+            self._warn(f"{alias}: not checking against hardware limits that are unreadable "
+                       f"or 0: {', '.join(unknown)}")
+        partial = [f"{signal} ({len(failed)} of {len(readings) + len(failed)} instances)"
+                   for signal, readings, failed in ((min_signal, mins, min_failures),
+                                                    (max_signal, maxs, max_failures),
+                                                    (step_signal, steps, step_failures))
+                   if readings and failed]
         if partial:
-            logger.warning(f"{alias}: checking against the readable instances only; "
-                           f"unreadable or 0 at {', '.join(partial)}")
+            self._warn(f"{alias}: checking against the readable instances only; "
+                       f"unreadable or 0 at {', '.join(partial)}")
         if enforce_step and mins and native is not None:
             if any(not _is_whole_step((hw_min - value) / native) for value in mins):
                 raise ValueError(
@@ -963,8 +1002,13 @@ class ControlGrid:
         # A GPU with a single clock reports a NaN step, which no value may be multiplied by
         return [minimum] if count == 0 else [minimum + idx * step for idx in range(count + 1)]
 
-    @staticmethod
-    def _report_frequency_failures(alias: str, domain: str, request: Tuple[float, float, float],
+    def _warn(self, message: str) -> None:
+        """Log a warning once, however many dimensions have it."""
+        if message not in self._warned:
+            self._warned.add(message)
+            logger.warning(message)
+
+    def _report_frequency_failures(self, alias: str, domain: str, request: Tuple[float, float, float],
                                    failures: List[Tuple[bool, str]],
                                    limits: Tuple[Tuple[Optional[float], str], ...],
                                    native: Optional[float], anchor: float) -> None:
@@ -989,7 +1033,7 @@ class ControlGrid:
             for label, (value, signal) in zip(("min", "max", "step"), limits))
         lines = [f"  {text}" for _, text in failures] + [f"  hardware: {hardware}"]
         if not any(is_error for is_error, _ in failures):
-            logger.warning("\n".join([f"{sweep(request)} may not match the hardware steps:"] + lines))
+            self._warn("\n".join([f"{sweep(request)} may not match the hardware steps:"] + lines))
             return
         closest = _closest_valid_range(*request, limits[0][0], limits[1][0], native, anchor)
         if closest is not None:
@@ -1004,19 +1048,13 @@ class ControlGrid:
             list[dict]: A list of dictionaries containing control, domain type, domain index, and
                         settings for each dimension.
         """
-        grids = {}
         grid_data = []
         for idx, (control, domain_type, domain_idx) in enumerate(self.get_dimensions()):
-            # Every instance of a control in a domain has the same grid; build it
-            # once so a frequency sweep is validated and warned about once.  A
-            # frequency grid is checked against the range common to all instances.
-            if (control, domain_type) not in grids:
-                grids[(control, domain_type)] = self.get_dimension_grid(idx)
             grid_data.append({
                 "control": _CLI_FLAG_TO_CONTROL[control][0],
                 "domain": domain_type,
                 "domain_idx": domain_idx,
-                "settings": list(grids[(control, domain_type)])
+                "settings": self.get_dimension_grid(idx)
             })
         return grid_data
 
@@ -1057,7 +1095,7 @@ class ControlGrid:
             maximum = _format_range_value(
                 lambda ck=control_key, dm=domain: self.get_maximum(ck, dm))
             step = _format_range_value(
-                lambda ck=control_key: self.get_step(ck))
+                lambda ck=control_key, dm=domain: self.get_step(ck, dm))
             lines.append(f"{alias:<14}{domain:<10}{units:<8}"
                          f"{minimum:<14}{maximum:<14}{step:<14}")
         return "\n".join(lines)

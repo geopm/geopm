@@ -22,7 +22,7 @@ class TestControlGrid(TestCase):
         # Set up default mock return values
         self.mock_topo.num_domain.return_value = 2
         self.mock_topo.domain_name.return_value = 'package'
-        self.mock_topo.domain_nested.return_value = None
+        self.mock_topo.domain_nested.side_effect = lambda inner, outer, outer_idx: [outer_idx]
         self.mock_topo.DOMAIN_BOARD = 0
         # Set up pio.read_signal to return consistent values for min, max, step
         self.mock_pio.read_signal.side_effect = lambda signal, domain, idx: float({
@@ -687,8 +687,9 @@ class TestFrequencySweepValidation(TestCase):
             self.addCleanup(patcher.stop)
         self.mock_topo.num_domain.return_value = 1
         self.mock_topo.domain_name.side_effect = lambda domain: domain
-        self.mock_topo.domain_nested.return_value = None
         self.mock_pio.control_domain_type.return_value = 'board'
+        # The number of instances of each domain that is not named after a signal
+        self.instances = {}
         self.set_signals({})
 
     def set_signals(self, changes):
@@ -708,12 +709,24 @@ class TestFrequencySweepValidation(TestCase):
             return float(reading)
 
         def num_domain(domain):
+            if domain in self.instances:
+                return self.instances[domain]
             # The native domain of a signal is named after the signal
             reading = values.get(domain)
             return len(reading) if isinstance(reading, list) else mock.DEFAULT
+
+        def domain_nested(inner, outer, outer_idx):
+            # Each instance of the outer domain holds an equal share of the inner instances
+            inner_count = self.mock_topo.num_domain(inner)
+            outer_count = self.mock_topo.num_domain(outer)
+            if inner_count < outer_count:
+                raise RuntimeError(f'{inner} is not within {outer}')
+            share = inner_count // outer_count
+            return list(range(outer_idx * share, (outer_idx + 1) * share))
         self.mock_pio.read_signal.side_effect = read_signal
         self.mock_pio.signal_domain_type.side_effect = lambda signal: signal
         self.mock_topo.num_domain.side_effect = num_domain
+        self.mock_topo.domain_nested.side_effect = domain_nested
 
     def settings(self, sweep):
         return grid.ControlGrid(['--sweep', sweep]).get_grid_data()[0]['settings']
@@ -828,8 +841,8 @@ class TestFrequencySweepValidation(TestCase):
     def test_uncore_default_minimum_that_is_unusable_is_an_error(self):
         # There is no fallback: the 800 MHz core minimum is not the uncore minimum
         for unusable, cause in ((None, 'UNCORE::INITIAL_MIN_FREQ_KHZ is unavailable'),
-                                (0, 'reads 0.0, which is not a usable limit'),
-                                (float('nan'), 'reads nan, which is not a usable limit')):
+                                (0, 'reads 0 at '),
+                                (float('nan'), 'reads nan at ')):
             with self.subTest(uncore_minimum=unusable):
                 self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': unusable})
                 with self.assertRaises(RuntimeError) as context:
@@ -839,7 +852,7 @@ class TestFrequencySweepValidation(TestCase):
                     'uncore-freq: the default minimum UNCORE::INITIAL_MIN_FREQ_KHZ is not usable\n'))
                 self.assertIn('\n  cause: ', message)
                 self.assertIn(cause, message)
-                self.assertIn('check with: geopmread UNCORE::INITIAL_MIN_FREQ_KHZ board 0', message)
+                self.assertIn('check with: geopmread UNCORE::INITIAL_MIN_FREQ_KHZ ', message)
                 self.assertIn('--sweep uncore-freq@board=MIN:MAX[:STEP]', message)
 
     def test_explicit_uncore_minimum_does_not_need_the_default(self):
@@ -981,8 +994,10 @@ class TestFrequencySweepValidation(TestCase):
                     self.set_signals({signal: [self.HARDWARE[signal], unusable]})
                     with self.assertRaises(RuntimeError) as context:
                         grid.ControlGrid(['--sweep', f'{alias}@board'])
-                    self.assertTrue(str(context.exception).startswith(
+                    message = str(context.exception)
+                    self.assertTrue(message.startswith(
                         f'{alias}: the default {name} {signal} is not usable\n'))
+                    self.assertIn(f' at {signal} 1', message)
 
     def test_hardware_range_is_the_range_common_to_every_instance(self):
         self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': [800e6, 900e6],
@@ -1004,6 +1019,62 @@ class TestFrequencySweepValidation(TestCase):
         self.assertIn("max 1.6 GHz is above the hardware maximum 1.5 GHz", message)
         self.assertIn("min 500 MHz (GPU_CORE_FREQUENCY_MIN_AVAIL, highest of 400 MHz, 500 MHz)", message)
         self.assertIn("closest valid: --sweep gpu-freq@board=500MHz:1.5GHz:50MHz", message)
+
+    def test_each_gpu_gets_the_default_grid_of_its_own_range(self):
+        # The ranges of the two GPUs have nothing in common
+        self.mock_pio.control_domain_type.return_value = 'gpu'
+        self.instances['gpu'] = 2
+        self.set_signals({'GPU_CORE_FREQUENCY_MIN_AVAIL': [400e6, 1e9],
+                          'GPU_CORE_FREQUENCY_MAX_AVAIL': [800e6, 1.4e9],
+                          'GPU_CORE_FREQUENCY_STEP': [50e6, 100e6]})
+        data = grid.ControlGrid(['--sweep', 'gpu-freq@gpu']).get_grid_data()
+        self.assertEqual([0, 1], [dim['domain_idx'] for dim in data])
+        self.assertEqual([400e6 + 50e6 * idx for idx in range(9)], data[0]['settings'])
+        self.assertEqual([1e9 + 100e6 * idx for idx in range(5)], data[1]['settings'])
+
+    def test_gpu_is_checked_against_its_own_hardware_range(self):
+        self.mock_pio.control_domain_type.return_value = 'gpu'
+        self.instances['gpu'] = 2
+        self.set_signals({'GPU_CORE_FREQUENCY_MIN_AVAIL': [400e6, 1e9],
+                          'GPU_CORE_FREQUENCY_MAX_AVAIL': [1.2e9, 1.4e9]})
+        # The first GPU takes this range, and the second GPU is the one that does not
+        message = self.error('gpu-freq@gpu=500000000:900000000:50000000')
+        self.assertIn("min 500 MHz is below the hardware minimum 1 GHz", message)
+        self.assertIn("hardware: min 1 GHz (GPU_CORE_FREQUENCY_MIN_AVAIL), "
+                      "max 1.4 GHz (GPU_CORE_FREQUENCY_MAX_AVAIL), "
+                      "step 50 MHz (GPU_CORE_FREQUENCY_STEP)", message)
+        data = grid.ControlGrid(['--sweep', 'gpu-freq@gpu=1000000000:1200000000:50000000']).get_grid_data()
+        self.assertEqual([[1e9 + 50e6 * idx for idx in range(5)]] * 2,
+                         [dim['settings'] for dim in data])
+
+    def test_each_package_gets_the_default_grid_of_its_own_range(self):
+        self.mock_pio.control_domain_type.return_value = 'package'
+        self.instances['package'] = 2
+        self.set_signals({'UNCORE::INITIAL_MAX_FREQ_KHZ': [2.5e9, 2.3e9],
+                          'CPU_UNCORE_FREQUENCY_MAX_CONTROL': [2.5e9, 2.3e9]})
+        data = grid.ControlGrid(['--sweep', 'uncore-freq@package']).get_grid_data()
+        self.assertEqual([2.5e9, 2.3e9], [dim['settings'][-1] for dim in data])
+        self.assertEqual([18, 16], [len(dim['settings']) for dim in data])
+
+    def test_cpu_is_checked_against_the_hardware_range_of_its_package(self):
+        # The maximum is a limit of the package, which holds two of the four CPUs
+        self.mock_pio.control_domain_type.return_value = 'cpu'
+        self.instances['cpu'] = 4
+        self.set_signals({'CPU_FREQUENCY_MAX_AVAIL': [3.9e9, 3.5e9]})
+        message = self.error('cpu-freq@cpu=3600000000:3700000000:100000000')
+        self.assertIn("max 3.7 GHz is above the hardware maximum 3.5 GHz", message)
+        self.assertIn("max 3.5 GHz (CPU_FREQUENCY_MAX_AVAIL)", message)
+        settings = grid.ControlGrid(['--sweep', 'cpu-freq@cpu=3400000000:3500000000:100000000']).get_grid_data()
+        self.assertEqual(4, len(settings))
+
+    def test_warning_is_not_repeated_for_every_gpu(self):
+        self.mock_pio.control_domain_type.return_value = 'gpu'
+        self.instances['gpu'] = 2
+        self.set_signals({'GPU_CORE_FREQUENCY_STEP': [50e6, 50e6]})
+        with self.assertLogs('geopmdpy.grid', level='WARNING') as logs:
+            data = grid.ControlGrid(['--sweep', 'gpu-freq@gpu=400000000:1600000000:75000000']).get_grid_data()
+        self.assertEqual(2, len(data))
+        self.assertEqual(1, len(logs.records))
 
     def test_instances_whose_minima_share_no_step_grid_are_an_error(self):
         self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': [800e6, 850e6]})
@@ -1106,15 +1177,44 @@ class TestFrequencySweepValidation(TestCase):
                     self.set_signals({signal: unusable})
                     with self.assertRaises(RuntimeError) as context:
                         grid.ControlGrid(['--sweep', f'{alias}@board'])
-                    cause = (f'{signal} is unavailable' if unusable is None
-                             else f'{signal} reads {float(unusable)}, which is not a usable limit')
+                    if unusable is None:
+                        cause = (f"{signal} cannot be read at {signal} 0: {signal} is unavailable\n"
+                                 f"  The installed libgeopmd may not provide this signal, or the access "
+                                 f"list may not grant it; check with: geopmread {signal} {signal} 0")
+                    else:
+                        cause = (f"{signal} reads {unusable:g} at {signal} 0, which is not a usable "
+                                 f"limit\n  check with: geopmread {signal} {signal} 0")
                     self.assertEqual(
                         f"{alias}: the default {name} {signal} is not usable\n"
                         f"  cause: {cause}\n"
-                        f"  The installed libgeopmd may not provide this signal, or the access list "
-                        f"may not grant it; check with: geopmread {signal} board 0\n"
                         f"  To sweep anyway, give the {name} explicitly: "
                         f"--sweep {alias}@board=MIN:MAX[:STEP]", str(context.exception))
+
+    def test_unusable_default_names_the_instance_that_fails(self):
+        signal = 'CPU_UNCORE_FREQUENCY_MAX_CONTROL'
+        self.set_signals({signal: [2.5e9, 0]})
+        with self.assertRaises(RuntimeError) as context:
+            grid.ControlGrid(['--sweep', 'uncore-freq@board'])
+        # The check reads the instance that fails, not a board average that looks usable
+        self.assertIn(f"cause: {signal} reads 0 at {signal} 1, which is not a usable limit\n"
+                      f"  check with: geopmread {signal} {signal} 1\n", str(context.exception))
+
+    def test_unreadable_default_names_the_instance_and_suggests_a_grant(self):
+        signal = 'UNCORE::INITIAL_MIN_FREQ_KHZ'
+        self.set_signals({signal: [800e6, None]})
+        with self.assertRaises(RuntimeError) as context:
+            grid.ControlGrid(['--sweep', 'uncore-freq@board'])
+        self.assertIn(f"cause: {signal} cannot be read at {signal} 1: {signal} is unavailable\n"
+                      f"  The installed libgeopmd may not provide this signal, or the access list "
+                      f"may not grant it; check with: geopmread {signal} {signal} 1\n",
+                      str(context.exception))
+
+    def test_default_that_reads_zero_is_not_blamed_on_a_missing_signal(self):
+        self.set_signals({'UNCORE::INITIAL_MIN_FREQ_KHZ': 0})
+        with self.assertRaises(RuntimeError) as context:
+            grid.ControlGrid(['--sweep', 'uncore-freq@board'])
+        self.assertNotIn('may not provide this signal', str(context.exception))
+        self.assertNotIn('may not grant', str(context.exception))
 
     def test_main_prints_the_error_and_fails(self):
         with mock.patch('sys.argv', ['grid.py', '--sweep',
