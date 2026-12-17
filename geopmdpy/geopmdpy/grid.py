@@ -35,10 +35,6 @@ _MAX_PREFETCH_DISABLE_LEVEL = len(_PREFETCHER_CONTROL_SEQUENCE)
 # sweeps force the "performance" governor to make the requested value stick.
 _GOVERNOR_CONTROL = "CPU_FREQUENCY_GOVERNOR_CONTROL"
 _GOVERNOR_PERFORMANCE = 0
-# A default range signal in this set must read as a positive number, see ControlGrid._get_range().
-_POSITIVE_SIGNALS = {"UNCORE::INITIAL_MIN_FREQ_KHZ"}
-
-
 _CLI_FLAG_TO_CONTROL = {
     "cpu_frequency": (
         "CPU_FREQUENCY_MAX_CONTROL",
@@ -630,6 +626,9 @@ class ControlGrid:
 
     def _get_range(self, control_name: str, domain: str, index: int) -> float:
         """Get a specific range value for a control parameter.
+
+        A default range value of a frequency control is read at every instance of
+        its signal's domain and is the value that is valid on all of them.
         Args:
             control_name (str): Name of the control to query.
             domain (str): Name of domain where the control applies.
@@ -639,9 +638,9 @@ class ControlGrid:
                    automatic power bound is rounded inward if the step cannot
                    span the range.
         Raises:
-            RuntimeError: If the value cannot be read.  A default that is a lone
-                signal in _POSITIVE_SIGNALS has no fallback, so the error names the
-                signal and the --sweep that avoids it.
+            RuntimeError: If a default range value of a frequency control cannot be read at
+                an instance, or reads NaN or a value that is not positive there.  It has no
+                fallback, so the error names the signal and the --sweep that avoids it.
         """
         if control_name not in _CLI_FLAG_TO_CONTROL:
             raise ValueError(f"Control {control_name} is not recognized.")
@@ -653,15 +652,14 @@ class ControlGrid:
         if index == 3 and 'step' in override:
             return override['step']
         key = _CLI_FLAG_TO_CONTROL[control_name][index]
-        try:
-            if key in _POSITIVE_SIGNALS:
-                # The value that is valid on every instance: the highest minimum or lowest maximum
-                readings = _read_instances(key)
-                return max(readings) if index == 1 else min(readings)
+        if control_name not in _FREQUENCY_HARDWARE_LIMITS:
             value = self._resolve_range_value(key, domain)
+            if index in (1, 2) and _CONTROL_CATEGORY[control_name] == "power":
+                value = self._align_power_bound(control_name, domain, index, value)
+            return value
+        try:
+            readings = _read_instances(key)
         except RuntimeError as err:
-            if key not in _POSITIVE_SIGNALS:
-                raise
             alias = _PREFERRED_ALIAS[control_name]
             name = ("minimum", "maximum", "step")[index - 1]
             raise RuntimeError(
@@ -671,9 +669,8 @@ class ControlGrid:
                 f"may not grant it; check with: geopmread {key} {domain} 0\n"
                 f"  To sweep anyway, give the {name} explicitly: "
                 f"--sweep {alias}@{domain}=MIN:MAX[:STEP]") from err
-        if index in (1, 2) and _CONTROL_CATEGORY[control_name] == "power":
-            value = self._align_power_bound(control_name, domain, index, value)
-        return value
+        # The value that is valid on every instance: the lowest maximum, or the highest minimum or step
+        return min(readings) if index == 2 else max(readings)
 
     def _align_power_bound(self, control_name: str, domain: str, index: int, value: float) -> float:
         """Round an automatic power bound inward if the step cannot span the range.
@@ -736,28 +733,18 @@ class ControlGrid:
             If `key` is a tuple, each element is treated as a candidate key. The method recursively attempts
             to resolve each candidate in order. The first candidate that does not raise a RuntimeError is used,
             and its value is returned. If all candidates fail, the last RuntimeError is raised. If the tuple is empty,
-            a ValueError is raised. A candidate in _POSITIVE_SIGNALS also fails if it reads NaN or a value that is
-            not positive.
+            a ValueError is raised.
 
         Raises:
             RuntimeError: If all tuple candidates fail with a RuntimeError.
             ValueError: If no valid value is found for a tuple key.
             TypeError: If the key is of an unsupported type.
         """
-        return self._resolve_range(key, domain)[0]
-
-    def _resolve_range(self, key, domain: Union[int, str]) -> Tuple[float, str]:
-        """Resolve a range value like _resolve_range_value() and name where it came from.
-
-        Returns:
-            Tuple[float, str]: The value and the signal it was read from, or "default"
-            for a constant.
-        """
         if isinstance(key, tuple):
             last_error = None
             for candidate in key:
                 try:
-                    return self._resolve_range(candidate, domain)
+                    return self._resolve_range_value(candidate, domain)
                 except RuntimeError as err:
                     last_error = err
                     continue
@@ -765,24 +752,13 @@ class ControlGrid:
                 raise last_error
             raise ValueError("No valid value found for range tuple")
         if isinstance(key, (int, float)):
-            return key, "default"
+            return key
         if isinstance(key, str):
             try:
-                value = pio.read_signal(key, domain, 0)
+                return pio.read_signal(key, domain, 0)
             except RuntimeError:
-                value = pio.read_signal(key, 0, 0)
-            if key in _POSITIVE_SIGNALS and not (math.isfinite(value) and value > 0):
-                raise RuntimeError(f"{key} reads {value}, which is not a usable limit")
-            return value, str(key)
+                return pio.read_signal(key, 0, 0)
         raise TypeError(f"Unsupported range key type: {type(key)}")
-
-    def _range_source(self, control_name: str, index: int, domain: str) -> str:
-        """Name where a range value comes from: "--sweep" or the signal it is read from."""
-        if ('min', 'max', 'step')[index - 1] in self.range_overrides.get(control_name, {}):
-            return "--sweep"
-        # The step is read at the board domain, see get_step()
-        return self._resolve_range(_CLI_FLAG_TO_CONTROL[control_name][index],
-                                   'board' if index == 3 else domain)[1]
 
     @staticmethod
     def _read_limits(signal: str) -> Tuple[List[float], int]:
@@ -805,27 +781,6 @@ class ControlGrid:
                 pass
         return readings, count
 
-    def _check_defaults(self, control: str, domain: str, minimum: float,
-                        maximum: float, step: float) -> None:
-        """Raise RuntimeError if a default range value of a frequency control is unusable.
-
-        A default that is NaN or not positive, as when GPUs that differ are read
-        at the board domain, would otherwise become a bad grid value or an
-        arithmetic error.  A range of one value has no default step to check.
-        """
-        single = math.isclose(maximum - minimum, 0.0, rel_tol=1e-9, abs_tol=1e-12)
-        for index, name, value in ((1, "minimum", minimum), (2, "maximum", maximum), (3, "step", step)):
-            if (math.isfinite(value) and value > 0) or (index == 3 and single):
-                continue
-            source = self._range_source(control, index, domain)
-            if source == "--sweep":
-                continue
-            alias = _PREFERRED_ALIAS[control]
-            raise RuntimeError(
-                f"{alias}: the default {name} {source} reads {value}, which is not usable\n"
-                f"  To sweep anyway, give the {name} explicitly: "
-                f"--sweep {alias}@{domain}=MIN:MAX[:STEP]")
-
     def get_dimensions(self) -> List[tuple]:
         """Get the dimensions of the control grid.
         Returns:
@@ -844,7 +799,7 @@ class ControlGrid:
             list[float]: List of grid values for the specified dimension.
         Raises:
             ValueError: If the range is not a valid grid for the control.
-            RuntimeError: If a default range value of a frequency control is NaN or not positive.
+            RuntimeError: If a default range value of a frequency control is not usable, see _get_range().
         """
         control = self.control_name[dimension_idx]
         domain = self.domain_type[dimension_idx]
@@ -856,8 +811,6 @@ class ControlGrid:
             step = math.nan
         else:
             step = self.get_step(control)
-        if control in _FREQUENCY_HARDWARE_LIMITS:
-            self._check_defaults(control, domain, minimum, maximum, step)
         if step <= 0:
             raise ValueError(f"Grid for {control} has a non-positive step size.")
         if maximum < minimum:
@@ -885,8 +838,9 @@ class ControlGrid:
     # maximum.  An instance that cannot be read is left out with a warning.  For
     # cpu-freq and uncore-freq the minima must be a whole number of native steps
     # apart, so that one step grid is valid on every instance.  A default minimum,
-    # maximum or step that is NaN or not positive is an error, except the step of
-    # a range of one value.
+    # maximum or step is read in the same way, but one that cannot be read, or is
+    # NaN or not positive, at any instance is an error, except the step of a range
+    # of one value, which is not read.
     #
     # |                                          | cpu-freq                    | uncore-freq                                                      | gpu-freq                         |
     # |------------------------------------------|-----------------------------|------------------------------------------------------------------|----------------------------------|
@@ -947,8 +901,8 @@ class ControlGrid:
         anchor = hw_min if hw_min is not None else 0.0
 
         def named(label: str, value: float, index: int) -> str:
-            source = self._range_source(control, index, domain)
-            origin = "" if source == "--sweep" else f" (auto-detected from {source})"
+            given = ('min', 'max', 'step')[index - 1] in self.range_overrides.get(control, {})
+            origin = "" if given else f" (auto-detected from {_CLI_FLAG_TO_CONTROL[control][index]})"
             return f"{label} {fmt(value)}{origin}"
 
         def limit_source(signal: str, readings: Optional[List[float]], pick: str) -> str:
