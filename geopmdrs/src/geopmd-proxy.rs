@@ -8,6 +8,7 @@ use geopm_package::{AccessLists, InfoRequest, SignalInfoList, ControlInfoList,
                     SessionKey, Empty, BatchRequest, BatchKey, BatchSession,
                     ReadRequest, Sample, WriteRequest, TopoCache, ProfileRequest,
                     PidList, NameList};
+use hyper_util::rt::TokioIo;
 use std::convert::TryFrom;
 use std::fs;
 use std::fs::{Permissions};
@@ -290,8 +291,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // assert that the result is the Unix domain socket we actually want to
     // target, and not the local host socket 50051.
     let channel = Endpoint::try_from("http://[::]:50051")?
-        .connect_with_connector(service_fn(|_: Uri| {
-            UnixStream::connect("/run/geopm/grpc-private.sock")
+        .connect_with_connector(service_fn(|_: Uri| async {
+            let stream = UnixStream::connect("/run/geopm/grpc-private.sock").await?;
+            Ok::<_, std::io::Error>(TokioIo::new(stream))
         })).await?;
     let geopm_client = Arc::new(Mutex::new(GeopmServiceClient::new(channel)));
     let geopm_server = GeopmServiceImp {

@@ -1,0 +1,28 @@
+#  Copyright (c) 2015 - 2026, Intel Corporation
+#  SPDX-License-Identifier: BSD-3-Clause
+#
+
+# cargo-deny configuration: cargo deny check advisories licenses bans sources
+
+[advisories]
+ignore = []
+
+[licenses]
+# Permissive OSI-approved licenses only.
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
