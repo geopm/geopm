@@ -9,6 +9,17 @@ Older distribution toolchains, such as the default `rustc` 1.75 on Ubuntu
 cargo install cargo-deb
 ```
 
+Dependency versions are pinned in `Cargo.lock`, and `build.sh` builds with
+`--locked`.  CI runs these checks, which require cargo-deny
+(https://github.com/EmbarkStudios/cargo-deny):
+```
+cargo vendor --locked
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --all-targets
+cargo deny --locked check advisories licenses bans sources
+```
+
 # geopmdrs
 
 Directory contains the implementation for the geopmd gRPC UDS proxy server.  This

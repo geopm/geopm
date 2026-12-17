@@ -1,0 +1,216 @@
+#
+#  Copyright (c) 2015 - 2026 Intel Corporation
+#  SPDX-License-Identifier: BSD-3-Clause
+#
+
+name: rust
+
+on:
+  push:
+    branches: [ dev ]
+  pull_request:
+    branches: [ dev ]
+
+permissions: read-all
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: "rust"
+    # Runner and cargo-deny version are pinned so a new release doesn't change
+    # the findings under us.  Rust comes from apt and must satisfy
+    # rust-version in geopmdrs/Cargo.toml.
+    runs-on: ubuntu-26.04
+    env:
+      CARGO_DENY_VERSION: "0.22.3"
+      CARGO_DENY_SHA256: "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c"
+      CARGO_TERM_COLOR: never
+    defaults:
+      run:
+        working-directory: geopmdrs
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: install system dependencies
+      # Put /usr/bin ahead of any rustup toolchain that the runner image adds
+      # to PATH.
+      run: |
+           sudo apt-get update && sudo apt-get install cargo rustc rust-clippy rustfmt protobuf-compiler
+           echo "/usr/bin" >> "${GITHUB_PATH}"
+    - name: install cargo-deny
+      run: |
+           name="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+           curl --proto '=https' --tlsv1.2 -sSfL -o "${RUNNER_TEMP}/${name}.tar.gz" \
+               "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/${name}.tar.gz"
+           echo "${CARGO_DENY_SHA256}  ${RUNNER_TEMP}/${name}.tar.gz" | sha256sum --check
+           tar -xzf "${RUNNER_TEMP}/${name}.tar.gz" -C "${RUNNER_TEMP}"
+           echo "${RUNNER_TEMP}/${name}" >> "${GITHUB_PATH}"
+    - name: show tool versions
+      run: |
+           rustc --version
+           cargo --version
+           cargo clippy --version
+           cargo fmt --version
+           cargo deny --version
+    - name: vendor dependencies
+      # geopmdrs/.cargo/config.toml builds from the vendor directory.
+      run: cargo vendor --locked > /dev/null
+    - name: run Rust checks
+      # Runs every check, then fails on any rustfmt difference, clippy warning,
+      # test failure, or cargo-deny error.
+      run: |
+           status=0
+           run_check() {
+               local name="${1}"
+               shift
+               local rc=0
+               "$@" > "${RUNNER_TEMP}/${name}.log" 2>&1 || rc=$?
+               echo "${name} ${rc}" >> "${RUNNER_TEMP}/rust-checks.txt"
+               if [[ "${rc}" -ne 0 ]]; then
+                   status=1
+               fi
+           }
+           run_check rustfmt cargo fmt --check
+           run_check clippy cargo clippy --locked --all-targets --message-format=json -- -D warnings
+           run_check test cargo test --locked --all-targets
+           run_check cargo-deny cargo deny --locked check advisories licenses bans sources
+           python3 - <<'EOF'
+           import json
+           import os
+           import re
+
+           tmp = os.environ["RUNNER_TEMP"]
+           ws = os.path.realpath(os.environ.get("GITHUB_WORKSPACE", os.getcwd()))
+           crate = os.path.join(ws, "geopmdrs")
+
+           def rel(path):
+               full = os.path.realpath(path if os.path.isabs(path) else os.path.join(crate, path))
+               return os.path.relpath(full, ws).replace(os.sep, "/")
+
+           def esc_prop(s):
+               return (s.replace("%", "%25").replace("\r", "%0D")
+                        .replace("\n", "%0A").replace(":", "%3A").replace(",", "%2C"))
+
+           def esc_data(s):
+               return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+           checks = []
+           with open(os.path.join(tmp, "rust-checks.txt"), encoding="utf-8") as f:
+               for line in f:
+                   name, rc = line.split()
+                   checks.append((name, int(rc)))
+
+           # Each finding is (kind, path, line, col, title, message).
+           findings = {}
+           logs = {}
+           diff_re = re.compile(r"^Diff in (.+?):(\d+):$")
+           test_re = re.compile(r"^test (\S+) \.\.\. FAILED$")
+           deny_re = re.compile(r"^(error|warning)\[([^\]]+)\]: (.+)$")
+           tally_re = re.compile(r"^(aborting due to|\d+ warnings? emitted)")
+           for name, rc in checks:
+               with open(os.path.join(tmp, f"{name}.log"), encoding="utf-8", errors="replace") as f:
+                   text = f.read()
+               items = []
+               out = []
+               for line in text.splitlines():
+                   if name == "clippy":
+                       try:
+                           msg = json.loads(line)
+                       except ValueError:
+                           out.append(line)
+                           continue
+                       diag = msg.get("message") if msg.get("reason") == "compiler-message" else None
+                       if not diag or diag.get("level") not in ("error", "warning"):
+                           continue
+                       span = next((s for s in diag.get("spans", []) if s.get("is_primary")), None)
+                       if not span and tally_re.match(diag["message"]):
+                           continue
+                       code = (diag.get("code") or {}).get("code") or "clippy"
+                       if span:
+                           item = (diag["level"], rel(span["file_name"]), span["line_start"],
+                                   span["column_start"], code, diag["message"])
+                       else:
+                           item = (diag["level"], "", 0, 0, code, diag["message"])
+                       # --all-targets reports a diagnostic once per target.
+                       if item not in items:
+                           items.append(item)
+                           out.append((diag.get("rendered") or diag["message"]).rstrip())
+                       continue
+                   out.append(line)
+                   if name == "rustfmt":
+                       m = diff_re.match(line)
+                       if m:
+                           items.append(("error", rel(m.group(1)), int(m.group(2)), 1,
+                                         "rustfmt", "formatting differs from rustfmt"))
+                   elif name == "test":
+                       m = test_re.match(line)
+                       if m:
+                           items.append(("error", "", 0, 0, "cargo test", f"{m.group(1)} failed"))
+                   elif name == "cargo-deny":
+                       m = deny_re.match(line)
+                       if m:
+                           items.append((m.group(1), "geopmdrs/Cargo.lock", 0, 0,
+                                         f"cargo-deny {m.group(2)}", m.group(3)))
+               if rc != 0 and not any(it[0] == "error" for it in items):
+                   items.append(("error", "", 0, 0, name, f"{name} exited with status {rc}"))
+               findings[name] = items
+               logs[name] = out
+
+           for name, rc in checks:
+               print(f"::group::{name} (exit status {rc})")
+               print("\n".join(logs[name]))
+               print("::endgroup::")
+
+           summary_lines = ["### Rust checks", "", "| Check | Result | Errors | Warnings |",
+                            "| --- | --- | --- | --- |"]
+           for name, rc in checks:
+               errors = sum(1 for it in findings[name] if it[0] == "error")
+               warnings = len(findings[name]) - errors
+               result = "pass" if rc == 0 else "fail"
+               summary_lines.append(f"| {name} | {result} | {errors} | {warnings} |")
+           for name, rc in checks:
+               items = findings[name]
+               if not items:
+                   continue
+               plural = "" if len(items) == 1 else "s"
+               summary_lines.extend([
+                   "",
+                   "<details>",
+                   f"<summary>{name}: {len(items)} finding{plural}</summary>",
+                   "",
+                   "```",
+               ])
+               for kind, path, lno, col, title, msg in items:
+                   loc = f"{path}:{lno}:{col}: " if lno else (f"{path}: " if path else "")
+                   summary_lines.append(f"{loc}{kind}: [{title}] {msg}")
+               summary_lines.extend(["```", "", "</details>"])
+
+           print("\n".join(summary_lines))
+
+           # GitHub Actions caps workflow-command annotations at 10 per
+           # severity per step.
+           max_ann = 10
+           for kind in ("error", "warning"):
+               items = [it for name, _ in checks for it in findings[name] if it[0] == kind]
+               for _, path, lno, col, title, msg in items[:max_ann]:
+                   props = []
+                   if path:
+                       props.append(f"file={esc_prop(path)}")
+                   if lno:
+                       props.extend([f"line={lno}", f"col={col}"])
+                   props.append(f"title={esc_prop(title)}")
+                   print(f"::{kind} {','.join(props)}::{esc_data(msg)}")
+               if len(items) > max_ann:
+                   print(
+                       f"::notice::Showing {max_ann} of {len(items)} Rust {kind}s "
+                       f"as annotations; see the job summary for the full list."
+                   )
+
+           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+           if summary_path:
+               with open(summary_path, "a", encoding="utf-8") as f:
+                   f.write("\n".join(summary_lines) + "\n")
+           EOF
+           exit ${status}
