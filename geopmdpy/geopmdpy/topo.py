@@ -90,8 +90,11 @@ def domain_nested(inner_domain, outer_domain, outer_idx):
         raise RuntimeError("geopm_topo_num_domain_nested() failed: {}".format(
             error.message(num_domain_nested)))
     domain_nested_carr = gffi.gffi.new("int[]", num_domain_nested)
-    gffi.dl_geopmd.geopm_topo_domain_nested(inner_domain, outer_domain, outer_idx,
-                                 num_domain_nested, domain_nested_carr)
+    err = gffi.dl_geopmd.geopm_topo_domain_nested(inner_domain, outer_domain, outer_idx,
+                                                  num_domain_nested, domain_nested_carr)
+    if err < 0:
+        raise RuntimeError("geopm_topo_domain_nested() failed: {}".format(
+            error.message(err)))
     result = []
     for dom in domain_nested_carr:
         result.append(dom)

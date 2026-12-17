@@ -19,19 +19,6 @@ class GRPCClient:
         self.channel = grpc.secure_channel(f'unix://{address}', credentials)
         self.stub = geopm_service_pb2_grpc.GEOPMServiceStub(self.channel)
 
-    def PlatformGetGroupAccess(self, group):
-        """Get the signal and control access lists for a group.
-
-        Args:
-            group (str): The Unix group name.
-
-        Returns:
-            tuple: A tuple containing lists of allowed signals and controls.
-        """
-        request = geopm_service_pb2.GroupAccessRequest(group=group)
-        response = self.stub.GetGroupAccess(request)
-        return response.signals, response.controls
-
     def PlatformSetGroupAccess(self, group, allowed_signals, allowed_controls):
         """Set the signal and control access lists for a group.
 

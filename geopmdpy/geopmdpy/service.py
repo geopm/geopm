@@ -8,7 +8,6 @@ exposed by geopmd."""
 
 import os
 import sys
-import signal
 import pwd
 import shutil
 import psutil
@@ -46,6 +45,7 @@ class PlatformService(object):
         self._SAVE_DIR = 'SAVE_FILES'
         self._PROFILER_LOCK_NAME = 'PROFILER_LOCK'
         self._WATCH_INTERVAL_SEC = 1
+        self._BATCH_STOP_TIMEOUT_SEC = 20
         self._active_sessions = system_files.ActiveSessions(self._RUN_PATH)
         self._access_lists = system_files.AccessLists(system_files.get_config_path())
         self._accessed_signals = set()
@@ -502,8 +502,13 @@ class PlatformService(object):
             GLib.source_remove(self._active_sessions.get_watch_id(client_pid))
             batch_pid = self._active_sessions.get_batch_server(client_pid)
             if batch_pid is not None:
-                self._terminate_batch_server(batch_pid)
-                self._active_sessions.remove_batch_server(client_pid)
+                try:
+                    self._terminate_batch_server(client_pid, batch_pid)
+                    self._active_sessions.remove_batch_server(client_pid)
+                except Exception:
+                    # Keep watching the client so that closing the session is retried
+                    self._active_sessions.set_watch_id(client_pid, self._watch_client(client_pid))
+                    raise
         try:
             client_pid = int(client_pid)
         except ValueError:
@@ -668,31 +673,46 @@ class PlatformService(object):
         actual_server_pid = self._active_sessions.get_batch_server(client_pid)
         if actual_server_pid is None or server_pid != actual_server_pid:
             raise RuntimeError(f'Client PID {client_pid} requested to stop batch server PID {server_pid}, but the batch server PID for the session is {actual_server_pid}')
-        self._terminate_batch_server(server_pid)
+        self._terminate_batch_server(client_pid, server_pid)
         self._active_sessions.remove_batch_server(client_pid)
 
-    def _terminate_batch_server(self, batch_pid):
-        ex = self._stop_batch_server(batch_pid)
-        if ex is not None:
-            sys.stderr.write(f"Warning: <geopm-service> Failed to call pio.stop_batch_server({batch_pid}): {type(ex)} {ex}: sending SIGKILL\n")
-            if psutil.pid_exists(batch_pid):
-                os.kill(batch_pid, signal.SIGKILL)
+    def _terminate_batch_server(self, client_pid, batch_pid):
+        subp = self._batch_subp.get(batch_pid)
+        if subp is None:
+            self._terminate_recovered_batch_server(client_pid, batch_pid)
+            return
+        try:
+            self._pio.stop_batch_server(batch_pid)
+            subp.communicate(timeout=self._BATCH_STOP_TIMEOUT_SEC)
+        except (RuntimeError, subprocess.TimeoutExpired) as ex:
+            sys.stderr.write(f"Warning: <geopm-service> Failed to stop batch server {batch_pid}: {type(ex)} {ex}: sending SIGKILL\n")
+            subp.kill()
+            try:
+                subp.communicate(timeout=self._BATCH_STOP_TIMEOUT_SEC)
+            except subprocess.TimeoutExpired as kill_ex:
+                raise RuntimeError(f'Batch server {batch_pid} did not exit after SIGKILL') from kill_ex
+        self._batch_subp.pop(batch_pid, None)
+        if subp.returncode != 0:
+            sys.stderr.write(f'Warning: <geopm-service>: Batch server returned non-zero exit code: "{subp.returncode}".\n')
 
-    def _stop_batch_server(self, server_pid):
-        result = None
+    def _terminate_recovered_batch_server(self, client_pid, batch_pid):
+        # Started before the service restarted, so it is not a child process
         try:
-            self._pio.stop_batch_server(server_pid)
-        except RuntimeError as ex:
-            result = ex
-        try:
-            subp = self._batch_subp.pop(server_pid)
-        except KeyError as ex:
-            result = ex
-        else:
-            _, stderr_data = subp.communicate()
-            if subp.returncode != 0:
-                sys.stderr.write(f'Warning: <geopm-service>: Batch server returned non-zero exit code: "{subp.returncode}" stderr: "{stderr_data}".\n')
-        return result
+            proc = psutil.Process(batch_pid)
+            cmdline = proc.cmdline()
+            if cmdline[1:] != [str(client_pid)] or os.path.basename(cmdline[0]) != 'geopmbatch':
+                return  # The PID was reused
+            try:
+                self._pio.stop_batch_server(batch_pid)
+                proc.wait(self._BATCH_STOP_TIMEOUT_SEC)
+            except (RuntimeError, psutil.TimeoutExpired) as ex:
+                sys.stderr.write(f"Warning: <geopm-service> Failed to stop batch server {batch_pid}: {type(ex)} {ex}: sending SIGKILL\n")
+                proc.kill()
+                proc.wait(self._BATCH_STOP_TIMEOUT_SEC)
+        except psutil.NoSuchProcess:
+            pass
+        except psutil.TimeoutExpired as ex:
+            raise RuntimeError(f'Batch server {batch_pid} did not exit after SIGKILL') from ex
 
     def read_signal(self, client_pid, signal_name, domain, domain_idx):
         """Read a signal from a particular domain.
@@ -964,8 +984,10 @@ class PlatformService(object):
         or ends without closing all sessions.
 
         """
-        if (client_pid in self._active_sessions.get_clients() and
-            not psutil.pid_exists(client_pid)):
+        if client_pid not in self._active_sessions.get_clients():
+            # Stop watching a PID without a session
+            return False
+        if not psutil.pid_exists(client_pid):
             self._close_session_completely(client_pid)
             return False
         return True
@@ -973,7 +995,10 @@ class PlatformService(object):
     def close_inactive_clients(self):
         """Close all sessions with inactive clients."""
         for pid in self._active_sessions.get_clients():
-            self._is_client_active(pid)
+            try:
+                self._is_client_active(pid)
+            except Exception as ex:
+                sys.stderr.write(f'Warning: <geopm-service>: When closing session for client PID {pid}: {ex}\n')
 
     def watch_interval(self):
         """Return the PID polling interval, in seconds."""

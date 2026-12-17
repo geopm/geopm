@@ -52,6 +52,25 @@ class TestAccessLists(unittest.TestCase):
     def test_get_names(self):
         self.assertEqual((pio.signal_names(), pio.control_names()), _get_names())
 
+    def test_get_names_child_error(self):
+        class ChildExit(Exception):
+            pass
+        # The child must exit even if logging the error fails
+        for stderr_error in (None, BrokenPipeError()):
+            pipe_r, pipe_w = os.pipe()
+            try:
+                with mock.patch('os.pipe', return_value=(pipe_r, pipe_w)), \
+                     mock.patch('os.fork', return_value=0), \
+                     mock.patch('os._exit', side_effect=ChildExit) as mock_exit, \
+                     mock.patch('geopmdpy.pio.signal_names', side_effect=RuntimeError('injected')), \
+                     mock.patch('sys.stderr.write', side_effect=stderr_error) as mock_stderr:
+                    with self.assertRaises(ChildExit):
+                        _get_names()
+                mock_exit.assert_called_once_with(1)
+                mock_stderr.assert_called_once_with('Error: <geopm-service>: Failed to read signal and control names: injected\n')
+            finally:
+                os.close(pipe_w)
+
     def test_config_parser(self):
         '''
         Tests that the parsing of the config files is resilient to

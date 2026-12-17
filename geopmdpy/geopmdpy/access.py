@@ -68,7 +68,7 @@ class Access:
                     from geopmdpy.grpc_client import GRPCClient  # Import the gRPC client
                     geopm_proxy = GRPCClient()
                 except ModuleNotFoundError as grpc_ee:
-                    raise RuntimeError(f'Could not attach to GEOPM Access Service, consider "geopmccess --direct" option\nAttach with DBus error: {dbus_ee}\nAttach with gRPC error: {grpc_ee}')
+                    raise RuntimeError(f'Could not attach to GEOPM Access Service, consider "geopmaccess --direct" option\nAttach with DBus error: {dbus_ee}\nAttach with gRPC error: {grpc_ee}')
             else:
                 raise dbus_ee
         self._geopm_proxy = geopm_proxy

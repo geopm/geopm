@@ -1051,13 +1051,20 @@ def _get_names():
             controls = control_buffer.split('\n')
         return signals, controls
     else:
-        os.close(pipe_r)
-        signal_buffer = '\n'.join(pio.signal_names())
-        control_buffer = '\n'.join(pio.control_names())
-        buffer = f'{signal_buffer}{marker}{control_buffer}'
-        with os.fdopen(pipe_w, 'w') as pipe_wo:
-            pipe_wo.write(buffer)
-        os._exit(0)
+        exit_code = 1
+        try:
+            os.close(pipe_r)
+            signal_buffer = '\n'.join(pio.signal_names())
+            control_buffer = '\n'.join(pio.control_names())
+            buffer = f'{signal_buffer}{marker}{control_buffer}'
+            with os.fdopen(pipe_w, 'w') as pipe_wo:
+                pipe_wo.write(buffer)
+            exit_code = 0
+        except BaseException as ex:
+            sys.stderr.write(f'Error: <geopm-service>: Failed to read signal and control names: {ex}\n')
+        finally:
+            # Never unwind into the parent's code from the forked child
+            os._exit(exit_code)
 
 
 class AccessLists(object):
