@@ -132,16 +132,20 @@ dimension becomes unusable.
 | `board-power` | 200 W (hardcoded) | 6000 W (hardcoded) | 1 W |
 | `prefetch` | 0 | 4 | 1 |
 
-A default for `cpu-freq`, `uncore-freq`, or `gpu-freq` is read at every instance
-of its signal's domain, such as every package, and is the value that is valid
-on all of them: the highest minimum, the lowest maximum, and the highest step.
-It has no fallback; in particular `uncore-freq`'s minimum is the uncore's own
-hardware minimum, not the core minimum. If the signal is unavailable at any
-instance (the installed libgeopmd does not provide it, or it is not granted) or
-reads 0 or NaN there, `--list-controls` prints the value as `n/a` and a sweep
-without an explicit value fails with an error that names the signal. Give the
-value explicitly (`--sweep uncore-freq=MIN:MAX`) to sweep anyway; the range is
-then checked against the hardware limits that can be read.
+A default for `cpu-freq`, `uncore-freq`, or `gpu-freq` is read at the instances
+of its signal's domain, such as packages or GPUs, that belong to the swept
+domain: every instance for `@board`, and only its own GPU for each dimension of
+`gpu-freq@gpu`. It is the value that is valid on all of them: the highest
+minimum, the lowest maximum, and the highest step. `--list-controls` shows the
+values that are valid on every instance. A default has no fallback; in
+particular `uncore-freq`'s minimum is the uncore's own hardware minimum, not the
+core minimum. If the signal is unavailable at an instance (the installed
+libgeopmd does not provide it, or it is not granted) or reads 0 or NaN there,
+`--list-controls` prints the value as `n/a` and a sweep without an explicit
+value fails with an error that names the signal and the instance, and the
+`geopmread` command that reads it. Give the value explicitly
+(`--sweep uncore-freq=MIN:MAX`) to sweep anyway; the range is then checked
+against the hardware limits that can be read.
 
 Three consequences worth knowing:
 
@@ -154,9 +158,10 @@ Three consequences worth knowing:
   previously lowered uncore limit narrows the search space. Check with
   `geopmread CPU_UNCORE_FREQUENCY_MAX_CONTROL package 0` if the range looks
   small — and note the reading can be exactly `0` rather than merely small,
-  which makes the maximum unusable: `--list-controls` prints it as `n/a`, and a
-  plain `--sweep uncore-freq` fails with an error that names the signal and its
-  reading of 0. A hard zero is a plausible reading on
+  which makes the maximum unusable: `--list-controls` prints it as `n/a`, and
+  `geopmgrid --sweep uncore-freq@board` fails, without needing a workload, with
+  an error that names the signal, the package, and its reading of 0. A hard zero
+  is a plausible reading on
   hardware that has never had its uncore limit explicitly set, not necessarily
   a sign that a prior GEOPM user lowered it — flag it to a system administrator
   as a possible firmware/BIOS default rather than assuming it is recoverable
@@ -364,23 +369,30 @@ If the only valid range inside the one you asked for is a single setting, the
 dimension and rejects one with `Only one setting available`, so widen the range
 instead. `geopmgrid` accepts a single-point grid.
 
-A hardware limit is read at every instance of its domain, such as every package
-or GPU, and the sweep is checked against the range they have in common: the
-highest minimum and the lowest maximum. An instance whose limit cannot be read,
-or reads 0 or NaN, is left out with a warning that names the signal, and the
-readable instances are still checked.
+A hardware limit is read at the instances of its domain, such as packages or
+GPUs, that belong to the swept domain: every instance for `@board`, and only its
+own GPU for each dimension of `gpu-freq@gpu`. The sweep is checked against the
+range they have in common: the highest minimum and the lowest maximum. An
+instance whose limit cannot be read, or reads 0 or NaN, is left out with a
+warning that names the signal, and the readable instances are still checked.
 
 The `gpu-freq` step is only the average spacing of the driver's clock list, so
 a GPU step or minimum off it produces a warning, not an error. A hardware limit
 that cannot be read at any instance is skipped with a warning.
 
-A default minimum, maximum, or step that `--sweep` does not give must be a
-positive number, except the step of a range of one value, which needs none. If
-it reads NaN or 0, as the `gpu-freq` defaults can when GPUs that differ are read
-at `board`, the sweep is an error that names the signal and shows how to give
-the value explicitly. The default minimum of `uncore-freq` is stricter, see
-[Where the bounds come from](#where-the-bounds-come-from).
+A default minimum, maximum, or step that `--sweep` does not give is read the
+same way and has no fallback, see
+[Where the bounds come from](#where-the-bounds-come-from). It must be a
+positive number at every instance it is read at, except the step of a range of
+one value, which needs none; otherwise the sweep is an error that names the
+signal and the instance and shows how to give the value explicitly. A
+`gpu-freq@gpu` sweep gives each GPU the defaults of its own range even if the
+GPUs differ. At `@board` the range common to the GPUs is used, and the sweep is
+an error if they have none, or if its span does not divide evenly by the step.
 
-Note that `--list-metrics` returns before sweeps are parsed, so it cannot be
-used to check sweep syntax. Use a real invocation, or
-[geopm-probe-controls.sh](../scripts/geopm-probe-controls.sh).
+Note that `--list-metrics` returns before sweeps are parsed, and `geopmopt`
+requires a launch command before it builds the sweep, so neither checks a sweep
+on its own. `geopmgrid --sweep DIM@board` applies the same checks without a
+workload and writes no control, unless `--write` is given, and
+[geopm-probe-controls.sh](../scripts/geopm-probe-controls.sh) runs it for the
+default sweep of each dimension.

@@ -57,17 +57,22 @@ Options:
                     given there also replaces its auto-detected default, so a
                     campaign range can be baselined where the default cannot
                     be read (for example UNCORE::INITIAL_MIN_FREQ_KHZ for
-                    uncore-freq).  A frequency MIN or any MAX below the
-                    auto-detected minimum is rejected, since no campaign could
-                    use it, and an unreadable minimum is not checked.  Any
-                    field may be left empty to keep its default.
+                    uncore-freq).  Any field may be left empty to keep its
+                    default.  A frequency dimension is checked by geopmgrid
+                    with the rules geopmopt applies to a sweep, and its
+                    reference is the top of the sweep it builds: a range that
+                    geopmopt would reject is rejected here, with the reason and
+                    a valid range, and a default is the value that is valid on
+                    every instance.  A power MAX below the auto-detected
+                    minimum is rejected, since no campaign could use it, and an
+                    unreadable minimum is not checked.
                     prefetch/prefetch-disable is NOT supported here: geopmopt
                     expands it into four ordered MSR prefetcher-disable
                     controls rather than one value.  This helper leaves the
                     prefetchers untouched, so a baseline taken with it does
                     not constrain them.
-                    Requires geopmopt/geopmsession/geopmread on PATH.  See
-                    --list-controls for available dimension names.
+                    Requires geopmopt/geopmgrid/geopmsession/geopmread on
+                    PATH.  See --list-controls for available dimension names.
   --venv DIR        Use GEOPM tools from DIR/bin (only meaningful with
                     --dimension).
   -h, --help        Print this help message and exit.
@@ -148,7 +153,7 @@ if (( ${#DIMENSIONS[@]} )); then
         [[ -x "$VENV/bin/geopmopt" ]] || { echo "geopm-check-workload.sh: no geopmopt in '$VENV/bin'" >&2; exit 2; }
         PATH="$VENV/bin:$PATH"; export PATH
     fi
-    for tool in geopmopt geopmsession geopmread; do
+    for tool in geopmopt geopmgrid geopmsession geopmread; do
         command -v "$tool" >/dev/null 2>&1 || {
             echo "geopm-check-workload.sh: $tool not found on PATH.  --dimension requires GEOPM; see the geopm-install skill." >&2
             exit 2
@@ -183,13 +188,11 @@ if (( ${#DIMENSIONS[@]} )); then
         exit 2
     fi
 
-    # A campaign is run as --sweep DIM@board, and ControlGrid resolves a sweep's
-    # bounds by reading the bound signals at the *requested* domain (grid.py
-    # _get_range).  --list-controls prints NATIVE-domain bounds, which differ for
-    # a sum-aggregated control: CPU_POWER_LIMIT_DEFAULT reads one package's limit
-    # at package and the board sum at board.  Read them at board so the baseline
-    # applies the same reference the campaign resolves.  Mirrors grid.py's
-    # _CLI_FLAG_TO_CONTROL bound table.
+    # A campaign is run as --sweep DIM@board.  The bounds of a power dimension
+    # are read here at board, where ControlGrid reads them: --list-controls prints
+    # NATIVE-domain bounds, which differ for a sum-aggregated control, because
+    # CPU_POWER_LIMIT_DEFAULT reads one package's limit at package and the board
+    # sum at board.  Mirrors grid.py's _CLI_FLAG_TO_CONTROL bound table.
     read_bound() {
         local signal=$1 fallback=${2:-} value
         if value=$(geopmread "$signal" "$BASELINE_DOMAIN" 0 2>/dev/null) && [[ -n $value ]]; then
@@ -197,6 +200,24 @@ if (( ${#DIMENSIONS[@]} )); then
         fi
         [[ -n $fallback ]] && { printf '%s' "$fallback"; return 0; }
         return 1
+    }
+
+    # Print the number of settings, the first two, and the last of the grid that
+    # geopmgrid builds for a sweep of one dimension.  geopmgrid applies the
+    # defaults and the hardware checks that geopmopt applies to a sweep, but runs
+    # no workload and writes no control.  When it rejects the sweep, print why.
+    sweep_grid() {
+        local sweep=$1 out
+        out=$(geopmgrid --sweep "$sweep") || {
+            echo "geopm-check-workload.sh: geopmgrid rejects --sweep ${sweep}:" >&2
+            printf '%s\n' "$out" | sed 's/^Error: //; s/^/  /' >&2
+            return 1
+        }
+        printf '%s\n' "$out" | awk '
+            /"settings"/ { listed = 1; next }
+            listed && /\]/ { listed = 0 }
+            listed { gsub(/[ ,]/, ""); sub(/\.0$/, ""); if ($0 != "") { n++; if (n == 1) first = $0; if (n == 2) second = $0; last = $0 } }
+            END { print n + 0, first, (n > 1 ? second : first), last }'
     }
 
     # A minimum that is not a positive number, such as a NaN read from GPUs that differ, is unknown
@@ -267,31 +288,14 @@ if (( ${#DIMENSIONS[@]} )); then
         fi
 
         case "$DIMENSION" in
-            cpu-freq)
-                CONTROL=CPU_FREQUENCY_MAX_CONTROL
-                ctl_min=$(read_bound CPU_FREQUENCY_MIN_AVAIL)
-                ctl_max=$(read_bound CPU_FREQUENCY_STICKER)
-                ctl_step=$(read_bound CPU_FREQUENCY_STEP) ;;
-            uncore-freq)
-                CONTROL=CPU_UNCORE_FREQUENCY_MAX_CONTROL
-                # The uncore's own minimum.  ControlGrid has no fallback to the
-                # core minimum: an unreadable or non-positive reading leaves the
-                # default range unusable, which the unresolved-bounds check below
-                # reports.
-                ctl_min=$(read_bound UNCORE::INITIAL_MIN_FREQ_KHZ)
-                awk -v v="${ctl_min:-}" 'BEGIN{exit !(v+0 > 0)}' 2>/dev/null || ctl_min=
-                ctl_max=$(read_bound CPU_UNCORE_FREQUENCY_MAX_CONTROL)
-                ctl_step=$(read_bound CPU_FREQUENCY_STEP) ;;
+            cpu-freq)    CONTROL=CPU_FREQUENCY_MAX_CONTROL ;;
+            uncore-freq) CONTROL=CPU_UNCORE_FREQUENCY_MAX_CONTROL ;;
+            gpu-freq)    CONTROL=GPU_CORE_FREQUENCY_MAX_CONTROL ;;
             cpu-power)
                 CONTROL=POWERCAP::CPU_POWER_LIMIT
                 ctl_min=$(read_bound CPU_POWER_MIN_AVAIL)
                 ctl_max=$(read_bound CPU_POWER_LIMIT_DEFAULT)
                 ctl_step=1 ;;
-            gpu-freq)
-                CONTROL=GPU_CORE_FREQUENCY_MAX_CONTROL
-                ctl_min=$(read_bound GPU_CORE_FREQUENCY_MIN_AVAIL)
-                ctl_max=$(read_bound GPU_CORE_FREQUENCY_MAX_AVAIL)
-                ctl_step=$(read_bound GPU_CORE_FREQUENCY_STEP) ;;
             gpu-power)
                 CONTROL=GPU_POWER_LIMIT_CONTROL
                 ctl_min=$(read_bound LEVELZERO::GPU_POWER_LIMIT_MIN_AVAIL 200)
@@ -306,48 +310,45 @@ if (( ${#DIMENSIONS[@]} )); then
                exit 2 ;;
         esac
 
-        # ControlGrid rejects a frequency range below the hardware minimum, so a value
-        # given with the dimension is checked against it before it replaces the default.
-        # A minimum that cannot be read is not checked.
-        below=""
-        [[ $DIMENSION == *-freq && -n $range_min ]] && is_below "$range_min" "${ctl_min:-}" \
-            && below="minimum ${range_min}"
-        [[ -z $below && -n $ref_override ]] && is_below "$ref_override" "${ctl_min:-}" \
-            && below="reference ${ref_override}"
-        if [[ -n $below ]]; then
-            echo "geopm-check-workload.sh: '$DIMENSION' ${below} is below the" >&2
-            echo "  platform minimum ${ctl_min}, so no campaign could use it.  See --list-controls." >&2
-            exit 2
-        fi
-
-        # A value given with the dimension replaces its default, as in grid.py, which
-        # does not read the default signal of a value that --sweep supplies.
-        [[ -n $range_min ]] && ctl_min=$range_min
-        [[ -n $range_step ]] && ctl_step=$range_step
-        [[ -n $ref_override ]] && ctl_max=$ref_override
-
-        if [[ -z ${ctl_min:-} || -z ${ctl_max:-} || -z ${ctl_step:-} ]]; then
-            echo "geopm-check-workload.sh: could not resolve '$DIMENSION' bounds at ${BASELINE_DOMAIN}." >&2
-            echo "  The bounds signals are probably not granted; see the geopm-install skill." >&2
-            if [[ $DIMENSION == uncore-freq ]]; then
-                echo "  uncore-freq's default minimum is UNCORE::INITIAL_MIN_FREQ_KHZ, with no" >&2
-                echo "  fallback: the installed libgeopmd must provide it and it must be granted," >&2
-                echo "  or give the minimum with --dimension uncore-freq=MIN:MAX:STEP." >&2
+        if [[ $DIMENSION == *-freq ]]; then
+            # The reference is the top of the sweep the campaign would run.  A MIN,
+            # MAX or STEP given with the dimension replaces its default, and a range
+            # that geopmopt would reject is rejected here.
+            sweep="${DIMENSION}@${BASELINE_DOMAIN}"
+            [[ -n $range_min$ref_override$range_step ]] \
+                && sweep+="=${range_min}:${ref_override}:${range_step}"
+            grid=$(sweep_grid "$sweep") || exit 2
+            read -r _ _ _ ref <<< "$grid"
+        else
+            # A reference below the platform minimum is one no campaign could use.  A
+            # minimum that cannot be read is not checked.
+            if [[ -n $ref_override ]] && is_below "$ref_override" "${ctl_min:-}"; then
+                echo "geopm-check-workload.sh: '$DIMENSION' reference ${ref_override} is below the" >&2
+                echo "  platform minimum ${ctl_min}, so no campaign could use it.  See --list-controls." >&2
+                exit 2
             fi
-            exit 2
-        fi
-        # A never-tuned uncore control resolves its max from the control's
-        # *current* value, which reads 0 on such a host.  ControlGrid also
-        # rejects a non-positive step outright.
-        if ! awk -v mn="$ctl_min" -v mx="$ctl_max" -v st="$ctl_step" \
-                'BEGIN{exit !(mx > 0 && mn <= mx && st > 0)}' 2>/dev/null; then
-            echo "geopm-check-workload.sh: '$DIMENSION' has an invalid grid at ${BASELINE_DOMAIN}" >&2
-            echo "  (min=${ctl_min} max=${ctl_max} step=${ctl_step}): needs max>0, min<=max, step>0." >&2
-            echo "  See references/sweep-dimensions.md for the uncore-freq max=0 case." >&2
-            exit 2
+
+            # A value given with the dimension replaces its default, as in grid.py, which
+            # does not read the default signal of a value that --sweep supplies.
+            [[ -n $range_min ]] && ctl_min=$range_min
+            [[ -n $range_step ]] && ctl_step=$range_step
+            [[ -n $ref_override ]] && ctl_max=$ref_override
+
+            if [[ -z ${ctl_min:-} || -z ${ctl_max:-} || -z ${ctl_step:-} ]]; then
+                echo "geopm-check-workload.sh: could not resolve '$DIMENSION' bounds at ${BASELINE_DOMAIN}." >&2
+                echo "  The bounds signals are probably not granted; see the geopm-install skill." >&2
+                exit 2
+            fi
+            # ControlGrid rejects a non-positive step outright.
+            if ! awk -v mn="$ctl_min" -v mx="$ctl_max" -v st="$ctl_step" \
+                    'BEGIN{exit !(mx > 0 && mn <= mx && st > 0)}' 2>/dev/null; then
+                echo "geopm-check-workload.sh: '$DIMENSION' has an invalid grid at ${BASELINE_DOMAIN}" >&2
+                echo "  (min=${ctl_min} max=${ctl_max} step=${ctl_step}): needs max>0, min<=max, step>0." >&2
+                exit 2
+            fi
+            ref=$ctl_max
         fi
 
-        ref=$ctl_max
         if [[ $DIMENSION == cpu-freq ]]; then
             # geopmopt writes this unconditionally for every cpu-freq sweep, so
             # skipping it would baseline under the current governor instead.

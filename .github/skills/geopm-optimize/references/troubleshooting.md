@@ -71,12 +71,14 @@ auto-detected from a control that was never explicitly tuned on this platform
 and so reads 0. `geopm-probe-controls.sh` rejects both cases the same way.
 
 A frequency dimension shows `n/a` for a default, and a plain `--sweep` fails,
-when the signal it comes from cannot be read at every instance or reads 0. For
-`uncore-freq`'s MIN that signal is `UNCORE::INITIAL_MIN_FREQ_KHZ`: the installed
-libgeopmd does not provide it, or it is not granted, and there is no fallback to
-the core minimum. Check with the `geopmread` command in the error, for example
-`geopmread UNCORE::INITIAL_MIN_FREQ_KHZ board 0`, or give the value explicitly
-(`--sweep uncore-freq@board=MIN:MAX`).
+when the signal it comes from cannot be read at an instance or reads 0 there.
+`geopmgrid --sweep uncore-freq@board` shows the error without a workload. For
+`uncore-freq`'s MIN that signal is `UNCORE::INITIAL_MIN_FREQ_KHZ`: if it cannot
+be read, the installed libgeopmd does not provide it, or it is not granted, and
+there is no fallback to the core minimum. The error names the instance that
+fails, for example `package 1`, and the `geopmread` command that reads it, such
+as `geopmread UNCORE::INITIAL_MIN_FREQ_KHZ package 1`. Or give the value
+explicitly (`--sweep uncore-freq@board=MIN:MAX`).
 
 ```bash
 ./scripts/geopm-probe-controls.sh --venv ~/geopm-venv

@@ -252,7 +252,9 @@ still print hardcoded defaults (`200`, `6000`) beside an `n/a` domain, so
 treat any row whose domain is `n/a` as unusable. But a resolved domain is not
 sufficient either: `scripts/geopm-verify-install.sh` and
 `scripts/geopm-probe-controls.sh` also reject `max<=0`, `min>max`, and
-`step<=0`. A frequency bound that reads 0 prints as `n/a` instead -- for
+`step<=0`, and a default sweep that `geopmgrid --sweep DIM@board` rejects, for
+example because the range that is valid on every instance does not divide
+evenly by the step. A frequency bound that reads 0 prints as `n/a` instead -- for
 example a never-tuned `uncore-freq` control reports a real domain with an
 `n/a` MAX, auto-detected from the control's current, never-explicitly-set
 value of 0. Treat a row that fails those numeric checks the same as `n/a`.

@@ -357,6 +357,29 @@ else
         # step is equally unusable: ControlGrid.get_dimension_grid() rejects it
         # outright.  See references/sweep-dimensions.md.
         usable=$(printf '%s\n' "$opt_out" | awk 'NR>1 && NF>=6 && $2!="n/a" && $4!="n/a" && $5!="n/a" && $6!="n/a" && ($5+0)>0 && ($4+0)<=($5+0) && ($6+0)>0 {print $1}')
+        # A row with sane-looking bounds can still be a default sweep that
+        # geopmopt rejects, for example because the range that is valid on every
+        # instance does not divide evenly by the step.  geopmgrid applies the
+        # defaults and the checks that geopmopt applies, with no workload and no
+        # control write.
+        rejected_count=0
+        if command -v geopmgrid >/dev/null 2>&1; then
+            while IFS= read -r dim; do
+                [[ -z $dim ]] && continue
+                if ! grid_out=$(geopmgrid --sweep "${dim}@board" --coordinate-range 2>/dev/null); then
+                    say "${WARN_MARK} geopmgrid rejects the default sweep of ${dim}:"
+                    say "$(printf '%s\n' "$grid_out" | sed 's/^Error: //; s/^/           /')"
+                    usable=$(printf '%s\n' "$usable" | grep -vx "$dim" || true)
+                    rejected_count=$(( rejected_count + 1 ))
+                fi
+            done <<< "$usable"
+        else
+            say "${FAIL_MARK} geopmgrid not found on PATH"
+            fail "geopmgrid is installed with geopmopt, and this check uses it to validate
+       the default sweep of each dimension.  Without it a dimension whose bounds
+       look sane can still be one that geopmopt rejects.  Pass --venv DIR to check
+       the environment that has it."
+        fi
         usable_count=$(printf '%s' "$usable" | grep -c . || true)
         if (( usable_count > 0 )); then
             say "${PASS_MARK} sweepable dimensions: ${usable_count}"
@@ -403,16 +426,22 @@ else
             fi
         else
             say "${FAIL_MARK} no sweep dimension has usable bounds"
-            # Three distinct failures reach here.  A row with every bound
-            # present yet numerically degenerate is a platform configuration
-            # problem; an n/a bound is usually a missing bounds-signal grant,
-            # which an administrator can fix, but it is also how a default
-            # that reads 0 prints, as the max of a never-tuned uncore control
-            # does.
+            # Four distinct failures reach here.  A default sweep that geopmgrid
+            # rejects has bounds that look sane and is reported above.  A row
+            # with every bound present yet numerically degenerate is a platform
+            # configuration problem; an n/a bound is usually a missing
+            # bounds-signal grant, which an administrator can fix, but it is
+            # also how a default that reads 0 prints, as the max of a
+            # never-tuned uncore control does.
             bad_bounds_count=$(printf '%s\n' "$opt_out" \
                 | awk 'NR>1 && NF>=6 && $2!="n/a" && $4!="n/a" && $5!="n/a" && $6!="n/a" && !(($5+0)>0 && ($4+0)<=($5+0) && ($6+0)>0)' | grep -c . || true)
             resolved_count=$(printf '%s\n' "$opt_out" | awk 'NR>1 && NF>=6 && $2!="n/a"' | grep -c . || true)
-            if (( bad_bounds_count > 0 )); then
+            if (( rejected_count > 0 )); then
+                fail "geopmopt runs and ${rejected_count} dimension(s) have bounds that look
+       sane, but geopmgrid rejects their default sweep (see above), so none can
+       be swept without an explicit range.  Give one with
+       --sweep DIM@board=MIN:MAX:STEP, such as the closest valid range shown."
+            elif (( bad_bounds_count > 0 )); then
                 fail "geopmopt runs and ${bad_bounds_count} dimension(s) report complete but
        invalid bounds (max<=0, min>max, or step<=0) -- see --list-controls.
        That subset is a platform configuration issue, not a hardware or
@@ -426,7 +455,7 @@ else
        CPU_FREQUENCY_STEP; uncore-freq needs UNCORE::INITIAL_MIN_FREQ_KHZ for
        its default minimum); an administrator can grant them.  A bound is also
        n/a when its signal reads 0, as uncore-freq's max does where the control
-       was never tuned: 'geopmopt --sweep uncore-freq' names the signal, and an
+       was never tuned: 'geopmgrid --sweep uncore-freq@board' names the signal, and an
        administrator has to set a sane limit.  See references/access-lists.md."
             else
                 fail "geopmopt runs but every dimension reports n/a bounds, so there is

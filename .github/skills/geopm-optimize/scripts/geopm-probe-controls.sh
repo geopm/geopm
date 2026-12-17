@@ -66,6 +66,17 @@ MSG
     exit 2
 fi
 
+if ! command -v geopmgrid >/dev/null 2>&1; then
+    cat >&2 <<'MSG'
+geopm-probe-controls.sh: geopmgrid not found on PATH.
+
+geopmgrid is installed with geopmopt, and the probe uses it to check the
+default sweep of each dimension.  Pass --venv DIR, or see the geopm-install
+skill (references/client-venv.md).
+MSG
+    exit 2
+fi
+
 controls_out=$(geopmopt --list-controls 2>&1)
 controls_rc=$?
 if (( controls_rc != 0 )); then
@@ -187,6 +198,21 @@ if printf '%s\n' "$usable" | grep -qx prefetch; then
     fi
 fi
 
+# A row with sane-looking bounds can still be a default sweep that geopmopt
+# rejects, for example because the range that is valid on every instance does
+# not divide evenly by the step.  geopmgrid applies the defaults and the checks
+# that geopmopt applies, with no workload and no control write.
+rejected_defaults=""
+rejected_count=0
+while IFS= read -r dim; do
+    [[ -z $dim ]] && continue
+    if ! grid_out=$(geopmgrid --sweep "${dim}@board" --coordinate-range 2>/dev/null); then
+        rejected_defaults+="  - ${dim}"$'\n'"$(printf '%s\n' "$grid_out" | sed 's/^Error: //; s/^/    /')"$'\n'
+        usable=$(printf '%s\n' "$usable" | grep -vx "$dim" || true)
+        rejected_count=$(( rejected_count + 1 ))
+    fi
+done <<< "$usable"
+
 usable_count=$(printf '%s' "$usable" | grep -c . || true)
 
 echo "Usable dimensions: ${usable_count}"
@@ -230,6 +256,14 @@ if [[ -n $blocking_companions ]]; then
     echo "  Ask an administrator; see the geopm-install skill."
 fi
 
+if [[ -n $rejected_defaults ]]; then
+    echo
+    echo "Excluded from the usable set above: the bounds look sane, but geopmgrid"
+    echo "rejects the default sweep of each of these, so geopmopt would reject it"
+    echo "too.  Sweep it with an explicit range, such as the closest valid one:"
+    printf '%s' "$rejected_defaults"
+fi
+
 if (( usable_count == 0 )); then
     # Four distinct failures reach here.  Only a row with every bound present
     # yet numerically degenerate is a platform configuration problem; an n/a
@@ -248,6 +282,13 @@ excluded because a control geopmopt writes unconditionally is missing, as
 listed above.  This is an access-list or platform-support problem, not a
 bounds problem -- granting the named control makes them sweepable again.
 MSG
+    elif (( rejected_count > 0 )); then
+        cat <<MSG
+
+Nothing is left to sweep by default: ${rejected_count} dimension(s) have bounds that
+look sane, but geopmgrid rejects their default sweep, as listed above.  Give
+each an explicit range with --sweep DIM@board=MIN:MAX:STEP.
+MSG
     elif (( bad_bounds_count > 0 )); then
         cat <<MSG
 
@@ -264,7 +305,7 @@ their min/max/step bounds is n/a, so geopmopt has no search space.  The
 bounds signals are usually the missing piece -- see the access-list
 diagnosis below and the geopm-install skill.  A bound is also n/a when its
 signal reads 0, as uncore-freq's max does where the control was never tuned;
-'geopmopt --sweep uncore-freq' names the signal.
+'geopmgrid --sweep uncore-freq@board' names the signal.
 MSG
     else
         cat <<'MSG'
