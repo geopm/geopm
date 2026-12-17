@@ -553,11 +553,49 @@ class TestPlatformService(unittest.TestCase):
         self._hold_write_lock(client_sid)
         with mock.patch('geopmdpy.pio.restore_control_dir') as mock_restore_control_dir, \
              mock.patch('os.getsid', return_value=client_sid), \
-             mock.patch('psutil.pid_exists', return_value=True):
+             self._mock_process_uids({client_pid: 1000, client_sid: 1000}):
             self._platform_service.restore_control(client_pid)
         save_dir = os.path.join(self._platform_service._RUN_PATH,
                                 self._platform_service._SAVE_DIR)
         mock_restore_control_dir.assert_called_once_with(save_dir)
+
+    def test_write_control_session_leader_other_user(self):
+        client_pid = 999
+        client_sid = 333
+        self.open_mock_session('', client_pid)
+        with mock.patch('geopmdpy.pio.write_control') as mock_write_control, \
+             mock.patch('geopmdpy.pio.save_control_dir') as mock_save_control_dir, \
+             mock.patch('os.getsid', return_value=client_sid), \
+             mock.patch('geopmdpy.service.PlatformService.open_session') as mock_open_session, \
+             self._mock_process_uids({client_pid: 1000, client_sid: 0}):
+            self._platform_service.write_control(client_pid, 'geopm', 0, 0, 1.0)
+        mock_write_control.assert_called_once_with('geopm', 0, 0, 1.0)
+        mock_save_control_dir.assert_called_once()
+        mock_open_session.assert_not_called()
+        self.assertEqual(client_pid, self._get_write_lock())
+        self.assertEqual(client_pid, self._platform_service._write_pid)
+
+    def test_write_control_session_leader_exited(self):
+        client_pid = 999
+        client_sid = 333
+        self.open_mock_session('', client_pid)
+        def mock_process(pid):
+            if pid == client_sid:
+                raise psutil.NoSuchProcess(pid)
+            return mock.MagicMock()
+        with mock.patch('geopmdpy.pio.write_control'), \
+             mock.patch('geopmdpy.pio.save_control_dir'), \
+             mock.patch('os.getsid', return_value=client_sid), \
+             mock.patch('psutil.Process', side_effect=mock_process):
+            self._platform_service.write_control(client_pid, 'geopm', 0, 0, 1.0)
+        self.assertEqual(client_pid, self._get_write_lock())
+
+    def _mock_process_uids(self, pid_uid):
+        def mock_process(pid):
+            result = mock.MagicMock()
+            result.uids.return_value.effective = pid_uid[pid]
+            return result
+        return mock.patch('psutil.Process', side_effect=mock_process)
 
     def _get_profiler_lock(self):
         with WriteLock(self._RUN_PATH.name, 'PROFILER_LOCK') as lock:

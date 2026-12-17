@@ -909,12 +909,17 @@ class PlatformService(object):
                 raise RuntimeError(f'The PID {client_pid} requested control of application profile, but the geopm service already has an application profile controlling client with PID {lock_pid}.  To start a new controller kill {lock_pid} and retry.')
 
     def _get_write_pid(self, client_pid):
-        # If the session leader is an active process then tie the write lock
-        # to the session leader, otherwise the write lock is associated with
-        # the requesting process.
+        # If the session leader is an active process owned by the same user
+        # then tie the write lock to the session leader, otherwise the write
+        # lock is associated with the requesting process.
         client_sid = os.getsid(client_pid)
-        if client_sid != client_pid and psutil.pid_exists(client_sid):
-            return client_sid
+        if client_sid != client_pid:
+            try:
+                if (psutil.Process(client_sid).uids().effective ==
+                        psutil.Process(client_pid).uids().effective):
+                    return client_sid
+            except psutil.NoSuchProcess:
+                pass
         return client_pid
 
     def _write_mode(self, client_pid):
