@@ -59,7 +59,9 @@ Options
 
 -k, --keyfile  .. _keyfile KEYFILE option:
 
-    Server certificate private key.
+    Server certificate private key.  The key file must be owned by the user
+    running ``geopmexporter`` with no group or other access (mode ``0600``),
+    or be owned by ``root`` with at most group read access (mode ``0640``).
 
 --insecure-http  .. _insecure-http option:
 
