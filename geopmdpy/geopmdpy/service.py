@@ -502,11 +502,8 @@ class PlatformService(object):
             GLib.source_remove(self._active_sessions.get_watch_id(client_pid))
             batch_pid = self._active_sessions.get_batch_server(client_pid)
             if batch_pid is not None:
-                ex = self._stop_batch_server(batch_pid)
-                if ex is not None:
-                    sys.stderr.write(f"Warning: <geopm-service> Failed to call pio.stop_batch_server({batch_pid}): {type(ex)} {ex}: sending SIGKILL\n")
-                    if psutil.pid_exists(batch_pid):
-                        os.kill(batch_pid, signal.SIGKILL)
+                self._terminate_batch_server(batch_pid)
+                self._active_sessions.remove_batch_server(client_pid)
         try:
             client_pid = int(client_pid)
         except ValueError:
@@ -562,8 +559,9 @@ class PlatformService(object):
 
         A RuntimeError is raised if the client does not have
         permission to read or write any of configured signals or
-        controls or if the client_pid does not have an open session.
-        The server process will not be created if any error occurs.
+        controls, if the client_pid does not have an open session, or
+        if the batch server process exits before it is ready.  The
+        server process will not be created if any error occurs.
 
         Args:
             client_pid (int): Linux PID of the client thread
@@ -618,15 +616,23 @@ class PlatformService(object):
         subp = subprocess.Popen([geopmbatch_exe, str(client_pid)],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 universal_newlines=True, bufsize=0)
+        batch_key = ''
+        try:
+            for sr in signal_config:
+                subp.stdin.write(f'read {sr[2]} {sr[0]} {sr[1]}\n')
+            for cr in control_config:
+                subp.stdin.write(f'write {cr[2]} {cr[0]} {cr[1]}\n')
+            subp.stdin.write('\n')
+            subp.stdin.flush()
+            batch_key = subp.stdout.readline().strip()
+        except BrokenPipeError:
+            pass
+        if batch_key == '':
+            # The batch server exited before reporting its key: reap it
+            subp.communicate()
+            raise RuntimeError(f'Batch server for client PID {client_pid} exited during start up with exit code: {subp.returncode}')
         batch_pid = subp.pid
         self._batch_subp[batch_pid] = subp
-        for sr in signal_config:
-            subp.stdin.write(f'read {sr[2]} {sr[0]} {sr[1]}\n')
-        for cr in control_config:
-            subp.stdin.write(f'write {cr[2]} {cr[0]} {cr[1]}\n')
-        subp.stdin.write('\n')
-        subp.stdin.flush()
-        batch_key = subp.stdout.readline().strip()
         self._active_sessions.set_batch_server(client_pid, batch_pid)
         for (_, _, sn) in signal_config:
             self._accessed_signals.add(sn)
@@ -660,13 +666,17 @@ class PlatformService(object):
         if not self._check_client_active(client_pid, 'StopBatch'):
             return
         actual_server_pid = self._active_sessions.get_batch_server(client_pid)
-        if server_pid != actual_server_pid:
-            sys.stderr.write(f'Warning: <geopm-service>: Client PID: {client_pid} requested to stop batch server PID: {server_pid}, actual batch server PID: {actual_server_pid}\n')
-        else:
-            ex = self._stop_batch_server(server_pid)
-            if ex is not None:
-                sys.stderr.write(f'Warning: <geopm-service>: Client PID: {client_pid} requested to stop batch server PID: {server_pid}: {ex}\n')
+        if actual_server_pid is None or server_pid != actual_server_pid:
+            raise RuntimeError(f'Client PID {client_pid} requested to stop batch server PID {server_pid}, but the batch server PID for the session is {actual_server_pid}')
+        self._terminate_batch_server(server_pid)
         self._active_sessions.remove_batch_server(client_pid)
+
+    def _terminate_batch_server(self, batch_pid):
+        ex = self._stop_batch_server(batch_pid)
+        if ex is not None:
+            sys.stderr.write(f"Warning: <geopm-service> Failed to call pio.stop_batch_server({batch_pid}): {type(ex)} {ex}: sending SIGKILL\n")
+            if psutil.pid_exists(batch_pid):
+                os.kill(batch_pid, signal.SIGKILL)
 
     def _stop_batch_server(self, server_pid):
         result = None

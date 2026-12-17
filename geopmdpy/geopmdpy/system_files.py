@@ -401,7 +401,8 @@ class ActiveSessions(object):
         """
         self._RUN_PATH = run_path
         self._LOCK_PATH = os.path.join(self._RUN_PATH, "CONTROL_LOCK")
-        self._M_SHMEM_PREFIX = "geopm-service-batch-buffer-"
+        # File prefixes used by geopmbatch (BatchServer.hpp, BatchStatus.hpp)
+        self._M_SHMEM_PREFIX = "batch-buffer-"
         self._M_DEFAULT_FIFO_PREFIX = "batch-status-"
         self._daemon_uid = os.getuid()
         self._daemon_gid = os.getgid()
@@ -787,7 +788,8 @@ class ActiveSessions(object):
         """Remove the record for the batch server supporting a client session
 
         This method is used to remove the record of a batch server
-        after it is closed.
+        after it is closed.  Any shared memory or FIFO files that the
+        batch server left behind are deleted.
 
         Args:
             client_pid (int): Linux PID that opened the session
@@ -796,14 +798,14 @@ class ActiveSessions(object):
             RuntimeError: Client does not have an open session
 
         """
-        batch_pid = self._sessions[client_pid]['batch_server']
         self._sessions[client_pid].pop('batch_server')
         self._update_session_file(client_pid)
 
-        signal_shmem_key = self._M_SHMEM_PREFIX + str(batch_pid) + "-signal"
-        control_shmem_key = self._M_SHMEM_PREFIX + str(batch_pid) + "-control"
-        read_fifo_key = self._M_DEFAULT_FIFO_PREFIX + str(batch_pid) + "-in"
-        write_fifo_key = self._M_DEFAULT_FIFO_PREFIX + str(batch_pid) + "-out"
+        # The batch server names its files with the client PID
+        signal_shmem_key = self._M_SHMEM_PREFIX + str(client_pid) + "-signal"
+        control_shmem_key = self._M_SHMEM_PREFIX + str(client_pid) + "-control"
+        read_fifo_key = self._M_DEFAULT_FIFO_PREFIX + str(client_pid) + "-in"
+        write_fifo_key = self._M_DEFAULT_FIFO_PREFIX + str(client_pid) + "-out"
         signal_shmem_path = os.path.join(self._RUN_PATH, signal_shmem_key)
         control_shmem_path = os.path.join(self._RUN_PATH, control_shmem_key)
         read_fifo_path = os.path.join(self._RUN_PATH, read_fifo_key)

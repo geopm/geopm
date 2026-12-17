@@ -238,6 +238,21 @@ class TestPlatformService(unittest.TestCase):
             session_file = self._session_file_format.format(client_pid=client_pid)
             self.assertFalse(os.path.exists(session_file))
 
+    def test_close_session_batch(self):
+        session_data = self.open_mock_session('')
+        client_pid = session_data['client_pid']
+        batch_pid = 1234
+        self._mock_active_sessions.get_clients.return_value = [client_pid]
+        self._mock_active_sessions.get_batch_server.return_value = batch_pid
+        with mock.patch('gi.repository.GLib.source_remove'), \
+             mock.patch.object(self._platform_service, '_terminate_batch_server') as mock_terminate:
+            self._platform_service.close_session(client_pid, client_pid)
+        mock_terminate.assert_called_once_with(batch_pid)
+        # Remove the batch server files before the session record
+        calls = self._mock_active_sessions.mock_calls
+        self.assertLess(calls.index(mock.call.remove_batch_server(client_pid)),
+                        calls.index(mock.call.remove_client(client_pid)))
+
     def test_start_batch_invalid(self):
         session_data = self.open_mock_session('')
         client_pid = session_data['client_pid']
@@ -347,6 +362,9 @@ class TestPlatformService(unittest.TestCase):
              mock.patch('psutil.pid_exists', return_value=True) as mock_pid_exists:
             self._platform_service.stop_batch(client_pid, expected_result[0])
             mock_stop_batch_server.assert_called_once_with(expected_result[0])
+        self._mock_active_sessions.set_batch_server.assert_called_once_with(client_pid, expected_result[0])
+        self._mock_active_sessions.remove_batch_server.assert_called_once_with(client_pid)
+        mock_subp.communicate.assert_called_once_with()
         with mock.patch('geopmdpy.system_files.has_cap_sys_admin', return_value=True) as mock_has_admin:
             self.assertEqual((valid_signals, valid_controls), self._platform_service.get_group_access(GEOPM_SERVICE_LOG_REQUEST, client_pid))
             mock_has_admin.assert_called_once_with(client_pid)
@@ -355,6 +373,45 @@ class TestPlatformService(unittest.TestCase):
         with mock.patch('sys.stderr.write') as mock_stderr:
             self._platform_service.stop_batch('', '')
             mock_stderr.assert_called_with("Warning: <geopm-service>: StopBatchServer called with non-integer client_pid: ''\n")
+
+    def test_stop_batch_wrong_server(self):
+        session_data = self.open_mock_session('')
+        client_pid = session_data['client_pid']
+        server_pid = 1234
+        for actual_pid in (None, server_pid):
+            self._mock_active_sessions.get_batch_server.return_value = actual_pid
+            err_msg = f'batch server PID for the session is {actual_pid}'
+            with mock.patch('geopmdpy.pio.stop_batch_server') as mock_stop_batch_server, \
+                 self.assertRaisesRegex(RuntimeError, err_msg):
+                self._platform_service.stop_batch(client_pid, server_pid + 1)
+            mock_stop_batch_server.assert_not_called()
+            self._mock_active_sessions.remove_batch_server.assert_not_called()
+
+    def test_start_batch_server_exits(self):
+        session_data = self.open_mock_session('')
+        client_pid = session_data['client_pid']
+        signal_config = [(0, 0, sig) for sig in session_data['signals']]
+        mock_subp = mock.MagicMock()
+        mock_subp.pid = 1234
+        mock_subp.stdout = StringIO('')
+        mock_subp.returncode = 255
+        with mock.patch('geopmdpy.system_files.resolve_executable', return_value='/usr/bin/geopmbatch'), \
+             mock.patch('subprocess.Popen', return_value=mock_subp), \
+             self.assertRaisesRegex(RuntimeError, 'exited during start up with exit code: 255'):
+            self._platform_service.start_batch(client_pid, signal_config, [])
+        mock_subp.communicate.assert_called_once_with()
+        self._mock_active_sessions.set_batch_server.assert_not_called()
+        self.assertEqual({}, self._platform_service._batch_subp)
+
+        mock_subp.stdin.write.side_effect = BrokenPipeError()
+        mock_subp.communicate.reset_mock()
+        with mock.patch('geopmdpy.system_files.resolve_executable', return_value='/usr/bin/geopmbatch'), \
+             mock.patch('subprocess.Popen', return_value=mock_subp), \
+             self.assertRaisesRegex(RuntimeError, 'exited during start up'):
+            self._platform_service.start_batch(client_pid, signal_config, [])
+        mock_subp.communicate.assert_called_once_with()
+        self._mock_active_sessions.set_batch_server.assert_not_called()
+        self.assertEqual({}, self._platform_service._batch_subp)
 
     def test_read_signal_invalid(self):
         with mock.patch('sys.stderr.write') as mock_stderr, \

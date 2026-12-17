@@ -559,10 +559,10 @@ class TestActiveSessions(unittest.TestCase):
         sess_path = f'{self._TEMP_DIR.name}/geopm'
         full_file_path = os.path.join(sess_path, f'session-{client_pid}.json')
 
-        signal_shmem_key = 'geopm-service-batch-buffer-' + str(batch_pid) + '-signal'
-        control_shmem_key = 'geopm-service-batch-buffer-' + str(batch_pid) + '-control'
-        read_fifo_key = 'batch-status-' + str(batch_pid) + '-in'
-        write_fifo_key = 'batch-status-' + str(batch_pid) + '-out'
+        signal_shmem_key = 'batch-buffer-' + str(client_pid) + '-signal'
+        control_shmem_key = 'batch-buffer-' + str(client_pid) + '-control'
+        read_fifo_key = 'batch-status-' + str(client_pid) + '-in'
+        write_fifo_key = 'batch-status-' + str(client_pid) + '-out'
         signal_shmem_path = os.path.join(sess_path, signal_shmem_key)
         control_shmem_path = os.path.join(sess_path, control_shmem_key)
         read_fifo_path = os.path.join(sess_path, read_fifo_key)
