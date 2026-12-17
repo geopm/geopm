@@ -841,7 +841,8 @@ class PlatformService(object):
         """Get PIDs associated with an application
 
         Called by a profiling thread to find all PIDs associated with
-        a named application.
+        a named application.  Only PIDs owned by the same user as the
+        caller are returned unless the caller has CAP_SYS_ADMIN.
 
         Args:
             profile_name (str): Name of application that PID supports
@@ -853,7 +854,8 @@ class PlatformService(object):
         """
         self._profiler_mode(client_pid)
         result = []
-        pids = self._active_sessions.get_profile_pids(profile_name)
+        pids = self._active_sessions.get_profile_pids(profile_name,
+                                                      self._get_profile_uid(client_pid))
         if pids is not None:
             result = [pid for pid in pids if psutil.pid_exists(pid)]
         return result
@@ -862,7 +864,9 @@ class PlatformService(object):
         """Get region names associated with an application
 
         Called by a profiling thread to find all region names
-        associated with a named application.
+        associated with a named application.  Only region names
+        reported by the same user as the caller are returned unless
+        the caller has CAP_SYS_ADMIN.
 
         Args:
             profile_name (str): Name of application that PID supports
@@ -879,15 +883,26 @@ class PlatformService(object):
             if profiler_pid != client_pid:
                 raise RuntimeError(f'The PID {client_pid} requested profile region names, but the profiling PID is {profiler_pid}')
             lock.unlock(client_pid)
-        region_names = self._active_sessions.pop_profile_region_names(profile_name)
+        region_names = self._active_sessions.pop_profile_region_names(profile_name,
+                                                                      self._get_profile_uid(client_pid))
         if region_names is not None:
             result = list(region_names)
             result.sort()
         return result
 
+    def _get_profile_uid(self, client_pid):
+        # None grants access to the profiles of all users
+        if system_files.has_cap_sys_admin(client_pid):
+            return None
+        return psutil.Process(client_pid).uids().effective
+
     def _profiler_mode(self, client_pid):
         with system_files.WriteLock(self._RUN_PATH, self._PROFILER_LOCK_NAME) as lock:
             lock_pid = lock.try_lock()
+            if lock_pid is not None and lock_pid != client_pid and not psutil.pid_exists(lock_pid):
+                sys.stderr.write(f'Warning: <geopm-service>: Releasing application profile lock held by PID {lock_pid}, which is no longer running\n')
+                lock.unlock(lock_pid)
+                lock_pid = None
             if lock_pid is None:
                 lock.try_lock(client_pid)
             elif lock_pid != client_pid:
@@ -1109,12 +1124,10 @@ class GEOPMService(object):
     def PlatformStopProfile(self, region_names, **call_info):
         return self._platform.stop_profile(self._get_pid(**call_info), region_names)
 
-    # TODO: This method should check credentials
     @accepts_additional_arguments
     def PlatformGetProfilePids(self, profile_name, **call_info):
         return self._platform.get_profile_pids(self._get_pid(**call_info), profile_name)
 
-    # TODO: This method should check credentials
     @accepts_additional_arguments
     def PlatformPopProfileRegionNames(self, profile_name, **call_info):
         return self._platform.pop_profile_region_names(self._get_pid(**call_info), profile_name)

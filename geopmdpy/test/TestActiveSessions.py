@@ -407,6 +407,59 @@ class TestActiveSessions(unittest.TestCase):
             self.assertFalse(act_sess.is_client_active(client_pid))
             mock_remove.assert_called_once_with(full_file_path)
 
+    def test_profiling_multiple_users(self):
+        """Profiles, region names and status files are scoped by user
+
+        """
+        sessions = [self.json_good_example, self.json_good_example_2]
+        pid_info = {sess['client_pid']: (sess['client_uid'], sess['client_gid'], sess['create_time'])
+                    for sess in sessions}
+        pid_a = self.json_good_example['client_pid']
+        uid_a = self.json_good_example['client_uid']
+        gid_a = self.json_good_example['client_gid']
+        pid_b = self.json_good_example_2['client_pid']
+        uid_b = self.json_good_example_2['client_uid']
+        gid_b = self.json_good_example_2['client_gid']
+        profile_name = 'profile_test'
+        sess_path = f'{self._TEMP_DIR.name}/geopm'
+
+        with mock.patch('geopmdpy.system_files.secure_make_dirs', autospec=True, specset=True), \
+             mock.patch('geopmdpy.system_files.secure_make_file', autospec=True, specset=True), \
+             mock.patch('os.remove', autospec=True, specset=True), \
+             mock.patch('geopmdpy.system_files.ActiveSessions._pid_info', side_effect=lambda pid: pid_info[pid]), \
+             mock.patch('geopmdpy.shmem.create_prof', autospec=True, specset=True) as mock_shmem_create, \
+             mock.patch('geopmdpy.shmem.path_prof', autospec=True, specset=True,
+                        side_effect=lambda key, pid, uid, gid: f'{key}-{pid}-{uid}') as mock_shmem_path, \
+             mock.patch('os.unlink') as mock_unlink:
+            act_sess = ActiveSessions(sess_path)
+            for sess in sessions:
+                act_sess.add_client(sess['client_pid'], sess['signals'], sess['controls'], sess['watch_id'])
+                act_sess.start_profile(sess['client_pid'], profile_name)
+            status_size = 64 * os.cpu_count()
+            status_calls = [mock.call('status', status_size, pid_a, uid_a, gid_a),
+                            mock.call('status', status_size, pid_b, uid_b, gid_b)]
+            mock_shmem_create.assert_has_calls(status_calls, any_order=True)
+            self.assertEqual(2, len([cc for cc in mock_shmem_create.call_args_list if cc.args[0] == 'status']))
+
+            self.assertEqual({pid_a, pid_b}, act_sess.get_profile_pids(profile_name))
+            self.assertEqual({pid_a}, act_sess.get_profile_pids(profile_name, uid_a))
+            self.assertEqual({pid_b}, act_sess.get_profile_pids(profile_name, uid_b))
+            self.assertEqual(set(), act_sess.get_profile_pids(profile_name, 9999))
+
+            # Stopping user A removes only user A's status file
+            act_sess.stop_profile(pid_a, ['region_a'])
+            mock_unlink.assert_has_calls([mock.call(f'record-log-{pid_a}-{uid_a}'),
+                                          mock.call(f'status-{pid_a}-{uid_a}')])
+            self.assertNotIn(mock.call(f'status-{pid_b}-{uid_b}'), mock_unlink.call_args_list)
+            self.assertIsNone(act_sess.pop_profile_region_names(profile_name, uid_b))
+            self.assertEqual({'region_a'}, act_sess.pop_profile_region_names(profile_name, uid_a))
+            self.assertIsNone(act_sess.pop_profile_region_names(profile_name, uid_a))
+
+            act_sess.stop_profile(pid_b, ['region_b'])
+            mock_unlink.assert_has_calls([mock.call(f'status-{pid_b}-{uid_b}')])
+            self.assertIsNone(act_sess.get_profile_pids(profile_name))
+            self.assertEqual({'region_b'}, act_sess.pop_profile_region_names(profile_name))
+
     def test_batch_server(self):
         """Assign the batch server PID to a client session
 

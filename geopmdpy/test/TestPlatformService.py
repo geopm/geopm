@@ -559,6 +559,72 @@ class TestPlatformService(unittest.TestCase):
                                 self._platform_service._SAVE_DIR)
         mock_restore_control_dir.assert_called_once_with(save_dir)
 
+    def _get_profiler_lock(self):
+        with WriteLock(self._RUN_PATH.name, 'PROFILER_LOCK') as lock:
+            return lock.try_lock()
+
+    def _mock_process_uid(self, uid):
+        mock_process = mock.MagicMock()
+        mock_process.uids.return_value.effective = uid
+        return mock.patch('psutil.Process', return_value=mock_process)
+
+    def test_get_profile_pids_user_scope(self):
+        client_pid = 1234
+        client_uid = 1000
+        profile_name = 'profile_test'
+        self._mock_active_sessions.get_profile_pids.return_value = {11, 12}
+        with mock.patch('geopmdpy.system_files.has_cap_sys_admin', return_value=False), \
+             mock.patch('psutil.pid_exists', return_value=True), \
+             self._mock_process_uid(client_uid):
+            result = self._platform_service.get_profile_pids(client_pid, profile_name)
+        self.assertEqual([11, 12], sorted(result))
+        self._mock_active_sessions.get_profile_pids.assert_called_once_with(profile_name, client_uid)
+        self.assertEqual(client_pid, self._get_profiler_lock())
+
+        self._mock_active_sessions.pop_profile_region_names.return_value = {'b', 'a'}
+        with mock.patch('geopmdpy.system_files.has_cap_sys_admin', return_value=False), \
+             self._mock_process_uid(client_uid):
+            result = self._platform_service.pop_profile_region_names(client_pid, profile_name)
+        self.assertEqual(['a', 'b'], result)
+        self._mock_active_sessions.pop_profile_region_names.assert_called_once_with(profile_name, client_uid)
+        self.assertIsNone(self._get_profiler_lock())
+
+    def test_get_profile_pids_admin(self):
+        client_pid = 1234
+        profile_name = 'profile_test'
+        self._mock_active_sessions.get_profile_pids.return_value = {11}
+        self._mock_active_sessions.pop_profile_region_names.return_value = None
+        with mock.patch('geopmdpy.system_files.has_cap_sys_admin', return_value=True), \
+             mock.patch('psutil.pid_exists', return_value=True):
+            self.assertEqual([11], self._platform_service.get_profile_pids(client_pid, profile_name))
+            self.assertEqual([], self._platform_service.pop_profile_region_names(client_pid, profile_name))
+        self._mock_active_sessions.get_profile_pids.assert_called_once_with(profile_name, None)
+        self._mock_active_sessions.pop_profile_region_names.assert_called_once_with(profile_name, None)
+
+    def test_profiler_lock_held(self):
+        client_pid = 1234
+        holder_pid = 4321
+        with WriteLock(self._RUN_PATH.name, 'PROFILER_LOCK') as lock:
+            lock.try_lock(holder_pid)
+        err_msg = f'already has an application profile controlling client with PID {holder_pid}'
+        with mock.patch('psutil.pid_exists', return_value=True), \
+             self.assertRaisesRegex(RuntimeError, err_msg):
+            self._platform_service.get_profile_pids(client_pid, 'profile_test')
+        self.assertEqual(holder_pid, self._get_profiler_lock())
+
+    def test_profiler_lock_stale(self):
+        client_pid = 1234
+        holder_pid = 4321
+        with WriteLock(self._RUN_PATH.name, 'PROFILER_LOCK') as lock:
+            lock.try_lock(holder_pid)
+        self._mock_active_sessions.get_profile_pids.return_value = None
+        with mock.patch('psutil.pid_exists', side_effect=lambda pid: pid != holder_pid), \
+             mock.patch('geopmdpy.system_files.has_cap_sys_admin', return_value=True), \
+             mock.patch('sys.stderr.write') as mock_stderr:
+            self.assertEqual([], self._platform_service.get_profile_pids(client_pid, 'profile_test'))
+        mock_stderr.assert_called_once_with(f'Warning: <geopm-service>: Releasing application profile lock held by PID {holder_pid}, which is no longer running\n')
+        self.assertEqual(client_pid, self._get_profiler_lock())
+
     def test_get_cache(self):
         topo = mock.MagicMock()
         topo_service = TopoService(topo=topo)

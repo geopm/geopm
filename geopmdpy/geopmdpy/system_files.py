@@ -833,7 +833,7 @@ class ActiveSessions(object):
         if 'profile_name' in self._sessions[client_pid]:
             raise RuntimeError(f'Client pid {client_pid} has requested profiling twice')
         uid, gid, _ = self._pid_info(client_pid)
-        if len(self._profiles) == 0:
+        if not self._is_uid_profiling(uid):
             size = 64 * os.cpu_count()
             shmem.create_prof('status', size, client_pid, uid, gid)
         if profile_name in self._profiles:
@@ -850,21 +850,22 @@ class ActiveSessions(object):
             profile_name = self._sessions[client_pid].pop('profile_name')
         except KeyError:
             raise RuntimeError(f'Client PID {client_pid} requested to stop profiling, but it had not been started.')
-        # TODO: store region names in file in /run/geopm to enable clean restart
-        if profile_name in self._region_names:
-            self._region_names[profile_name].update(region_names)
-        else:
-            self._region_names[profile_name] = set(region_names)
-        self._profiles[profile_name].remove(client_pid)
         uid = self._sessions[client_pid]['client_uid']
         gid = self._sessions[client_pid]['client_gid']
+        # TODO: store region names in file in /run/geopm to enable clean restart
+        region_key = (uid, profile_name)
+        if region_key in self._region_names:
+            self._region_names[region_key].update(region_names)
+        else:
+            self._region_names[region_key] = set(region_names)
+        self._profiles[profile_name].remove(client_pid)
         try:
             os.unlink(shmem.path_prof('record-log', client_pid, uid, gid))
         except FileNotFoundError:
             pass
         if len(self._profiles[profile_name]) == 0:
             self._profiles.pop(profile_name)
-        if len(self._profiles) == 0:
+        if not self._is_uid_profiling(uid):
             try:
                 os.unlink(shmem.path_prof('status', client_pid, uid, gid))
             except FileNotFoundError:
@@ -872,13 +873,49 @@ class ActiveSessions(object):
         if do_update:
             self._update_session_file(client_pid)
 
-    def get_profile_pids(self, profile_name):
-        return self._profiles.get(profile_name)
+    def _is_uid_profiling(self, uid):
+        return any(self._sessions[pid]['client_uid'] == uid
+                   for pids in self._profiles.values() for pid in pids)
 
-    def pop_profile_region_names(self, profile_name):
-        result = None
-        if profile_name in self._region_names:
-            result = self._region_names.pop(profile_name)
+    def get_profile_pids(self, profile_name, uid=None):
+        """Get the PIDs profiling as part of a named application
+
+        Args:
+            profile_name (str): Name of the application
+
+            uid (int): Only return PIDs owned by this user ID, or all
+                       PIDs if None
+
+        Returns:
+            set(int): PIDs for the application, or None if no PID of any
+                      user has registered the profile name
+
+        """
+        pids = self._profiles.get(profile_name)
+        if pids is not None and uid is not None:
+            pids = {pid for pid in pids if self._sessions[pid]['client_uid'] == uid}
+        return pids
+
+    def pop_profile_region_names(self, profile_name, uid=None):
+        """Remove and return the region names reported for an application
+
+        Args:
+            profile_name (str): Name of the application
+
+            uid (int): Only pop region names reported by this user ID,
+                       or by all users if None
+
+        Returns:
+            set(str): Region names, or None if none were reported
+
+        """
+        keys = [key for key in self._region_names
+                if key[1] == profile_name and (uid is None or key[0] == uid)]
+        if len(keys) == 0:
+            return None
+        result = set()
+        for key in keys:
+            result.update(self._region_names.pop(key))
         return result
 
     def _get_session_path(self, client_pid):
