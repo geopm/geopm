@@ -195,15 +195,16 @@ Control Parameters
     error. A hardware limit that cannot be read at any instance is skipped with
     a warning.
 
-    A default ``MIN``, ``MAX``, or ``STEP`` that ``--sweep`` does not give must
-    be a positive number, except the ``STEP`` of a range of one value, which
-    needs none. If it reads NaN or 0, as the ``gpu-freq`` defaults can when GPUs
-    that differ are read at ``board``, the sweep is an error that names the
-    signal and shows how to give the value explicitly. The default ``MIN`` of
-    ``uncore-freq``, ``UNCORE::INITIAL_MIN_FREQ_KHZ``, is read at every package
-    and has no fallback: if it cannot be read or reads 0 at any package,
-    ``uncore-freq`` without an explicit ``MIN`` is an error and
-    ``--list-controls`` shows its minimum as ``n/a``.
+    A default ``MIN``, ``MAX``, or ``STEP`` that ``--sweep`` does not give is
+    read at every instance of its signal's domain, such as every package or GPU,
+    and is the value that is valid on all of them: the highest ``MIN``, the
+    lowest ``MAX``, and the highest ``STEP``. It has no fallback. If it cannot
+    be read, or reads 0 or NaN, at any instance, the sweep is an error that
+    names the signal and shows how to give the value explicitly, and
+    ``--list-controls`` shows it as ``n/a``. The ``STEP`` of a range of one
+    value is not read. For example, the default ``MIN`` of ``uncore-freq`` is
+    ``UNCORE::INITIAL_MIN_FREQ_KHZ``, the uncore's own minimum, and the core
+    minimum is not a fallback.
 
     .. note::
 
