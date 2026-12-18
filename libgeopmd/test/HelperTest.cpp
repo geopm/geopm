@@ -188,3 +188,13 @@ TEST(HelperTest, hostname)
     EXPECT_FALSE(actual.empty());
     EXPECT_EQ(std::string(expected), actual);
 }
+
+TEST(HelperTest, write_file_error)
+{
+    // Writes to /dev/full fail with ENOSPC when the stream is flushed
+    if (access("/dev/full", W_OK) != 0) {
+        GTEST_SKIP() << "/dev/full is not writable";
+    }
+    GEOPM_EXPECT_THROW_MESSAGE(geopm::write_file("/dev/full", "contents"),
+                               ENOSPC, "could not be written");
+}

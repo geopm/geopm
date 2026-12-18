@@ -6,19 +6,36 @@
 
 #include "geopm/SaveControl.hpp"
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <algorithm>
+#include <cerrno>
+#include <climits>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 #include "geopm/json11.hpp"
 #include "geopm/Helper.hpp"
 #include "geopm/Exception.hpp"
 #include "geopm/IOGroup.hpp"
 #include "geopm/PlatformTopo.hpp"
+#include "geopm_topo.h"
 
 using json11::Json;
 
 namespace geopm
 {
+    static bool is_json_int_in_range(const Json &value, int min_value, int max_value)
+    {
+        const double number = value.number_value();
+        return value.is_number() &&
+               number >= min_value && number <= max_value &&
+               number == std::floor(number);
+    }
+
     std::unique_ptr<SaveControl>
     SaveControl::make_unique(const std::vector<m_setting_s> &settings)
     {
@@ -114,6 +131,15 @@ namespace geopm
                                     GEOPM_ERROR_INVALID, __FILE__, __LINE__);
                 }
             }
+            if (!jss["name"].is_string() ||
+                !is_json_int_in_range(jss["domain_type"], 0, GEOPM_NUM_DOMAIN - 1) ||
+                !is_json_int_in_range(jss["domain_idx"], 0, INT_MAX) ||
+                !jss["setting"].is_number() ||
+                !std::isfinite(jss["setting"].number_value())) {
+                throw Exception("SaveControlImp::settings(): Invalid settings object JSON, expected a string \"name\", "
+                                "valid integer \"domain_type\" and \"domain_idx\", and finite \"setting\"",
+                                GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+            }
             result.push_back(m_setting_s{jss["name"].string_value(),
                                          jss["domain_type"].int_value(),
                                          jss["domain_idx"].int_value(),
@@ -124,7 +150,41 @@ namespace geopm
 
     void SaveControlImp::write_json(const std::string &save_path) const
     {
-        write_file(save_path, json());
+        // Write a private temporary file, then rename it over save_path
+        std::string tmp_path = save_path + ".XXXXXX";
+        const int fd = mkostemp(tmp_path.data(), O_CLOEXEC);
+        if (fd == -1) {
+            throw Exception("SaveControlImp::write_json(): unable to create a temporary file for \"" + save_path + "\"",
+                            errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        }
+        const std::string contents = json();
+        size_t num_written = 0;
+        // mkostemp() applies the umask, which may deny the owner access
+        int err = fchmod(fd, S_IRUSR | S_IWUSR) == -1 ? errno : 0;
+        while (err == 0 && num_written < contents.size()) {
+            const ssize_t ret = write(fd, contents.data() + num_written,
+                                      contents.size() - num_written);
+            if (ret > 0) {
+                num_written += ret;
+            }
+            else if (ret == 0 || errno != EINTR) {
+                err = ret == 0 ? EIO : errno;
+            }
+        }
+        if (err == 0 && fsync(fd) == -1) {
+            err = errno;
+        }
+        if (close(fd) == -1 && err == 0) {
+            err = errno;
+        }
+        if (err == 0 && rename(tmp_path.c_str(), save_path.c_str()) == -1) {
+            err = errno;
+        }
+        if (err != 0) {
+            (void)unlink(tmp_path.c_str());
+            throw Exception("SaveControlImp::write_json(): unable to write \"" + save_path + "\"",
+                            err, __FILE__, __LINE__);
+        }
     }
 
     void SaveControlImp::restore(IOGroup &io_group) const

@@ -144,7 +144,8 @@ namespace geopm
         , m_sleep_time(0.005)
         , m_pushed_info_signal{}
         , m_pushed_info_control{}
-        , m_control_saver(std::move(control_saver))
+        , m_mock_save_ctl(std::move(control_saver))
+        , m_control_saver(nullptr)
         , m_batch_reader(std::move(batch_reader))
         , m_batch_writer(std::move(batch_writer))
     {
@@ -663,21 +664,20 @@ namespace geopm
 
     void SysfsIOGroup::save_control(void)
     {
-        auto cnames = control_names();
-        if (!cnames.empty() && m_control_saver == nullptr) {
-            m_control_saver = SaveControl::make_unique(*this);
+        const auto cnames = control_names();
+        if (!cnames.empty()) {
+            m_control_saver = m_mock_save_ctl;
+            if (m_control_saver == nullptr) {
+                m_control_saver = std::make_shared<SaveControlImp>(*this, m_platform_topo);
+            }
             m_unsaved_controls = m_control_saver->unsaved_controls(cnames);
         }
     }
 
     void SysfsIOGroup::save_control(const std::string &save_path)
     {
-        auto cnames = control_names();
-        if (!cnames.empty()) {
-            if (m_control_saver == nullptr) {
-                m_control_saver = SaveControl::make_unique(*this);
-                m_unsaved_controls = m_control_saver->unsaved_controls(cnames);
-            }
+        save_control();
+        if (m_control_saver != nullptr) {
             m_control_saver->write_json(save_path);
         }
     }
@@ -691,12 +691,13 @@ namespace geopm
 
     void SysfsIOGroup::restore_control(const std::string &save_path)
     {
-        auto cnames = control_names();
-        if (!cnames.empty() && m_control_saver == nullptr) {
-            m_control_saver = SaveControl::make_unique(geopm::read_file(save_path));
+        const auto cnames = control_names();
+        if (!cnames.empty()) {
+            m_control_saver = m_mock_save_ctl;
+            if (m_control_saver == nullptr) {
+                m_control_saver = SaveControl::make_unique(geopm::read_file(save_path));
+            }
             m_unsaved_controls = m_control_saver->unsaved_controls(cnames);
-        }
-        if (m_control_saver != nullptr) {
             m_control_saver->restore(*this);
         }
     }

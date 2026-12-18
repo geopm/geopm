@@ -90,7 +90,14 @@ namespace geopm
                             errno ? errno : GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
         output_file.seekp(0, std::ios::beg);
+        errno = 0;
         output_file.write(contents.c_str(), contents.size());
+        output_file.close();
+        if (output_file.fail()) {
+            throw Exception("Helper::" + std::string(__func__) + "(): file \"" + path +
+                            "\" could not be written",
+                            errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        }
     }
 
     std::vector<std::string> string_split(const std::string &str,

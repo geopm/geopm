@@ -9,6 +9,8 @@
 #include <cstring>
 #include <memory>
 
+#include <unistd.h>
+
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
@@ -196,4 +198,32 @@ TEST_F(SysfsIOGroupTest, batch_writes)
     m_group->adjust(control_idx, 1.25);
     m_group->write_batch();
     EXPECT_EQ("1.25", written);
+}
+
+TEST_F(SysfsIOGroupTest, save_restore_control_uses_save_path)
+{
+    const std::string attribute_path = "SysfsIOGroupTest_control_attribute";
+    const std::string save_path_0 = "SysfsIOGroupTest_save_0.json";
+    const std::string save_path_1 = "SysfsIOGroupTest_save_1.json";
+    geopm::write_file(attribute_path, "1.5");
+    ON_CALL(*m_driver, attribute_path(_, _)).WillByDefault(Return(attribute_path));
+    ON_CALL(*m_driver, domain_type(_)).WillByDefault(Return(GEOPM_DOMAIN_BOARD));
+    ON_CALL(*m_driver, signal_parse(_))
+        .WillByDefault(Return([](const std::string &value) { return std::stod(value); }));
+    ON_CALL(*m_driver, control_gen(_))
+        .WillByDefault(Return([](double value) { return geopm::string_format_double(value); }));
+    // No injected SaveControl, so settings are read from and written to the attribute
+    SysfsIOGroup group(m_driver, *m_topo, nullptr, m_batch_io, m_batch_io);
+
+    group.save_control(save_path_0);
+    geopm::write_file(attribute_path, "2.5");
+    group.save_control(save_path_1);
+    group.restore_control(save_path_0);
+    EXPECT_EQ(1.5, std::stod(geopm::read_file(attribute_path)));
+    group.restore_control(save_path_1);
+    EXPECT_EQ(2.5, std::stod(geopm::read_file(attribute_path)));
+
+    (void)unlink(attribute_path.c_str());
+    (void)unlink(save_path_0.c_str());
+    (void)unlink(save_path_1.c_str());
 }
