@@ -30,12 +30,13 @@ namespace geopm
     }
 
     SecurePath::SecurePath(const std::string &orig_path, mode_t umask, bool enforce)
-        : m_fd(open(orig_path.c_str(), (O_RDONLY | O_NOFOLLOW)))
+        // O_NONBLOCK keeps open() from blocking on a FIFO before it is rejected
+        : m_fd(open(orig_path.c_str(), (O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)))
         , m_orig_path(orig_path)
     {
         if (m_fd < 0) {
             throw Exception("SecurePath::" + std::string(__func__) +
-                            "(): Failed to open file: ",
+                            "(): Failed to open file: " + orig_path,
                             errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
 
@@ -43,14 +44,15 @@ namespace geopm
             struct stat stat_struct;
             const int err = fstat(m_fd, &stat_struct);
             if (err) {
+                const int err_num = errno;
                 (void)!close(m_fd);
-                throw Exception("SecurePath::" + std::string(__func__) + "(): ",
-                                 errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+                throw Exception("SecurePath::" + std::string(__func__) + "(): fstat() failed: " + orig_path,
+                                 err_num ? err_num : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
-            if (stat_struct.st_uid != getuid()) {
+            if (stat_struct.st_uid != geteuid()) {
                 (void)!close(m_fd);
                 throw Exception("SecurePath::" + std::string(__func__) +
-                                "(): File not owned by current user (id: " + std::to_string(getuid()) +
+                                "(): File not owned by current user (id: " + std::to_string(geteuid()) +
                                 ") and will be ignored: " +
                                 orig_path, GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }

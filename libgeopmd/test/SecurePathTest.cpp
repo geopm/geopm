@@ -90,3 +90,13 @@ TEST_F(SecurePathTest, bad_file)
                                EACCES, "Failed to open file");
     (void)!rmdir(bad_file_2.c_str());
 }
+
+TEST_F(SecurePathTest, fifo)
+{
+    const std::string fifo_path = m_file_name + "-fifo";
+    ASSERT_EQ(0, mkfifo(fifo_path.c_str(), S_IRUSR | S_IWUSR));
+    // Opening a FIFO that has no writer must not block
+    GEOPM_EXPECT_THROW_MESSAGE(SecurePath(fifo_path, (S_IWGRP | S_IWOTH), true),
+                               GEOPM_ERROR_RUNTIME, "File not a regular file");
+    (void)!unlink(fifo_path.c_str());
+}
