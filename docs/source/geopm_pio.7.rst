@@ -149,6 +149,8 @@ Descriptions Of High Level Aliases
 
 ``CPU_POWER_MIN_AVAIL``
     The minimum power limit based on the electrical specification.
+    If the platform reports a minimum of 0, this is 50% of
+    ``CPU_POWER_LIMIT_DEFAULT`` instead.
 
 ``CPU_POWER_LIMIT_DEFAULT``
     Maximum power to stay within the thermal limits based on the design (TDP).
