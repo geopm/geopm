@@ -1,8 +1,23 @@
 To get started with rust, install the toolchain via rustup.  More info can be found here: https://rustup.rs/
 
+geopmd-proxy requires Rust 1.88 or later (`rust-version` in `Cargo.toml`).
+Older distribution toolchains, such as the default `rustc` 1.75 on Ubuntu
+24.04, cannot build it; use rustup or a newer packaged toolchain.
+
 `build.sh` also requires cargo-deb.  Install it via:
 ```
 cargo install cargo-deb
+```
+
+Dependency versions are pinned in `Cargo.lock`, and `build.sh` builds with
+`--locked`.  CI runs these checks, which require cargo-deny
+(https://github.com/EmbarkStudios/cargo-deny):
+```
+cargo vendor --locked
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --all-targets
+cargo deny --locked check advisories licenses bans sources
 ```
 
 # geopmdrs
