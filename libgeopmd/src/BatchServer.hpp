@@ -90,6 +90,8 @@ namespace geopm
             virtual void run_batch(void) = 0;
             virtual void create_shmem(void) = 0;
             virtual void register_handler(void) = 0;
+            /// @brief Push all requested signals and controls
+            virtual void push_requests(void) = 0;
         protected:
             static constexpr const char* M_SHMEM_PREFIX =
                 "/run/geopm/batch-buffer-";
@@ -121,7 +123,7 @@ namespace geopm
             void run_batch(void) override;
             void create_shmem(void) override;
             void register_handler(void) override;
-            void push_requests(void);
+            void push_requests(void) override;
             void read_and_update(void);
             void update_and_write(void);
             void check_invalid_signal(void);

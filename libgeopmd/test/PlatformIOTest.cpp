@@ -841,6 +841,14 @@ TEST_F(PlatformIOTest, is_valid_value)
     }
 }
 
+TEST_F(PlatformIOTest, stop_batch_server_invalid_pid)
+{
+    for (int server_pid : {0, -1}) {
+        GEOPM_EXPECT_THROW_MESSAGE(m_platio->stop_batch_server(server_pid),
+                                   GEOPM_ERROR_INVALID, "invalid server_pid");
+    }
+}
+
 TEST_F(PlatformIOTest, c_api_buffer_bounds)
 {
     char buf[8] = {};

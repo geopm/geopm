@@ -12,6 +12,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <cstring>
+#include <cstdint>
 #include <glob.h>
 #include <pthread.h>
 
@@ -112,51 +113,62 @@ namespace geopm
         if (!size) {
             throw Exception("SharedMemoryImp: Cannot create shared memory region of zero size", GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
+        if (size > SIZE_MAX - M_LOCK_SIZE) {
+            throw Exception("SharedMemoryImp: Shared memory region size is too large", GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
         m_shm_key = shm_key;
         m_shm_path = construct_shm_path(shm_key);
-        m_size = size + M_LOCK_SIZE;
+        const size_t total_size = size + M_LOCK_SIZE;
 
-        const mode_t old_mask = umask(0);
-        int shm_id = 0;
-        if (is_secure) {
-            shm_id = open(m_shm_path.c_str(), O_RDWR | O_CREAT | O_EXCL,
-                          S_IRUSR | S_IWUSR);
-        }
-        else {
-            shm_id = open(m_shm_path.c_str(), O_RDWR | O_CREAT | O_EXCL,
-                          S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP |
-                          S_IROTH | S_IWOTH);
-        }
+        // Create with owner-only access and set the mode with fchmod() so the
+        // process-wide umask neither applies nor is changed.
+        const int shm_id = open(m_shm_path.c_str(),
+                                O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                                S_IRUSR | S_IWUSR);
         if (shm_id < 0) {
-            (void) umask(old_mask);
             std::ostringstream ex_str;
             ex_str << "SharedMemoryImp: Could not open shared memory with key " << m_shm_key;
             throw Exception(ex_str.str(), errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        int err = ftruncate(shm_id, m_size);
-        if (err) {
-            (void) close(shm_id);
-            (void) ::unlink(m_shm_path.c_str());
-            (void) umask(old_mask);
-            std::ostringstream ex_str;
-            ex_str << "SharedMemoryImp: Could not extend shared memory to size " << m_size;
-            throw Exception(ex_str.str(), errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        const mode_t mode = is_secure ? (S_IRUSR | S_IWUSR) :
+                                        (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP |
+                                         S_IROTH | S_IWOTH);
+        int err = fchmod(shm_id, mode);
+        if (!err) {
+            err = ftruncate(shm_id, total_size);
         }
-        m_ptr = mmap(nullptr, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_id, 0);
-        if (m_ptr == MAP_FAILED) {
+        if (err) {
+            const int err_num = errno;
             (void) close(shm_id);
             (void) ::unlink(m_shm_path.c_str());
-            (void) umask(old_mask);
-            throw Exception("SharedMemoryImp: Could not mmap shared memory region", errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+            std::ostringstream ex_str;
+            ex_str << "SharedMemoryImp: Could not set up shared memory file of size " << total_size;
+            throw Exception(ex_str.str(), err_num ? err_num : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        }
+        void *ptr = mmap(nullptr, total_size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_id, 0);
+        if (ptr == MAP_FAILED) {
+            const int err_num = errno;
+            (void) close(shm_id);
+            (void) ::unlink(m_shm_path.c_str());
+            throw Exception("SharedMemoryImp: Could not mmap shared memory region", err_num ? err_num : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
         err = close(shm_id);
         if (err) {
-            (void) umask(old_mask);
-            throw Exception("SharedMemoryImp: Could not close shared memory file", errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+            const int err_num = errno;
+            (void) munmap(ptr, total_size);
+            (void) ::unlink(m_shm_path.c_str());
+            throw Exception("SharedMemoryImp: Could not close shared memory file", err_num ? err_num : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        umask(old_mask);
+        m_ptr = ptr;
+        m_size = total_size;
 
-        setup_mutex((pthread_mutex_t*)m_ptr);
+        try {
+            setup_mutex((pthread_mutex_t*)m_ptr);
+        }
+        catch (...) {
+            (void) ::unlink(m_shm_path.c_str());
+            throw;
+        }
 
         m_is_linked = true;
         m_do_unlink_check = false;
@@ -214,12 +226,13 @@ namespace geopm
         m_shm_path = construct_shm_path(shm_key);
         m_is_linked = false;
 
+        const int open_flags = O_RDWR | O_NOFOLLOW | O_CLOEXEC;
         int shm_id = -1;
-        struct stat stat_struct;
+        struct stat stat_struct = {};
         int err = 0;
 
         if (!timeout) {
-            shm_id = open(m_shm_path.c_str(), O_RDWR, 0);
+            shm_id = open(m_shm_path.c_str(), open_flags, 0);
             if (shm_id < 0) {
                 std::ostringstream ex_str;
                 ex_str << "SharedMemoryImp: Could not open shared memory with key \""  <<  shm_key << "\"";
@@ -232,23 +245,17 @@ namespace geopm
                 ex_str << "SharedMemoryImp: fstat() error on shared memory with key \"" << shm_key << "\"";
                 throw Exception(ex_str.str(), errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
-            m_size = stat_struct.st_size;
-            if (m_size == 0) {
+            if (stat_struct.st_size == 0) {
+                (void) close(shm_id);
                 throw Exception("SharedMemoryImp: Shared memory cannot be mapped: it is of zero size",
                                 GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
-            }
-
-            m_ptr = mmap(nullptr, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_id, 0);
-            if (m_ptr == MAP_FAILED) {
-                (void) close(shm_id);
-                throw Exception("SharedMemoryImp: Could not mmap shared memory region", errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
         }
         else {
             struct geopm_time_s begin_time;
             geopm_time(&begin_time);
             while (shm_id < 0 && geopm_time_since(&begin_time) < (double)timeout) {
-                shm_id = open(m_shm_path.c_str(), O_RDWR, 0);
+                shm_id = open(m_shm_path.c_str(), open_flags, 0);
             }
             if (shm_id < 0) {
                 std::ostringstream ex_str;
@@ -256,17 +263,16 @@ namespace geopm
                 throw Exception(ex_str.str(), errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
 
-            m_size = 0;
             bool does_time_remain = true;
             err = 0;
-            while (m_size == 0 && does_time_remain) {
+            while (stat_struct.st_size == 0 && does_time_remain) {
                 err = fstat(shm_id, &stat_struct);
-                if (!err) {
-                    m_size = stat_struct.st_size;
+                if (err) {
+                    stat_struct.st_size = 0;
                 }
                 does_time_remain = (geopm_time_since(&begin_time) < (double)timeout);
             }
-            if (!m_size) {
+            if (stat_struct.st_size == 0) {
                 (void) close(shm_id);
                 std::string message;
                 if (err != 0) {
@@ -277,18 +283,31 @@ namespace geopm
                 }
                 throw Exception(message, errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
             }
-
-            m_ptr = mmap(nullptr, m_size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_id, 0);
-            if (m_ptr == MAP_FAILED) {
-                (void) close(shm_id);
-                throw Exception("SharedMemoryImp: Could not mmap shared memory region", errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
-            }
         }
 
+        if (!S_ISREG(stat_struct.st_mode) ||
+            stat_struct.st_size < (off_t)M_LOCK_SIZE) {
+            (void) close(shm_id);
+            std::ostringstream ex_str;
+            ex_str << "SharedMemoryImp: Shared memory with key \"" << shm_key
+                   << "\" is not a regular file of at least " << M_LOCK_SIZE << " bytes";
+            throw Exception(ex_str.str(), GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        }
+        const size_t size = stat_struct.st_size;
+        void *ptr = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, shm_id, 0);
+        if (ptr == MAP_FAILED) {
+            const int err_num = errno;
+            (void) close(shm_id);
+            throw Exception("SharedMemoryImp: Could not mmap shared memory region", err_num ? err_num : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        }
         err = close(shm_id);
         if (err) {
-            throw Exception("SharedMemoryImp: Could not close shared memory file", errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+            const int err_num = errno;
+            (void) munmap(ptr, size);
+            throw Exception("SharedMemoryImp: Could not close shared memory file", err_num ? err_num : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
+        m_ptr = ptr;
+        m_size = size;
         m_is_linked = true;
         m_do_unlink_check = true;
     }
@@ -297,7 +316,7 @@ namespace geopm
         int err = 0;
         int shm_id = -1;
         if (m_is_linked) {
-            shm_id = open(m_shm_path.c_str(), O_RDWR, 0);
+            shm_id = open(m_shm_path.c_str(), O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0);
         }
         else {
             throw Exception("SharedMemoryImp: Cannot chown shm that has been unlinked.", GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);

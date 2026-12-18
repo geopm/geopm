@@ -338,7 +338,10 @@ void SharedMemoryTest::secure_permissions_test(const std::string &shm_key,
     uint32_t expected_permissions = S_IRUSR | S_IWUSR;
     struct stat stat_struct;
 
+    // The mode must not depend on the umask
+    const mode_t old_mask = umask(0277);
     config_shmem_s(key);
+    umask(old_mask);
     fd = open(key_path.c_str(), O_RDWR, 0);
     fstat(fd, &stat_struct);
     // Mask off type bits, save mode bits
@@ -367,4 +370,39 @@ TEST_F(SharedMemoryTest, path_prof_c_api_bounds)
     EXPECT_EQ(GEOPM_ERROR_RUNTIME, geopm_shmem_path_prof("status", 123, 456, 4, buf));
     EXPECT_EQ(0, geopm_shmem_path_prof("status", 123, 456, sizeof(buf), buf));
     EXPECT_EQ("/run/geopm/profile-456-status", std::string(buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_shmem_path_prof(nullptr, 123, 456, sizeof(buf), buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_shmem_path_prof("", 123, 456, sizeof(buf), buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_shmem_path_prof("../status", 123, 456, sizeof(buf), buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_shmem_path_prof("record-log", 0, 456, sizeof(buf), buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_shmem_path_prof("record-log", 123, -1, sizeof(buf), buf));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_shmem_create_prof(nullptr, m_size, 123, 456, 789));
+    EXPECT_EQ(GEOPM_ERROR_INVALID, geopm_shmem_create_prof("record-log", m_size, 123, 456, -1));
+}
+
+TEST_F(SharedMemoryTest, invalid_size)
+{
+    GEOPM_EXPECT_THROW_MESSAGE(SharedMemory::make_unique_owner(m_key_file + "-invalid_size", SIZE_MAX),
+                               GEOPM_ERROR_INVALID, "size is too large");
+}
+
+TEST_F(SharedMemoryTest, attach_invalid_file)
+{
+    // A file smaller than the lock cannot be attached
+    const std::string small_path = m_key_file + "-small";
+    geopm::write_file(small_path, "x");
+    for (unsigned int timeout : {0U, 1U}) {
+        GEOPM_EXPECT_THROW_MESSAGE(SharedMemory::make_unique_user(small_path, timeout),
+                                   GEOPM_ERROR_RUNTIME, "is not a regular file of at least");
+    }
+    (void)::unlink(small_path.c_str());
+
+    // A symbolic link to a shared memory file cannot be attached
+    const std::string target_key = m_key_file + "-target";
+    const std::string link_path = m_key_file + "-link";
+    config_shmem(target_key);
+    ASSERT_EQ(0, symlink(target_key.c_str(), link_path.c_str()));
+    GEOPM_EXPECT_THROW_MESSAGE(SharedMemory::make_unique_user(link_path, 0),
+                               ELOOP, "Could not open shared memory");
+    (void)::unlink(link_path.c_str());
+    m_shmem->unlink();
 }

@@ -51,14 +51,24 @@ namespace geopm
     void BatchStatusImp::send_message(char msg)
     {
         open_fifo();
-        check_return(write(m_write_fd, &msg, sizeof(char)), "write(2)");
+        const ssize_t ret = write(m_write_fd, &msg, sizeof(char));
+        check_return((int)ret, "write(2)");
+        if (ret != static_cast<ssize_t>(sizeof(char))) {
+            throw Exception("BatchStatusImp::send_message(): Incomplete write to FIFO",
+                            GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        }
     }
 
     char BatchStatusImp::receive_message(void)
     {
         open_fifo();
         char result = '\0';
-        check_return(read(m_read_fd, &result, sizeof(char)), "read(2)");
+        const ssize_t ret = read(m_read_fd, &result, sizeof(char));
+        check_return((int)ret, "read(2)");
+        if (ret == 0) {
+            throw Exception("BatchStatusImp::receive_message(): FIFO was closed by the other process",
+                            GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        }
         return result;
     }
 
@@ -108,22 +118,33 @@ namespace geopm
             mkfifo(m_read_fifo_path.c_str(), S_IRUSR | S_IWUSR),
             "mkfifo(3)"
         );
-        check_return(
-            mkfifo(m_write_fifo_path.c_str(), S_IRUSR | S_IWUSR),
-            "mkfifo(3)"
-        );
+        bool is_write_fifo_created = false;
+        try {
+            check_return(
+                mkfifo(m_write_fifo_path.c_str(), S_IRUSR | S_IWUSR),
+                "mkfifo(3)"
+            );
+            is_write_fifo_created = true;
 
-        // Then the server grants the client ownership of the fifo.
-        const int uid = pid_to_uid(client_pid);
-        const int gid = pid_to_gid(client_pid);
-        check_return(
-            chown(m_read_fifo_path.c_str(), uid, gid),
-            "chown(2)"
-        );
-        check_return(
-            chown(m_write_fifo_path.c_str(), uid, gid),
-            "chown(2)"
-        );
+            // Then the server grants the client ownership of the fifo.
+            const int uid = pid_to_uid(client_pid);
+            const int gid = pid_to_gid(client_pid);
+            check_return(
+                chown(m_read_fifo_path.c_str(), uid, gid),
+                "chown(2)"
+            );
+            check_return(
+                chown(m_write_fifo_path.c_str(), uid, gid),
+                "chown(2)"
+            );
+        }
+        catch (...) {
+            (void)unlink(m_read_fifo_path.c_str());
+            if (is_write_fifo_created) {
+                (void)unlink(m_write_fifo_path.c_str());
+            }
+            throw;
+        }
     }
 
     BatchStatusServer::~BatchStatusServer()
@@ -142,9 +163,11 @@ namespace geopm
     void BatchStatusServer::open_fifo(void)
     {
         if (m_read_fd == -1 || m_write_fd == -1) {
-            m_write_fd = open(m_write_fifo_path.c_str(), O_WRONLY);
-            check_return(m_write_fd, "open(2)");
-            m_read_fd = open(m_read_fifo_path.c_str(), O_RDONLY);
+            if (m_write_fd == -1) {
+                m_write_fd = open(m_write_fifo_path.c_str(), O_WRONLY | O_NOFOLLOW | O_CLOEXEC);
+                check_return(m_write_fd, "open(2)");
+            }
+            m_read_fd = open(m_read_fifo_path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
             check_return(m_read_fd, "open(2)");
 
             check_return(unlink(m_read_fifo_path.c_str()),  "unlink(2)");
@@ -184,9 +207,11 @@ namespace geopm
     void BatchStatusClient::open_fifo(void)
     {
         if (m_read_fd == -1 || m_write_fd == -1) {
-            m_read_fd = open(m_read_fifo_path.c_str(), O_RDONLY);
-            check_return(m_read_fd, "open(2)");
-            m_write_fd = open(m_write_fifo_path.c_str(), O_WRONLY);
+            if (m_read_fd == -1) {
+                m_read_fd = open(m_read_fifo_path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+                check_return(m_read_fd, "open(2)");
+            }
+            m_write_fd = open(m_write_fifo_path.c_str(), O_WRONLY | O_NOFOLLOW | O_CLOEXEC);
             check_return(m_write_fd, "open(2)");
         }
     }

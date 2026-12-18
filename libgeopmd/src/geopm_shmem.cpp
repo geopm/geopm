@@ -16,6 +16,14 @@ namespace geopm
 {
     std::string shmem_path_prof(const std::string &shm_key, int pid, int uid)
     {
+        if (shm_key.empty() || shm_key.find('/') != std::string::npos) {
+            throw Exception("shmem_path_prof(): shm_key must be a non-empty name without '/'",
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
+        if (pid <= 0 || uid < 0) {
+            throw Exception("shmem_path_prof(): pid must be positive and uid must be non-negative",
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
         std::ostringstream result;
         int id = pid;
         if (shm_key == "status") {
@@ -28,6 +36,10 @@ namespace geopm
 
     void shmem_create_prof(const std::string &shm_key, size_t size, int pid, int uid, int gid)
     {
+        if (gid < 0) {
+            throw Exception("shmem_create_prof(): gid must be non-negative",
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
         const std::string shm_path = shmem_path_prof(shm_key, pid, uid);
         auto shm = SharedMemory::make_unique_owner_secure(shm_path, size);
         shm->chown(uid, gid);
@@ -36,6 +48,9 @@ namespace geopm
 
 int geopm_shmem_create_prof(const char *shm_key, size_t size, int pid, int uid, int gid)
 {
+    if (shm_key == nullptr) {
+        return GEOPM_ERROR_INVALID;
+    }
     int err = 0;
     try {
         geopm::shmem_create_prof(shm_key, size, pid, uid, gid);
@@ -49,7 +64,7 @@ int geopm_shmem_create_prof(const char *shm_key, size_t size, int pid, int uid, 
 
 int geopm_shmem_path_prof(const char *shm_key, int pid, int uid, size_t shm_path_max, char *shm_path)
 {
-    if (shm_path == nullptr) {
+    if (shm_key == nullptr || shm_path == nullptr) {
         return GEOPM_ERROR_INVALID;
     }
     int err = 0;

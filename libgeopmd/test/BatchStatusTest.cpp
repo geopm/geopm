@@ -242,3 +242,35 @@ TEST_F(BatchStatusTest, bad_client_key)
     );
     waitpid(server_pid, nullptr, 0);  // reap child process
 }
+
+TEST_F(BatchStatusTest, server_constructor_failure_removes_fifo)
+{
+    // Block creation of the second FIFO
+    geopm::write_file(m_status_path_out, "");
+    GEOPM_EXPECT_THROW_MESSAGE(make_test_server(getpid()), EEXIST, "mkfifo(3)");
+    EXPECT_NE(0, access(m_status_path_in.c_str(), F_OK));
+    EXPECT_EQ(0, access(m_status_path_out.c_str(), F_OK));
+}
+
+TEST_F(BatchStatusTest, client_receive_after_server_exit)
+{
+    int client_pid = getpid();
+    std::function<void(int)> child_process_func = [this, client_pid](int write_pipe_fd)
+    {
+        auto server_status = this->make_test_server(client_pid);
+        /* Extra code for synchronizing the server process. */
+        char unique_char = '!';
+        (void)!write(write_pipe_fd, &unique_char, sizeof(unique_char));
+
+        server_status->send_message(BatchStatus::M_MESSAGE_READ);
+    };
+    int server_pid = fork_other(child_process_func);
+
+    auto client_status = make_test_client();
+    client_status->receive_message(BatchStatus::M_MESSAGE_READ);
+    // The server closes its end of the FIFO when it exits
+    GEOPM_EXPECT_THROW_MESSAGE(client_status->receive_message(),
+                               GEOPM_ERROR_RUNTIME,
+                               "FIFO was closed by the other process");
+    waitpid(server_pid, nullptr, 0);  // reap child process
+}
