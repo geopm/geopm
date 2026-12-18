@@ -47,9 +47,9 @@ namespace geopm
             /// pointer to the MSRIO and an implementation similar to
             /// RawMSRSignal.
             std::shared_ptr<Signal> m_raw_msr;
+            const uint64_t m_mask;
             const int m_shift;
             const int m_num_bit;
-            const uint64_t m_mask;
             const int m_function;
             const double m_scalar;
             bool m_is_batch_ready;

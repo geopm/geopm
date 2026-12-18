@@ -95,7 +95,9 @@ namespace geopm
             void msr_ioctl(struct m_msr_batch_array_s &batch);
             void msr_ioctl_read(struct m_batch_context_s &ctx);
             void msr_ioctl_write(struct m_batch_context_s &ctx);
-            void msr_batch_io(IOUring &batcher, struct m_msr_batch_array_s &batch);
+            void msr_batch_io(std::shared_ptr<IOUring> &batcher,
+                              uint32_t &batcher_size,
+                              struct m_msr_batch_array_s &batch);
             void msr_read_files(int batch_ctx);
             void msr_rmw_files(int batch_ctx);
 
@@ -108,6 +110,8 @@ namespace geopm
             std::shared_ptr<MSRPath> m_path;
             std::shared_ptr<IOUring> m_batch_reader;
             std::shared_ptr<IOUring> m_batch_writer;
+            uint32_t m_batch_reader_size;
+            uint32_t m_batch_writer_size;
     };
 }
 

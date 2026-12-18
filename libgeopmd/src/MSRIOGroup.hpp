@@ -185,6 +185,7 @@ namespace geopm
             void check_control_lock(const std::string &lock_name, const std::string &error);
 
             /// Helpers for JSON parsing
+            static void check_json(const json11::Json &root);
             static void check_top_level(const json11::Json &root);
             static void check_msr_root(const json11::Json &msr_root,
                                        const std::string &msr_name);

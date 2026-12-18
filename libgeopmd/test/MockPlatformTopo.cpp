@@ -106,6 +106,8 @@ std::shared_ptr<MockPlatformTopo> make_topo(int num_package, int num_core, int n
             .WillByDefault(Return(package_cpus[package_idx]));
         ON_CALL(*topo, domain_nested(GEOPM_DOMAIN_CORE, GEOPM_DOMAIN_PACKAGE, package_idx))
             .WillByDefault(Return(package_cores[package_idx]));
+        ON_CALL(*topo, domain_nested(GEOPM_DOMAIN_CPU, GEOPM_DOMAIN_MEMORY, package_idx))
+            .WillByDefault(Return(package_cpus[package_idx]));
     }
     for (int core_idx = 0; core_idx < num_core; ++core_idx) {
         ON_CALL(*topo, domain_nested(GEOPM_DOMAIN_CPU, GEOPM_DOMAIN_CORE, core_idx))

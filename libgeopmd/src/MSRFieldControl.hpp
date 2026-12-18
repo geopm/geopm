@@ -46,9 +46,9 @@ namespace geopm
             int m_save_restore_ctx;
             const int m_cpu;
             const uint64_t m_offset;
+            const uint64_t m_mask;
             const int m_shift;
             const int m_num_bit;
-            const uint64_t m_mask;
             const int m_function;
             const double m_inverse;
             bool m_is_batch_ready;

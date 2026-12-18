@@ -26,4 +26,22 @@ namespace geopm
         }
         return it->second;
     }
+
+    uint64_t MSR::field_mask(int begin_bit, int end_bit)
+    {
+        if (begin_bit > end_bit) {
+            throw Exception("MSR::field_mask(): begin bit must be <= end bit",
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
+        if (begin_bit < 0 || end_bit > 63) {
+            throw Exception("MSR::field_mask(): bits must be in the range [0, 63]",
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
+        const int num_bit = end_bit - begin_bit + 1;
+        if (num_bit == 64) {
+            throw Exception("MSR::field_mask(): 64-bit fields are not supported",
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
+        return ((1ULL << num_bit) - 1) << begin_bit;
+    }
 }

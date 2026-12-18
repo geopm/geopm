@@ -20,6 +20,7 @@
 #include "MockSaveControl.hpp"
 #include "MockSysfsDriver.hpp"
 #include "SysfsDriver.hpp"
+#include "geopm_test.hpp"
 
 using geopm::IOGroup;
 using geopm::SysfsIOGroup;
@@ -151,6 +152,27 @@ TEST_F(SysfsIOGroupTest, batch_reads)
     auto signal_idx = m_group->push_signal("TESTIOGROUP::SIGNAL1", GEOPM_DOMAIN_BOARD, 0);
     m_group->read_batch();
     EXPECT_EQ(1.25, m_group->sample(signal_idx));
+}
+
+TEST_F(SysfsIOGroupTest, batch_submit_error_drops_queue)
+{
+    ON_CALL(*m_driver, control_gen(_))
+        .WillByDefault(Return([](double value) { return std::to_string(value); }));
+    EXPECT_CALL(*m_batch_io, prep_read(_, _, _, _, _));
+    EXPECT_CALL(*m_batch_io, prep_write(_, _, _, _, _));
+    EXPECT_CALL(*m_batch_io, submit())
+        .Times(2)
+        .WillRepeatedly(Throw(geopm::Exception("injected", GEOPM_ERROR_RUNTIME,
+                                               __FILE__, __LINE__)));
+    m_group->push_signal("TESTIOGROUP::SIGNAL1", GEOPM_DOMAIN_BOARD, 0);
+    const int control_idx = m_group->push_control("TESTIOGROUP::CONTROL1", GEOPM_DOMAIN_BOARD, 0);
+    m_group->adjust(control_idx, 1.25);
+    // The group holds the mock as both its batch reader and batch writer
+    const long use_count = m_batch_io.use_count();
+    GEOPM_EXPECT_THROW_MESSAGE(m_group->read_batch(), GEOPM_ERROR_RUNTIME, "injected");
+    EXPECT_EQ(use_count - 1, m_batch_io.use_count());
+    GEOPM_EXPECT_THROW_MESSAGE(m_group->write_batch(), GEOPM_ERROR_RUNTIME, "injected");
+    EXPECT_EQ(use_count - 2, m_batch_io.use_count());
 }
 
 TEST_F(SysfsIOGroupTest, batch_writes)

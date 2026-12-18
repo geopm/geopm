@@ -13,7 +13,9 @@
 #include <utility>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <set>
+#include <stdexcept>
 
 #include "geopm/json11.hpp"
 
@@ -100,6 +102,9 @@ namespace geopm
                 for (int domain_idx = 0; domain_idx < num_domain; ++domain_idx) {
                     const std::set<int> cpus = topo.domain_nested(
                         GEOPM_DOMAIN_CPU, domain_type, domain_idx);
+                    if (cpus.empty()) {
+                        continue;
+                    }
                     const int cpu_idx = *(cpus.begin());
                     auto platform_info_msr = std::make_shared<RawMSRSignal>(
                         msrio, cpu_idx, platform_info_offset);
@@ -991,8 +996,10 @@ namespace geopm
 
     void MSRIOGroup::save_control(void)
     {
-        for (auto &ctl : m_control_available) {
+        if (!m_control_available.empty()) {
             m_msrio->read_batch(m_save_restore_ctx);
+        }
+        for (auto &ctl : m_control_available) {
             for (auto &dom_ctl : ctl.second.controls) {
                 dom_ctl->save();
             }
@@ -1482,8 +1489,21 @@ namespace geopm
 
     bool MSRIOGroup::json_check_is_valid_offset(const Json &obj)
     {
-        return json_check_is_hex_string(obj) &&
-               std::stoull(obj.string_value(), nullptr, 16) != 0ull;
+        if (!json_check_is_hex_string(obj)) {
+            return false;
+        }
+        const std::string &offset_str = obj.string_value();
+        size_t num_parsed = 0;
+        unsigned long long offset = 0;
+        try {
+            offset = std::stoull(offset_str, &num_parsed, 16);
+        }
+        catch (const std::logic_error &) {
+            return false;
+        }
+        return num_parsed == offset_str.size() &&
+               offset != 0ull &&
+               offset <= std::numeric_limits<uint32_t>::max();
     };
 
     bool MSRIOGroup::json_check_is_valid_domain(const Json &domain)
@@ -1498,7 +1518,10 @@ namespace geopm
     };
 
     bool MSRIOGroup::json_check_is_integer(const Json &num) {
-        return ((double)((int)(num.number_value())) == num.number_value());
+        const double value = num.number_value();
+        return value >= std::numeric_limits<int>::min() &&
+               value <= std::numeric_limits<int>::max() &&
+               (double)((int)value) == value;
     };
 
     bool MSRIOGroup::json_check_is_valid_aggregation(const Json &obj)
@@ -1511,6 +1534,17 @@ namespace geopm
         }
         return true;
     };
+
+    void MSRIOGroup::check_json(const Json &root)
+    {
+        check_top_level(root);
+        for (const auto &msr : root["msrs"].object_items()) {
+            check_msr_root(msr.second, msr.first);
+            for (const auto &field : msr.second["fields"].object_items()) {
+                check_msr_field(field.second, msr.first, field.first);
+            }
+        }
+    }
 
     void MSRIOGroup::check_top_level(const Json &root)
     {
@@ -1558,8 +1592,22 @@ namespace geopm
         const std::map<std::string, json_checker> optional_field_checker {
             {"description", {Json::STRING, json_check_null_func, "must be a string"}}
         };
+        const std::string loc_message = "in \"" + msr_name + ":" + field_name + "\"";
         check_expected_key_values(msr_field, field_checker, optional_field_checker,
-                                  "in \"" + msr_name + ":" + field_name + "\"");
+                                  loc_message);
+        const double begin_bit = msr_field["begin_bit"].number_value();
+        const double end_bit = msr_field["end_bit"].number_value();
+        if (begin_bit < 0 || begin_bit > end_bit || end_bit > 63 ||
+            end_bit - begin_bit >= 63) {
+            throw Exception("MSRIOGroup::" + std::string(__func__) + "(): \"begin_bit\" and \"end_bit\" "
+                            "must select fewer than 64 bits with 0 <= begin_bit <= end_bit <= 63 " + loc_message,
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
+        const double scalar = msr_field["scalar"].number_value();
+        if (!(scalar > 0.0) || !std::isfinite(scalar)) {
+            throw Exception("MSRIOGroup::" + std::string(__func__) + "(): \"scalar\" must be a positive finite number " + loc_message,
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
     }
 
     void MSRIOGroup::add_raw_msr_signal(const std::string &msr_name, int domain_type,
@@ -1578,6 +1626,11 @@ namespace geopm
             // get index of a single representative CPU for this domain
             const std::set<int> cpus = m_platform_topo.domain_nested(GEOPM_DOMAIN_CPU,
                                                                domain_type, domain_idx);
+            if (cpus.empty()) {
+                throw Exception("MSRIOGroup::" + std::string(__func__) + "(): no CPUs in domain " +
+                                std::to_string(domain_idx) + " for MSR " + msr_name,
+                                GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+            }
             const int cpu_idx = *(cpus.begin());
             std::shared_ptr<Signal> raw_msr =
                 std::make_shared<RawMSRSignal>(m_msrio, cpu_idx, msr_offset);
@@ -1672,7 +1725,7 @@ namespace geopm
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
 
-        check_top_level(root);
+        check_json(root);
 
         auto msr_obj = root["msrs"].object_items();
         bool is_trl_writable = false;
@@ -1690,7 +1743,6 @@ namespace geopm
         for (const auto &msr : msr_obj) {
             const std::string msr_name = msr.first;
             const Json msr_root = msr.second;
-            check_msr_root(msr_root, msr_name);
 
             auto msr_data = msr_root.object_items();
             const uint64_t msr_offset = std::stoull(msr_data["offset"].string_value(), nullptr, 16);
@@ -1698,15 +1750,11 @@ namespace geopm
 
             add_raw_msr_signal(msr_name, domain_type, msr_offset);
 
-            /// Validate fields within MSR
             auto fields_obj = msr_data["fields"].object_items();
             for (const auto &field : fields_obj) {
                 const std::string field_name = field.first;
-                const Json field_root = field.second;
                 const std::string msr_field_name = msr_name + ":" + field_name;
                 const std::string sig_ctl_name = M_NAME_PREFIX + msr_field_name;
-
-                check_msr_field(field_root, msr_name, field_name);
 
                 // field is valid, add to list
                 auto field_data = field.second.object_items();
@@ -1785,7 +1833,7 @@ namespace geopm
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
 
-        check_top_level(root);
+        check_json(root);
 
         auto msr_obj = root["msrs"].object_items();
 
@@ -1802,9 +1850,6 @@ namespace geopm
 
         for (const auto &msr : msr_obj) {
             const std::string msr_name = msr.first;
-            const Json msr_root = msr.second;
-
-            check_msr_root(msr_root, msr_name);
 
             auto msr_data = msr.second.object_items();
             const uint64_t msr_offset = std::stoull(msr_data["offset"].string_value(), nullptr, 16);
@@ -1812,10 +1857,7 @@ namespace geopm
             uint64_t combined_write_mask = 0;
             for (const auto &field : fields_obj) {
                 const std::string field_name = field.first;
-                const Json field_root = field.second;
                 const std::string msr_field_name = msr_name + ":" + field_name;
-
-                check_msr_field(field_root, msr_name, field_name);
 
                 auto field_data = field.second.object_items();
                 const int begin_bit = (int)(field_data["begin_bit"].number_value());
@@ -1829,7 +1871,7 @@ namespace geopm
                 }
 
                 if (is_control) {
-                    combined_write_mask |= (((1ULL << (end_bit - begin_bit + 1)) - 1) << begin_bit);
+                    combined_write_mask |= MSR::field_mask(begin_bit, end_bit);
                 }
             }
             allowlist_data[msr_offset] =
@@ -1873,7 +1915,8 @@ namespace geopm
         }
         auto custom = msr_data_files();
         for (const auto &filename : custom) {
-            parse_json_msrs_allowlist(read_file(filename), allowlist_data, topo, msrio);
+            const SecurePath sp(filename);
+            parse_json_msrs_allowlist(read_file(sp.secure_path()), allowlist_data, topo, msrio);
         }
         return format_allowlist(allowlist_data);
     }

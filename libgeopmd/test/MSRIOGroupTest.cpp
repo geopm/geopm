@@ -1541,6 +1541,14 @@ TEST_F(MSRIOGroupTest, parse_json_msrs_error_msrs)
     GEOPM_EXPECT_THROW_MESSAGE(m_msrio_group->parse_json_msrs(Json(input).dump()),
                                GEOPM_ERROR_INVALID,
                                "\"offset\" must be a hex string and non-zero in msr \"MSR_ONE\"");
+    for (std::string offset : {"0x", "0x10zz", "0x100000000", "0xFFFFFFFFFFFFFFFFFF"}) {
+        msr = complete;
+        msr["offset"] = offset;
+        input["msrs"] = Json::object{ {"MSR_ONE", msr} };
+        GEOPM_EXPECT_THROW_MESSAGE(m_msrio_group->parse_json_msrs(Json(input).dump()),
+                                   GEOPM_ERROR_INVALID,
+                                   "\"offset\" must be a hex string and non-zero in msr \"MSR_ONE\"");
+    }
     msr = complete;
     msr["domain"] = 3;
     input["msrs"] = Json::object{ {"MSR_ONE", msr} };
@@ -1636,6 +1644,30 @@ TEST_F(MSRIOGroupTest, parse_json_msrs_error_fields)
     GEOPM_EXPECT_THROW_MESSAGE(m_msrio_group->parse_json_msrs(Json(input).dump()),
                                GEOPM_ERROR_INVALID,
                                "\"end_bit\" must be an integer in \"MSR_ONE:FIELD_RO\"");
+    fields = complete;
+    fields["end_bit"] = 1e10;
+    reset_input();
+    GEOPM_EXPECT_THROW_MESSAGE(m_msrio_group->parse_json_msrs(Json(input).dump()),
+                               GEOPM_ERROR_INVALID,
+                               "\"end_bit\" must be an integer in \"MSR_ONE:FIELD_RO\"");
+    const std::vector<std::pair<int, int> > bad_bits {{-1, 4}, {4, 1}, {1, 64}, {0, 63}};
+    for (const auto &bits : bad_bits) {
+        fields = complete;
+        fields["begin_bit"] = bits.first;
+        fields["end_bit"] = bits.second;
+        reset_input();
+        GEOPM_EXPECT_THROW_MESSAGE(m_msrio_group->parse_json_msrs(Json(input).dump()),
+                                   GEOPM_ERROR_INVALID,
+                                   "must select fewer than 64 bits with 0 <= begin_bit <= end_bit <= 63 in \"MSR_ONE:FIELD_RO\"");
+    }
+    for (double scalar : {0.0, -2.0}) {
+        fields = complete;
+        fields["scalar"] = scalar;
+        reset_input();
+        GEOPM_EXPECT_THROW_MESSAGE(m_msrio_group->parse_json_msrs(Json(input).dump()),
+                                   GEOPM_ERROR_INVALID,
+                                   "\"scalar\" must be a positive finite number in \"MSR_ONE:FIELD_RO\"");
+    }
     fields = complete;
     fields["function"] = 2;
     reset_input();
