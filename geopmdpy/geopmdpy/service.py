@@ -614,7 +614,8 @@ class PlatformService(object):
         batch_pid = self._active_sessions.get_batch_server(client_pid)
         if batch_pid is not None:
             raise RuntimeError(f'Client {client_pid} has already started a batch server: {batch_pid}')
-        subp = subprocess.Popen(["geopmbatch", str(client_pid)],
+        geopmbatch_exe = system_files.resolve_executable('geopmbatch')
+        subp = subprocess.Popen([geopmbatch_exe, str(client_pid)],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 universal_newlines=True, bufsize=0)
         batch_pid = subp.pid

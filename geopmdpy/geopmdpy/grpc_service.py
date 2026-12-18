@@ -221,7 +221,8 @@ def run():
     os.umask(original_umask)
     server.start()
 
-    with subprocess.Popen('geopmd-proxy') as proxy:
+    proxy_exe = system_files.resolve_executable('geopmd-proxy')
+    with subprocess.Popen([proxy_exe]) as proxy:
         while not os.path.exists(grpc_public_socket_path):
             sleep(0.001)
         SystemdNotifier().notify('READY=1')

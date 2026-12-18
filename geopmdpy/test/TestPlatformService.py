@@ -326,10 +326,14 @@ class TestPlatformService(unittest.TestCase):
         mock_subp.stdout = StringIO("1234")
         mock_subp.returncode = 0
         mock_subp.communicate = mock.MagicMock(return_value=(None, StringIO()))
-        with mock.patch('subprocess.Popen', return_value=mock_subp) as mock_popen, \
+        with mock.patch('geopmdpy.system_files.resolve_executable', return_value='/usr/bin/geopmbatch') as mock_resolve, \
+             mock.patch('subprocess.Popen', return_value=mock_subp) as mock_popen, \
              mock.patch('os.getsid', return_value=client_pid) as mock_getsid:
             actual_result = self._platform_service.start_batch(client_pid, signal_config,
                                                                control_config)
+        mock_resolve.assert_called_once_with('geopmbatch')
+        mock_popen.assert_called_once()
+        self.assertEqual(['/usr/bin/geopmbatch', str(client_pid)], mock_popen.call_args[0][0])
         self.assertEqual(expected_result, actual_result,
                          msg='start_batch() did not pass back correct result')
 
