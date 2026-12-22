@@ -149,21 +149,6 @@ if [[ $ctl_domain == n/a ]]; then
     exit 1
 fi
 
-# --list-controls prints NATIVE-domain bounds, but this script measures at
-# $DOMAIN and recommends --sweep DIM@$DOMAIN.  The bounds of a power dimension
-# are read at $DOMAIN, where ControlGrid reads them, because they differ for a
-# sum-aggregated control: CPU_POWER_LIMIT_DEFAULT reads one package's limit at
-# package and the board sum at board.  Mirrors grid.py's _CLI_FLAG_TO_CONTROL
-# bound table.
-read_bound() {
-    local signal=$1 fallback=${2:-} value
-    if value=$(geopmread "$signal" "$DOMAIN" 0 2>/dev/null) && [[ -n $value ]]; then
-        printf '%s' "$value"; return 0
-    fi
-    [[ -n $fallback ]] && { printf '%s' "$fallback"; return 0; }
-    return 1
-}
-
 # Print the number of settings, the first two, and the last of the grid that
 # geopmgrid builds for a sweep of one dimension.  geopmgrid applies the defaults
 # and the hardware checks that geopmopt applies to a sweep, but runs no workload
@@ -183,10 +168,10 @@ sweep_grid() {
 }
 
 case "$DIMENSION" in
-    cpu-freq|uncore-freq|gpu-freq)
-        # The sweep the campaign would run, so the range is the one that is valid
-        # on every instance, and a default that is not usable is reported with its
-        # signal.
+    cpu-freq|uncore-freq|gpu-freq|cpu-power|gpu-power|board-power)
+        # The sweep the campaign would run, DIM@$DOMAIN, so the range is the one that
+        # is valid on every instance, with a power bound aligned to the step, and a
+        # default that is not usable is reported with its signal.
         grid=$(sweep_grid "${DIMENSION}@${DOMAIN}") || exit 1
         read -r points ctl_min second ctl_max <<< "$grid"
         if (( points < 2 )); then
@@ -195,17 +180,6 @@ case "$DIMENSION" in
             exit 1
         fi
         ctl_step=$(awk -v a="$ctl_min" -v b="$second" 'BEGIN{printf "%.0f", b - a}') ;;
-    cpu-power)
-        ctl_min=$(read_bound CPU_POWER_MIN_AVAIL)
-        ctl_max=$(read_bound CPU_POWER_LIMIT_DEFAULT)
-        ctl_step=1 ;;
-    gpu-power)
-        ctl_min=$(read_bound LEVELZERO::GPU_POWER_LIMIT_MIN_AVAIL 200)
-        ctl_max=$(read_bound LEVELZERO::GPU_POWER_LIMIT_DEFAULT)
-        [[ -z ${ctl_max:-} ]] && ctl_max=$(read_bound GPU_POWER_LIMIT_CONTROL)
-        ctl_step=1 ;;
-    board-power)
-        ctl_min=200; ctl_max=6000; ctl_step=1 ;;
     *)
         echo "geopm-sensitivity.sh: no bound mapping for '$DIMENSION'." >&2
         echo "  Supported: cpu-freq, uncore-freq, cpu-power, gpu-freq, gpu-power, board-power" >&2
