@@ -90,7 +90,7 @@ if [[ -n $VENV ]]; then
     PATH="$VENV/bin:$PATH"; export PATH
 fi
 
-for tool in geopmopt geopmsession geopmread; do
+for tool in geopmopt geopmgrid geopmsession geopmread; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "geopm-sensitivity.sh: $tool not found on PATH.  See the geopm-install skill." >&2
         exit 2
@@ -149,47 +149,37 @@ if [[ $ctl_domain == n/a ]]; then
     exit 1
 fi
 
-# --list-controls prints NATIVE-domain bounds, but this script measures at
-# $DOMAIN and recommends --sweep DIM@$DOMAIN.  ControlGrid resolves a sweep's
-# bounds by reading the same bound signals at the *requested* domain (grid.py
-# _get_range), and the two differ for a sum-aggregated control:
-# CPU_POWER_LIMIT_DEFAULT reads one package's limit at package and the board
-# sum at board.  Read them at $DOMAIN so the measured range, the emitted
-# --sweep, and the campaign all describe the same experiment.  Mirrors
-# grid.py's _CLI_FLAG_TO_CONTROL bound table.
-read_bound() {
-    local signal=$1 fallback=${2:-} value
-    if value=$(geopmread "$signal" "$DOMAIN" 0 2>/dev/null) && [[ -n $value ]]; then
-        printf '%s' "$value"; return 0
-    fi
-    [[ -n $fallback ]] && { printf '%s' "$fallback"; return 0; }
-    return 1
+# Print the number of settings, the first two, and the last of the grid that
+# geopmgrid builds for a sweep of one dimension.  geopmgrid applies the defaults
+# and the hardware checks that geopmopt applies to a sweep, but runs no workload
+# and writes no control.  When it rejects the sweep, print why.
+sweep_grid() {
+    local sweep=$1 out
+    out=$(geopmgrid --sweep "$sweep") || {
+        echo "geopm-sensitivity.sh: geopmgrid rejects --sweep ${sweep}:" >&2
+        printf '%s\n' "$out" | sed 's/^Error: //; s/^/  /' >&2
+        return 1
+    }
+    printf '%s\n' "$out" | awk '
+        /"settings"/ { listed = 1; next }
+        listed && /\]/ { listed = 0 }
+        listed { gsub(/[ ,]/, ""); sub(/\.0$/, ""); if ($0 != "") { n++; if (n == 1) first = $0; if (n == 2) second = $0; last = $0 } }
+        END { print n + 0, first, (n > 1 ? second : first), last }'
 }
 
 case "$DIMENSION" in
-    cpu-freq)
-        ctl_min=$(read_bound CPU_FREQUENCY_MIN_AVAIL)
-        ctl_max=$(read_bound CPU_FREQUENCY_STICKER)
-        ctl_step=$(read_bound CPU_FREQUENCY_STEP) ;;
-    uncore-freq)
-        ctl_min=$(read_bound CPU_FREQUENCY_MIN_AVAIL)
-        ctl_max=$(read_bound CPU_UNCORE_FREQUENCY_MAX_CONTROL)
-        ctl_step=$(read_bound CPU_FREQUENCY_STEP) ;;
-    cpu-power)
-        ctl_min=$(read_bound CPU_POWER_MIN_AVAIL)
-        ctl_max=$(read_bound CPU_POWER_LIMIT_DEFAULT)
-        ctl_step=1 ;;
-    gpu-freq)
-        ctl_min=$(read_bound GPU_CORE_FREQUENCY_MIN_AVAIL)
-        ctl_max=$(read_bound GPU_CORE_FREQUENCY_MAX_AVAIL)
-        ctl_step=$(read_bound GPU_CORE_FREQUENCY_STEP) ;;
-    gpu-power)
-        ctl_min=$(read_bound LEVELZERO::GPU_POWER_LIMIT_MIN_AVAIL 200)
-        ctl_max=$(read_bound LEVELZERO::GPU_POWER_LIMIT_DEFAULT)
-        [[ -z ${ctl_max:-} ]] && ctl_max=$(read_bound GPU_POWER_LIMIT_CONTROL)
-        ctl_step=1 ;;
-    board-power)
-        ctl_min=200; ctl_max=6000; ctl_step=1 ;;
+    cpu-freq|uncore-freq|gpu-freq|cpu-power|gpu-power|board-power)
+        # The sweep the campaign would run, DIM@$DOMAIN, so the range is the one that
+        # is valid on every instance, with a power bound aligned to the step, and a
+        # default that is not usable is reported with its signal.
+        grid=$(sweep_grid "${DIMENSION}@${DOMAIN}") || exit 1
+        read -r points ctl_min second ctl_max <<< "$grid"
+        if (( points < 2 )); then
+            echo "geopm-sensitivity.sh: the default sweep of '$DIMENSION' has one setting" >&2
+            echo "  (${ctl_min}), and geopmopt needs at least two settings to optimize." >&2
+            exit 1
+        fi
+        ctl_step=$(awk -v a="$ctl_min" -v b="$second" 'BEGIN{printf "%.0f", b - a}') ;;
     *)
         echo "geopm-sensitivity.sh: no bound mapping for '$DIMENSION'." >&2
         echo "  Supported: cpu-freq, uncore-freq, cpu-power, gpu-freq, gpu-power, board-power" >&2
@@ -209,7 +199,7 @@ if ! awk -v mn="$ctl_min" -v mx="$ctl_max" -v st="$ctl_step" \
         'BEGIN{exit !(mx > 0 && mn <= mx && st > 0)}' 2>/dev/null; then
     echo "geopm-sensitivity.sh: '$DIMENSION' has an invalid grid at ${DOMAIN}" >&2
     echo "  (min=$ctl_min max=$ctl_max step=$ctl_step): needs max>0, min<=max, step>0." >&2
-    echo "  See references/sweep-dimensions.md for the uncore-freq max=0 case." >&2
+    echo "  See references/sweep-dimensions.md." >&2
     exit 1
 fi
 
@@ -564,7 +554,7 @@ if (( ! range_is_flat )) && ! awk -v s="$snr" 'BEGIN{exit !(s >= 2)}'; then
     steps=$(awk -v d="$step_delta" -v n="$noise" 'BEGIN{v=(d>0 ? 2*n/d : 99); printf "%d", (v<1?1:int(v+0.999))}')
     coarse=$(awk -v s="$ctl_step" -v k="$steps" 'BEGIN{printf "%.0f", s*k}')
     # The suggested step must evenly divide (max - min), or geopmopt rejects it
-    # at parse time with "Grid ... is not evenly divisible by step size".
+    # at parse time with "max - min (...) is not evenly divisible by step size".
     # Rather than hunting for a coarser step that happens to divide the whole
     # range, raise min by the remainder of (max - min) / coarse: that remainder
     # is always smaller than one coarse step, so min moves by less than a

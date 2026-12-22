@@ -252,10 +252,12 @@ still print hardcoded defaults (`200`, `6000`) beside an `n/a` domain, so
 treat any row whose domain is `n/a` as unusable. But a resolved domain is not
 sufficient either: `scripts/geopm-verify-install.sh` and
 `scripts/geopm-probe-controls.sh` also reject `max<=0`, `min>max`, and
-`step<=0` -- for example a never-tuned `uncore-freq` control can report a
-real domain with `max=0`, auto-detected from the control's current,
-never-explicitly-set value. Treat a row that fails those numeric checks the
-same as `n/a`.
+`step<=0`, and a default sweep that `geopmgrid --sweep DIM@board` rejects, for
+example because the range that is valid on every instance does not divide
+evenly by the step. A frequency bound that reads 0 prints as `n/a` instead -- for
+example a never-tuned `uncore-freq` control reports a real domain with an
+`n/a` MAX, auto-detected from the control's current, never-explicitly-set
+value of 0. Treat a row that fails those numeric checks the same as `n/a`.
 
 Causes, in order of likelihood:
 
@@ -263,16 +265,24 @@ Causes, in order of likelihood:
    and on hosts whose only DRM device is a management or VGA controller.
 2. The bounds signals are not granted. `cpu-freq` needs
    `CPU_FREQUENCY_MIN_AVAIL`, `CPU_FREQUENCY_STICKER` (grid.py's default
-   maximum, not `CPU_FREQUENCY_MAX_AVAIL`), and `CPU_FREQUENCY_STEP`; without
-   them the dimension collapses to `n/a` even though the control itself is
-   writable.
+   maximum, not `CPU_FREQUENCY_MAX_AVAIL`), and `CPU_FREQUENCY_STEP`;
+   `uncore-freq` needs `UNCORE::INITIAL_MIN_FREQ_KHZ` (its default minimum,
+   with no fallback to the core minimum) and the signal form of
+   `CPU_UNCORE_FREQUENCY_MAX_CONTROL`. Without them the dimension collapses to
+   `n/a` even though the control itself is writable. If
+   `UNCORE::INITIAL_MIN_FREQ_KHZ` is missing from `geopmaccess --all`, the
+   installed libgeopmd does not provide the UNCORE IOGroup: use a build that
+   does (see [rolling-dev-packages.md](rolling-dev-packages.md)), or give
+   `--sweep uncore-freq` an explicit MIN.
 3. GEOPM was built without the relevant support, for example no LevelZero or
    NVML for GPU dimensions.
-4. The domain resolved, but the bound itself is degenerate (most often
-   `uncore-freq` reporting `max=0`), typically because the underlying limit
-   was never explicitly set on this platform. This is a different problem
-   from 1-3: ask a system administrator to set a sane bound rather than
-   treating it as missing hardware or an access-list gap.
+4. The domain resolved, but the bound itself reads 0 (most often
+   `uncore-freq`'s MAX, which shows as `n/a`), typically because the
+   underlying limit was never explicitly set on this platform. This is a
+   different problem from 1-3: ask a system administrator to set a sane bound
+   rather than treating it as missing hardware or an access-list gap. Tell it
+   from 2 with `geopmread CPU_UNCORE_FREQUENCY_MAX_CONTROL package 0`, which
+   prints `0` here and fails in 2.
 
 Check which controls the platform really implements:
 

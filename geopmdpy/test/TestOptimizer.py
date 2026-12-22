@@ -474,7 +474,27 @@ class TestBayesianOptimizer(unittest.TestCase):
         with self.assertRaises(ValueError) as context:
             optimizer.BayesianOptimizer(self.mock_grid, self.mock_evaluator)
 
-        self.assertIn("Only one setting available", str(context.exception))
+        self.assertEqual(
+            "Only one setting available for CPU_FREQUENCY_MAX_CONTROL@package (2000000): "
+            "geopmopt needs at least two settings to optimize, so widen the range of its --sweep.",
+            str(context.exception))
+
+    def test_create_search_space_rejects_any_dimension_with_one_setting(self):
+        """A dimension with one setting is an error even if the others have several."""
+        self.mock_grid.control_name = ['cpu_frequency', 'cpu_uncore_frequency']
+        for settings in (([1000000, 2000000], [2500000]), ([2500000], [1000000, 2000000])):
+            self.mock_grid.get_grid_data.return_value = [
+                {"control": "CPU_FREQUENCY_MAX_CONTROL", "domain": "board",
+                 "domain_idx": 0, "settings": settings[0]},
+                {"control": "CPU_UNCORE_FREQUENCY_MAX_CONTROL", "domain": "board",
+                 "domain_idx": 0, "settings": settings[1]}]
+            with self.subTest(settings=settings):
+                with self.assertRaises(ValueError) as context:
+                    optimizer.BayesianOptimizer(self.mock_grid, self.mock_evaluator)
+                name = ('CPU_UNCORE_FREQUENCY_MAX_CONTROL' if len(settings[1]) == 1
+                        else 'CPU_FREQUENCY_MAX_CONTROL')
+                self.assertIn(f"Only one setting available for {name}@board (2500000)",
+                              str(context.exception))
 
     def test_create_search_space_dimension_mismatch(self):
         """Test search space creation with dimension mismatch."""
@@ -1429,7 +1449,8 @@ class TestOptimizerMain(unittest.TestCase):
 
         result = optimizer.main()
         self.assertEqual(result, 1)
-        mock_pio.restore_control.assert_called_once()
+        mock_pio.save_control.assert_not_called()
+        mock_pio.restore_control.assert_not_called()
 
     @patch('sys.argv', ['optimizer.py', '--metric-regex', 'test', 'echo', 'hello'])
     @patch('geopmdpy.optimizer.pio')
@@ -1440,6 +1461,8 @@ class TestOptimizerMain(unittest.TestCase):
 
         result = optimizer.main()
         self.assertEqual(result, 1)
+        mock_pio.save_control.assert_not_called()
+        mock_pio.restore_control.assert_not_called()
 
     @patch('sys.argv', ['optimizer.py', '--sweep', 'cpu-freq@package',
                        '--metric-regex', 'Performance: ([0-9.]+)',
@@ -1523,13 +1546,73 @@ class TestOptimizerMain(unittest.TestCase):
     @patch('sys.argv', ['optimizer.py', '--sweep', 'cpu-freq@package',
                        '--metric-regex', '[invalid', 'echo', 'Performance: 123.45'])
     @patch('geopmdpy.optimizer.pio')
-    def test_main_invalid_metric_regex(self, mock_pio):
+    @patch('geopmdpy.optimizer.ControlGrid')
+    def test_main_invalid_metric_regex(self, mock_grid_class, mock_pio):
         """Test main with invalid metric regex pattern."""
-        mock_pio.save_control = MagicMock()
-        mock_pio.restore_control = MagicMock()
+        mock_grid = MagicMock()
+        mock_grid.control_name = ['cpu_frequency']
+        mock_grid.get_grid_data.return_value = [
+            {"control": "CPU_FREQUENCY_MAX_CONTROL", "domain": "package",
+             "domain_idx": 0, "settings": [1000000, 2000000]}
+        ]
+        mock_grid_class.return_value = mock_grid
         result = optimizer.main()
         self.assertEqual(result, 1)
+        mock_pio.save_control.assert_not_called()
+        mock_pio.restore_control.assert_not_called()
+
+    @patch('sys.argv', ['optimizer.py', '--sweep', 'uncore-freq@board=800MHz:2.5GHz:850MHz',
+                       'echo', 'hello'])
+    @patch('geopmdpy.optimizer.pio')
+    @patch('geopmdpy.optimizer.ControlGrid')
+    def test_main_rejected_sweep_leaves_the_controls_alone(self, mock_grid_class, mock_pio):
+        """A sweep that ControlGrid rejects neither saves nor restores any control."""
+        mock_grid_class.side_effect = ValueError(
+            '--sweep uncore-freq@board=800MHz:2.5GHz:850MHz cannot be applied exactly')
+        with self.assertLogs('geopmdpy.optimizer', level='ERROR') as logs:
+            result = optimizer.main()
+        self.assertEqual(result, 1)
+        self.assertIn('cannot be applied exactly', logs.output[0])
+        mock_pio.save_control.assert_not_called()
+        mock_pio.restore_control.assert_not_called()
+
+    @patch('sys.argv', ['optimizer.py', '--sweep', 'cpu-freq@package', 'echo', 'hello'])
+    @patch('geopmdpy.optimizer.pio')
+    @patch('geopmdpy.optimizer.ControlGrid')
+    @patch('geopmdpy.optimizer.BayesianOptimizer')
+    def test_main_restores_the_controls_it_saved_when_the_run_fails(
+            self, mock_optimizer_class, mock_grid_class, mock_pio):
+        mock_grid = MagicMock()
+        mock_grid.control_name = ['cpu_frequency']
+        mock_grid.get_grid_data.return_value = [
+            {"control": "CPU_FREQUENCY_MAX_CONTROL", "domain": "package",
+             "domain_idx": 0, "settings": [1000000, 2000000]}
+        ]
+        mock_grid_class.return_value = mock_grid
+        mock_optimizer_class.return_value.optimize.side_effect = RuntimeError('trial failed')
+        result = optimizer.main()
+        self.assertEqual(result, 1)
+        mock_pio.save_control.assert_called_once()
         mock_pio.restore_control.assert_called_once()
+
+    @patch('sys.argv', ['optimizer.py', '--sweep', 'cpu-freq@package', 'echo', 'hello'])
+    @patch('geopmdpy.optimizer.pio')
+    @patch('geopmdpy.optimizer.ControlGrid')
+    @patch('geopmdpy.optimizer.BayesianOptimizer')
+    def test_main_does_not_restore_when_saving_the_controls_fails(
+            self, mock_optimizer_class, mock_grid_class, mock_pio):
+        mock_grid = MagicMock()
+        mock_grid.control_name = ['cpu_frequency']
+        mock_grid.get_grid_data.return_value = [
+            {"control": "CPU_FREQUENCY_MAX_CONTROL", "domain": "package",
+             "domain_idx": 0, "settings": [1000000, 2000000]}
+        ]
+        mock_grid_class.return_value = mock_grid
+        mock_pio.save_control.side_effect = RuntimeError('write mode is held by another session')
+        result = optimizer.main()
+        self.assertEqual(result, 1)
+        mock_optimizer_class.return_value.optimize.assert_not_called()
+        mock_pio.restore_control.assert_not_called()
 
     @patch('sys.argv', ['optimizer.py', '--sweep', 'cpu-freq@package',
                        '--metric-regex', 'Performance: ([0-9.]+)',
@@ -2089,12 +2172,17 @@ class TestMainGeneralInterface(unittest.TestCase):
                 '--metric', 'fom=regex:FOM: ([0-9.]+)', '--maximize', 'fom',
                 '--', 'echo', 'hi']
         with patch('sys.argv', argv), \
-                patch('geopmdpy.optimizer.pio') as mock_pio:
-            mock_pio.save_control = MagicMock()
-            mock_pio.restore_control = MagicMock()
+                patch('geopmdpy.optimizer.pio') as mock_pio, \
+                patch('geopmdpy.optimizer.ControlGrid') as mock_grid_class:
+            mock_grid_class.return_value.control_name = ['cpu_frequency']
+            mock_grid_class.return_value.get_grid_data.return_value = [
+                {"control": "CPU_FREQUENCY_MAX_CONTROL", "domain": "package",
+                 "domain_idx": 0, "settings": [1000000, 2000000]}
+            ]
             result = optimizer.main()
         self.assertEqual(result, 1)
-        mock_pio.restore_control.assert_called_once()
+        mock_pio.save_control.assert_not_called()
+        mock_pio.restore_control.assert_not_called()
 
     @patch('geopmdpy.optimizer.pio')
     @patch('geopmdpy.optimizer.ControlGrid')

@@ -66,6 +66,17 @@ MSG
     exit 2
 fi
 
+if ! command -v geopmgrid >/dev/null 2>&1; then
+    cat >&2 <<'MSG'
+geopm-probe-controls.sh: geopmgrid not found on PATH.
+
+geopmgrid is installed with geopmopt, and the probe uses it to check the
+default sweep of each dimension.  Pass --venv DIR, or see the geopm-install
+skill (references/client-venv.md).
+MSG
+    exit 2
+fi
+
 controls_out=$(geopmopt --list-controls 2>&1)
 controls_rc=$?
 if (( controls_rc != 0 )); then
@@ -82,10 +93,10 @@ echo
 # A dimension is usable only when its native domain resolved and its bounds
 # are numerically sane.  Unavailable power dimensions still print hardcoded
 # default bounds next to an n/a domain, so an n/a check alone would give a
-# false positive; a never-tuned uncore control can also auto-detect its max
-# bound from the control's current value, which reads 0 on such a host, so a
-# numeric max>0 and min<=max check is needed too.  A non-positive step is
-# equally unusable: ControlGrid.get_dimension_grid() rejects it outright.  See
+# false positive, and a numeric max>0 and min<=max check is needed too.  A
+# frequency default that reads 0, as the max of a never-tuned uncore control
+# does, prints as n/a.  A non-positive step is equally unusable:
+# ControlGrid.get_dimension_grid() rejects it outright.  See
 # references/sweep-dimensions.md for the uncore-freq max=0 case.
 usable=$(printf '%s\n' "$controls_out" \
     | awk 'NR>1 && NF>=6 && $2!="n/a" && $4!="n/a" && $5!="n/a" && $6!="n/a" && ($5+0)>0 && ($4+0)<=($5+0) && ($6+0)>0 {print $1}')
@@ -187,6 +198,21 @@ if printf '%s\n' "$usable" | grep -qx prefetch; then
     fi
 fi
 
+# A row with sane-looking bounds can still be a default sweep that geopmopt
+# rejects, for example because the range that is valid on every instance does
+# not divide evenly by the step.  geopmgrid applies the defaults and the checks
+# that geopmopt applies, with no workload and no control write.
+rejected_defaults=""
+rejected_count=0
+while IFS= read -r dim; do
+    [[ -z $dim ]] && continue
+    if ! grid_out=$(geopmgrid --sweep "${dim}@board" --coordinate-range 2>/dev/null); then
+        rejected_defaults+="  - ${dim}"$'\n'"$(printf '%s\n' "$grid_out" | sed 's/^Error: //; s/^/    /')"$'\n'
+        usable=$(printf '%s\n' "$usable" | grep -vx "$dim" || true)
+        rejected_count=$(( rejected_count + 1 ))
+    fi
+done <<< "$usable"
+
 usable_count=$(printf '%s' "$usable" | grep -c . || true)
 
 echo "Usable dimensions: ${usable_count}"
@@ -205,7 +231,7 @@ if [[ -n $unusable ]]; then
             board-power)
                 reason="platform exposes no board-level power limit" ;;
             uncore-freq)
-                reason="uncore control unavailable, its bounds signals are not granted, or its max resolved to a degenerate 0 (never tuned on this platform)" ;;
+                reason="uncore control unavailable, its bounds signals are not granted, its max resolved to a degenerate 0 (never tuned on this platform), or UNCORE::INITIAL_MIN_FREQ_KHZ (its default minimum, no fallback) is unreadable" ;;
             cpu-power)
                 reason="RAPL package power limit unavailable, or bounds signals not granted" ;;
             cpu-freq)
@@ -230,11 +256,20 @@ if [[ -n $blocking_companions ]]; then
     echo "  Ask an administrator; see the geopm-install skill."
 fi
 
+if [[ -n $rejected_defaults ]]; then
+    echo
+    echo "Excluded from the usable set above: the bounds look sane, but geopmgrid"
+    echo "rejects the default sweep of each of these, so geopmopt would reject it"
+    echo "too.  Sweep it with an explicit range, such as the closest valid one:"
+    printf '%s' "$rejected_defaults"
+fi
+
 if (( usable_count == 0 )); then
     # Four distinct failures reach here.  Only a row with every bound present
-    # yet numerically degenerate (e.g. uncore-freq's max=0) is a platform
-    # configuration problem; an n/a bound is an availability/access problem and
-    # must fall through to the access-list diagnosis below instead.
+    # yet numerically degenerate is a platform configuration problem; an n/a
+    # bound is an availability/access problem, or a default that reads 0 (as
+    # the max of a never-tuned uncore control does), and must fall through to
+    # the access-list diagnosis below instead.
     bad_bounds=$(printf '%s\n' "$controls_out" \
         | awk 'NR>1 && NF>=6 && $2!="n/a" && $4!="n/a" && $5!="n/a" && $6!="n/a" && !(($5+0)>0 && ($4+0)<=($5+0) && ($6+0)>0) {print $1}')
     bad_bounds_count=$(printf '%s' "$bad_bounds" | grep -c . || true)
@@ -247,14 +282,20 @@ excluded because a control geopmopt writes unconditionally is missing, as
 listed above.  This is an access-list or platform-support problem, not a
 bounds problem -- granting the named control makes them sweepable again.
 MSG
+    elif (( rejected_count > 0 )); then
+        cat <<MSG
+
+Nothing is left to sweep by default: ${rejected_count} dimension(s) have bounds that
+look sane, but geopmgrid rejects their default sweep, as listed above.  Give
+each an explicit range with --sweep DIM@board=MIN:MAX:STEP.
+MSG
     elif (( bad_bounds_count > 0 )); then
         cat <<MSG
 
 ${bad_bounds_count} dimension(s) report a resolved domain and complete bounds
 that are nonetheless invalid (max<=0, min>max, or step<=0) -- see the table
-above.  That subset is a platform configuration issue (a control that was
-never explicitly tuned), not a hardware or access-list limitation.  See
-references/sweep-dimensions.md.
+above.  That subset is a platform configuration issue, not a hardware or
+access-list limitation.  See references/sweep-dimensions.md.
 MSG
     elif (( resolved_count > 0 )); then
         cat <<MSG
@@ -262,7 +303,9 @@ MSG
 ${resolved_count} dimension(s) have a resolved domain, but at least one of
 their min/max/step bounds is n/a, so geopmopt has no search space.  The
 bounds signals are usually the missing piece -- see the access-list
-diagnosis below and the geopm-install skill.
+diagnosis below and the geopm-install skill.  A bound is also n/a when its
+signal reads 0, as uncore-freq's max does where the control was never tuned;
+'geopmgrid --sweep uncore-freq@board' names the signal.
 MSG
     else
         cat <<'MSG'
