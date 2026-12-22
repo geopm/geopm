@@ -599,11 +599,12 @@ class ControlGrid:
 
     def get_minimum(self, control_name: str, domain: str, domain_idx: Optional[int] = None) -> float:
         """Get the minimum value for a control parameter.
+
         Args:
             control_name (str): Name of the control to query.
             domain (str): Name of domain where the control applies.
-            domain_idx (int, optional): Index of the instance of domain that the value is
-                for.  By default it is for every instance, see _get_range().
+            domain_idx (int or None): Index of the instance of domain that the value is
+                for, or None for every instance, see _get_range().
         Returns:
             float: Minimum value for the specified control.
         """
@@ -611,11 +612,12 @@ class ControlGrid:
 
     def get_maximum(self, control_name: str, domain: str, domain_idx: Optional[int] = None) -> float:
         """Get the maximum value for a control parameter.
+
         Args:
             control_name (str): Name of the control to query.
             domain (str): Name of domain where the control applies.
-            domain_idx (int, optional): Index of the instance of domain that the value is
-                for.  By default it is for every instance, see _get_range().
+            domain_idx (int or None): Index of the instance of domain that the value is
+                for, or None for every instance, see _get_range().
         Returns:
             float: Maximum value for the specified control.
         """
@@ -624,11 +626,12 @@ class ControlGrid:
     def get_step(self, control_name: str, domain: str = 'board',
                  domain_idx: Optional[int] = None) -> float:
         """Get the step size for a control parameter.
+
         Args:
             control_name (str): Name of the control to query.
             domain (str): Name of domain where the control applies.
-            domain_idx (int, optional): Index of the instance of domain that the value is
-                for.  By default it is for every instance, see _get_range().
+            domain_idx (int or None): Index of the instance of domain that the value is
+                for, or None for every instance, see _get_range().
         Returns:
             float: Step size for the specified control.
         """
