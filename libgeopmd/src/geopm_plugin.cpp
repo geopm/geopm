@@ -63,6 +63,14 @@ namespace geopm
         m_handles.clear();
     }
 
+    static bool is_decimal(const std::string &str)
+    {
+        return !str.empty() &&
+               std::all_of(str.begin(), str.end(), [](char cc) {
+                   return cc >= '0' && cc <= '9';
+               });
+    }
+
     static bool is_plugin(const std::vector<int> &so_version, const std::string &plugin_prefix, const std::string &name)
     {
         bool result = false;
@@ -74,7 +82,8 @@ namespace geopm
             return result;
         }
         auto suffix = geopm::string_split(name.substr(suffix_pos + 4), ".");
-        if (suffix.size() != 3) {
+        if (suffix.size() != 3 ||
+            !std::all_of(suffix.begin(), suffix.end(), is_decimal)) {
             return result;
         }
         try {
@@ -106,11 +115,26 @@ namespace geopm
         const auto so_version = geopm::shared_object_version();
         std::vector<std::shared_ptr<SecurePath>> plugins;
         for (const auto &path : plugin_paths) {
-            const std::vector<std::string> files = geopm::list_directory_files(path);
+            if (path.empty()) {
+                continue;
+            }
+            std::vector<std::string> files;
+            try {
+                files = geopm::list_directory_files(path);
+            }
+            catch (const geopm::Exception &ex) {
+                std::cerr << "Warning: " << ex.what() << std::endl;
+                continue;
+            }
             for (const auto &name : files) {
                 if (is_plugin(so_version, plugin_prefix, name)) {
                     const std::string full_path = path + "/" + name;
-                    plugins.push_back(std::make_shared<SecurePath>(full_path));
+                    try {
+                        plugins.push_back(std::make_shared<SecurePath>(full_path));
+                    }
+                    catch (const geopm::Exception &ex) {
+                        std::cerr << "Warning: " << ex.what() << std::endl;
+                    }
                 }
             }
         }
@@ -128,9 +152,10 @@ namespace geopm
                     DLRegistry::dl_registry().add(dl_handle);
                 }
                 else {
+                    const char *dl_err = dlerror();
                     std::cerr << "Warning: <geopm> Failed to dlopen plugin ("
                               << plugin->original_path() << ") with dlerror(): "
-                              << dlerror() << std::endl;
+                              << (dl_err != nullptr ? dl_err : "unknown error") << std::endl;
                 }
             }
             catch (const geopm::Exception &ex) {

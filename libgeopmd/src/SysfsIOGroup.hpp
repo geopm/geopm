@@ -118,6 +118,7 @@ namespace geopm
             // Pushed signals
             std::vector<m_pushed_info_s> m_pushed_info_signal;
             std::vector<m_pushed_info_s> m_pushed_info_control;
+            std::shared_ptr<SaveControl> m_mock_save_ctl;
             std::shared_ptr<SaveControl> m_control_saver;
             std::shared_ptr<IOUring> m_batch_reader;
             std::shared_ptr<IOUring> m_batch_writer;

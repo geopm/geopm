@@ -7,6 +7,7 @@
 
 #include <cstdlib>
 #include <cerrno>
+#include <csignal>
 #include <sstream>
 #include <unistd.h>
 #include <wait.h>
@@ -34,9 +35,23 @@ volatile static sig_atomic_t g_sigterm_count = 0;
 
 static void action_sigterm(int signo, siginfo_t *siginfo, void *context)
 {
-    if (siginfo->si_value.sival_int == geopm::BatchStatus::M_MESSAGE_TERMINATE) {
+    // Stop on any SIGTERM except a queued signal with a different value
+    if (siginfo == nullptr ||
+        siginfo->si_code != SI_QUEUE ||
+        siginfo->si_value.sival_int == geopm::BatchStatus::M_MESSAGE_TERMINATE) {
         ++g_sigterm_count;
     }
+}
+
+// Parse a decimal integer and reject trailing characters
+static int parse_int(const std::string &str)
+{
+    size_t num_parsed = 0;
+    const int result = std::stoi(str, &num_parsed);
+    if (num_parsed != str.size()) {
+        throw std::invalid_argument("parse_int(): trailing characters");
+    }
+    return result;
 }
 
 namespace geopm
@@ -178,7 +193,6 @@ namespace geopm
 
     void BatchServerImp::run_batch(void)
     {
-        push_requests();
         try {
             event_loop();
         }
@@ -186,9 +200,15 @@ namespace geopm
             if (m_is_client_waiting) {
                 std::cerr << "Warning: <geopm>: " << __FILE__ << ":" << __LINE__
                           << " Batch server was terminated while client was waiting: sending client quit message\n";
-                m_batch_status->send_message(BatchStatus::M_MESSAGE_QUIT);
-                std::cerr << "Warning: <geopm>: " << __FILE__ << ":" << __LINE__
-                          << " Batch server was terminated while client was waiting: client received quit message\n";
+                try {
+                    m_batch_status->send_message(BatchStatus::M_MESSAGE_QUIT);
+                    std::cerr << "Warning: <geopm>: " << __FILE__ << ":" << __LINE__
+                              << " Batch server was terminated while client was waiting: client received quit message\n";
+                }
+                catch (const Exception &quit_ex) {
+                    std::cerr << "Warning: <geopm>: " << __FILE__ << ":" << __LINE__
+                              << " Unable to send quit message to client: " << quit_ex.what() << "\n";
+                }
                 m_is_client_waiting = false;
             }
             else if (std::string(ex.what()).find("Received unknown response from client: 0") != std::string::npos) {
@@ -275,12 +295,15 @@ namespace geopm
         const double *shmem_buffer = (const double *)m_control_shmem->pointer();
         int buffer_idx = 0;
         for (const auto &handle : m_control_handle) {
+            // Read the client-writable slot once so the value checked is
+            // the value used.
+            const double setting = shmem_buffer[buffer_idx];
             // An invalid (NAN) slot is a control that the client pushed but
             // never adjusted.  Skip it so it is preserved at its current
             // platform value rather than rejected; the IOGroup write_batch()
             // treats an unadjusted control as a no-op.
-            if (PlatformIO::is_valid_value(shmem_buffer[buffer_idx])) {
-                m_pio.adjust(handle, shmem_buffer[buffer_idx]);
+            if (PlatformIO::is_valid_value(setting)) {
+                m_pio.adjust(handle, setting);
             }
             ++buffer_idx;
         }
@@ -336,7 +359,7 @@ namespace geopm
             return 0;
         }
         try {
-            client_pid = std::stoi(argv[1]);
+            client_pid = parse_int(argv[1]);
         }
         catch(const std::invalid_argument &ex) {
             std::cerr << "Error: <geopmbatch>: Invalid PID: " << argv[1] << std::endl;
@@ -346,6 +369,12 @@ namespace geopm
             std::cerr << "Error: <geopmbatch>: Out of range PID: " << argv[1] << std::endl;
             return -1;
         }
+        if (client_pid <= 0) {
+            std::cerr << "Error: <geopmbatch>: Invalid PID: " << argv[1] << std::endl;
+            return -1;
+        }
+        // Report a closed client FIFO as a write error instead of exiting
+        (void)signal(SIGPIPE, SIG_IGN);
         try {
             main(client_pid, std::cin);
         }
@@ -382,8 +411,8 @@ namespace geopm
             }
             geopm_request_s request = {};
             try {
-                request.domain_type = stoi(split_line[2]);
-                request.domain_idx = stoi(split_line[3]);
+                request.domain_type = parse_int(split_line[2]);
+                request.domain_idx = parse_int(split_line[3]);
             }
             catch(const std::invalid_argument &ex) {
                 throw Exception(err_str, GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
@@ -410,6 +439,8 @@ namespace geopm
         const std::shared_ptr<BatchServer> server = BatchServer::make_unique(client_pid, signal_config, control_config);
         server->register_handler();
         server->create_shmem();
+        // Report that the server is ready only after all requests are pushed
+        server->push_requests();
         std::cout << client_pid << std::endl;
         server->run_batch();
     }

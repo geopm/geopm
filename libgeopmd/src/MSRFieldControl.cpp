@@ -15,6 +15,16 @@
 
 namespace geopm
 {
+    static double inverse_scalar(double scalar)
+    {
+        if (!(scalar > 0.0) || !std::isfinite(scalar) ||
+            !std::isfinite(1.0 / scalar)) {
+            throw Exception("MSRFieldControl: scalar must be a positive finite number",
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
+        return 1.0 / scalar;
+    }
+
     MSRFieldControl::MSRFieldControl(std::shared_ptr<MSRIO> msrio,
                                      int cpu,
                                      uint64_t offset,
@@ -26,11 +36,11 @@ namespace geopm
         , m_save_restore_ctx(-1)
         , m_cpu(cpu)
         , m_offset(offset)
+        , m_mask(MSR::field_mask(begin_bit, end_bit))
         , m_shift(begin_bit)
         , m_num_bit(end_bit - begin_bit + 1)
-        , m_mask(((1ULL << m_num_bit) - 1) << begin_bit)
         , m_function(function)
-        , m_inverse(1.0 / scalar)
+        , m_inverse(inverse_scalar(scalar))
         , m_is_batch_ready(false)
         , m_adjust_idx(-1)
         , m_save_idx(-1)
@@ -44,10 +54,6 @@ namespace geopm
         if (m_function < 0 || m_function >= MSR::M_NUM_FUNCTION ||
             m_function == MSR::M_FUNCTION_OVERFLOW) {
             throw Exception("MSRFieldControl: unsupported encode function.",
-                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
-        }
-        if (begin_bit > end_bit) {
-            throw Exception("MSRFieldControl: begin bit must be <= end bit",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
         const uint64_t offset_mask = m_msrio->system_write_mask(m_offset);
@@ -70,51 +76,61 @@ namespace geopm
 
     uint64_t MSRFieldControl::encode(double value) const
     {
-        uint64_t result = 0;
-        double value_inferred = 0.0;
+        if (!std::isfinite(value)) {
+            throw Exception("MSRFieldControl::encode(): value must be finite",
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
+        double field_value = 0.0;
+        double scaled_value = 0.0;
+        int float_exp = 0;
+        double float_mant = 0.0;
         uint64_t float_y = 0, float_z = 0;
         switch (m_function) {
             case MSR::M_FUNCTION_SCALE:
-                result = (uint64_t)(m_inverse * value);
+                field_value = m_inverse * value;
                 break;
             case MSR::M_FUNCTION_LOG_HALF:
                 // F = S * 2.0 ^ -X =>
                 // X = log2(S / F)
-                result = (uint64_t)(-1.0 * std::log2(m_inverse * value));
+                if (value <= 0) {
+                    throw Exception("MSRFieldControl::encode(): input value <= 0 for M_FUNCTION_LOG_HALF",
+                                    GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+                }
+                field_value = -1.0 * std::log2(m_inverse * value);
                 break;
             case MSR::M_FUNCTION_7_BIT_FLOAT:
                 // F = S * 2 ^ Y * (1.0 + Z / 4.0)
                 // Y in bits [0:5) and Z in bits [5:7)
-                if (value > 0) {
-                    value *= m_inverse;
-                    float_y = (uint64_t)std::log2(value);
-                    float_z = (uint64_t)(4.0 * (value / (1 << float_y) - 1.0));
-                    if ((float_y && (float_y >> 5) != 0) ||
-                        (float_z && (float_z >> 2) != 0)) {
-                        throw Exception("MSR::encode(): integer overflow in M_FUNCTION_7_BIT_FLOAT datatype encoding",
-                                        EOVERFLOW, __FILE__, __LINE__);
-                    }
-                    value_inferred = (1 << float_y) * (1.0 + (float_z / 4.0));
-                    if ((value - value_inferred) > (value  * 0.25)) {
-                        throw Exception("MSR::encode(): inferred value from encoded value is inaccurate",
-                                        GEOPM_ERROR_LOGIC, __FILE__, __LINE__);
-                    }
-                    result = float_y | (float_z << 5);
-                }
-                else {
+                if (value <= 0) {
                     throw Exception("MSRFieldControl::encode(): input value <= 0 for M_FUNCTION_7_BIT_FLOAT",
                                     GEOPM_ERROR_INVALID, __FILE__, __LINE__);
                 }
+                scaled_value = m_inverse * value;
+                // scaled_value = float_mant * 2 ^ float_exp with float_mant in [0.5, 1)
+                float_mant = std::frexp(scaled_value, &float_exp);
+                if (!std::isfinite(scaled_value) || float_exp < 1 || float_exp > 32) {
+                    throw Exception("MSRFieldControl::encode(): value out of range for M_FUNCTION_7_BIT_FLOAT",
+                                    GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+                }
+                float_y = float_exp - 1;
+                float_z = (uint64_t)(4.0 * (2.0 * float_mant - 1.0));
+                field_value = static_cast<double>(float_y | (float_z << 5));
                 break;
             case MSR::M_FUNCTION_LOGIC:
-                result = (uint64_t)(value != 0.0);
+                field_value = (value != 0.0);
                 break;
             default:
                 GEOPM_DEBUG_ASSERT(false, "unsupported encode function");
                 break;
         }
-        result = (result << m_shift) & m_mask;
-        return result;
+        // Conversion to an integer truncates toward zero
+        if (!(field_value > -1.0 && field_value < std::ldexp(1.0, m_num_bit))) {
+            std::ostringstream except;
+            except << "MSRFieldControl::encode(): value " << value
+                   << " is out of range for the field with " << m_num_bit << " bits";
+            throw Exception(except.str(), GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
+        return ((uint64_t)field_value << m_shift) & m_mask;
     }
 
     void MSRFieldControl::adjust(double value)

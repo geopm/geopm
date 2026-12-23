@@ -10,6 +10,7 @@ import re
 import psutil
 import copy
 import math
+import subprocess
 from unittest import mock
 import tempfile
 from io import StringIO
@@ -238,6 +239,42 @@ class TestPlatformService(unittest.TestCase):
             session_file = self._session_file_format.format(client_pid=client_pid)
             self.assertFalse(os.path.exists(session_file))
 
+    def test_close_session_batch(self):
+        session_data = self.open_mock_session('')
+        client_pid = session_data['client_pid']
+        batch_pid = 1234
+        self._mock_active_sessions.get_clients.return_value = [client_pid]
+        self._mock_active_sessions.get_batch_server.return_value = batch_pid
+        with mock.patch('gi.repository.GLib.source_remove'), \
+             mock.patch.object(self._platform_service, '_terminate_batch_server') as mock_terminate:
+            self._platform_service.close_session(client_pid, client_pid)
+        mock_terminate.assert_called_once_with(client_pid, batch_pid)
+        # Remove the batch server files before the session record
+        calls = self._mock_active_sessions.mock_calls
+        self.assertLess(calls.index(mock.call.remove_batch_server(client_pid)),
+                        calls.index(mock.call.remove_client(client_pid)))
+
+    def test_close_session_batch_not_stopped(self):
+        session_data = self.open_mock_session('')
+        client_pid = session_data['client_pid']
+        watch_id = session_data['watch_id']
+        new_watch_id = watch_id + 1
+        self._mock_active_sessions.get_clients.return_value = [client_pid]
+        self._mock_active_sessions.get_batch_server.return_value = 1234
+        with mock.patch('gi.repository.GLib.source_remove') as mock_source_remove, \
+             mock.patch.object(self._platform_service, '_terminate_batch_server',
+                               side_effect=RuntimeError('did not exit after SIGKILL')), \
+             mock.patch.object(self._platform_service, '_watch_client',
+                               return_value=new_watch_id) as mock_watch_client, \
+             self.assertRaisesRegex(RuntimeError, 'did not exit after SIGKILL'):
+            self._platform_service.close_session(client_pid, client_pid)
+        # The client is watched again so that closing the session is retried
+        mock_source_remove.assert_called_once_with(watch_id)
+        mock_watch_client.assert_called_once_with(client_pid)
+        self._mock_active_sessions.set_watch_id.assert_called_once_with(client_pid, new_watch_id)
+        self._mock_active_sessions.remove_batch_server.assert_not_called()
+        self._mock_active_sessions.remove_client.assert_not_called()
+
     def test_start_batch_invalid(self):
         session_data = self.open_mock_session('')
         client_pid = session_data['client_pid']
@@ -347,6 +384,10 @@ class TestPlatformService(unittest.TestCase):
              mock.patch('psutil.pid_exists', return_value=True) as mock_pid_exists:
             self._platform_service.stop_batch(client_pid, expected_result[0])
             mock_stop_batch_server.assert_called_once_with(expected_result[0])
+        self._mock_active_sessions.set_batch_server.assert_called_once_with(client_pid, expected_result[0])
+        self._mock_active_sessions.remove_batch_server.assert_called_once_with(client_pid)
+        mock_subp.communicate.assert_called_once_with(
+            timeout=self._platform_service._BATCH_STOP_TIMEOUT_SEC)
         with mock.patch('geopmdpy.system_files.has_cap_sys_admin', return_value=True) as mock_has_admin:
             self.assertEqual((valid_signals, valid_controls), self._platform_service.get_group_access(GEOPM_SERVICE_LOG_REQUEST, client_pid))
             mock_has_admin.assert_called_once_with(client_pid)
@@ -355,6 +396,139 @@ class TestPlatformService(unittest.TestCase):
         with mock.patch('sys.stderr.write') as mock_stderr:
             self._platform_service.stop_batch('', '')
             mock_stderr.assert_called_with("Warning: <geopm-service>: StopBatchServer called with non-integer client_pid: ''\n")
+
+    def test_stop_batch_wrong_server(self):
+        session_data = self.open_mock_session('')
+        client_pid = session_data['client_pid']
+        server_pid = 1234
+        for actual_pid in (None, server_pid):
+            self._mock_active_sessions.get_batch_server.return_value = actual_pid
+            err_msg = f'batch server PID for the session is {actual_pid}'
+            with mock.patch('geopmdpy.pio.stop_batch_server') as mock_stop_batch_server, \
+                 self.assertRaisesRegex(RuntimeError, err_msg):
+                self._platform_service.stop_batch(client_pid, server_pid + 1)
+            mock_stop_batch_server.assert_not_called()
+            self._mock_active_sessions.remove_batch_server.assert_not_called()
+
+    def test_stop_batch_kill(self):
+        session_data = self.open_mock_session('')
+        client_pid = session_data['client_pid']
+        server_pid = 1234
+        timeout = self._platform_service._BATCH_STOP_TIMEOUT_SEC
+        self._mock_active_sessions.get_batch_server.return_value = server_pid
+        mock_subp = mock.MagicMock()
+        mock_subp.returncode = -9
+
+        # Signaling the server fails: kill it before waiting for it
+        self._platform_service._batch_subp[server_pid] = mock_subp
+        with mock.patch('geopmdpy.pio.stop_batch_server', side_effect=RuntimeError('EAGAIN')), \
+             mock.patch('sys.stderr.write'):
+            self._platform_service.stop_batch(client_pid, server_pid)
+        self.assertEqual([mock.call.kill(), mock.call.communicate(timeout=timeout)],
+                         mock_subp.mock_calls)
+        self.assertEqual({}, self._platform_service._batch_subp)
+
+        # The server does not exit after it is signaled: kill it
+        mock_subp.reset_mock()
+        mock_subp.communicate.side_effect = [
+            subprocess.TimeoutExpired('geopmbatch', timeout), (None, None)]
+        self._platform_service._batch_subp[server_pid] = mock_subp
+        with mock.patch('geopmdpy.pio.stop_batch_server'), \
+             mock.patch('sys.stderr.write'):
+            self._platform_service.stop_batch(client_pid, server_pid)
+        self.assertEqual([mock.call.communicate(timeout=timeout),
+                          mock.call.kill(), mock.call.communicate(timeout=timeout)],
+                         mock_subp.mock_calls)
+        self.assertEqual({}, self._platform_service._batch_subp)
+
+        # The server does not exit after SIGKILL: keep its records
+        mock_subp.reset_mock()
+        mock_subp.communicate.side_effect = subprocess.TimeoutExpired('geopmbatch', timeout)
+        self._platform_service._batch_subp[server_pid] = mock_subp
+        self._mock_active_sessions.remove_batch_server.reset_mock()
+        with mock.patch('geopmdpy.pio.stop_batch_server'), \
+             mock.patch('sys.stderr.write'), \
+             self.assertRaisesRegex(RuntimeError, 'did not exit after SIGKILL'):
+            self._platform_service.stop_batch(client_pid, server_pid)
+        self.assertEqual({server_pid: mock_subp}, self._platform_service._batch_subp)
+        self._mock_active_sessions.remove_batch_server.assert_not_called()
+
+    def test_stop_batch_recovered(self):
+        # A batch server started before the service restarted
+        session_data = self.open_mock_session('')
+        client_pid = session_data['client_pid']
+        server_pid = 1234
+        timeout = self._platform_service._BATCH_STOP_TIMEOUT_SEC
+        self._mock_active_sessions.get_batch_server.return_value = server_pid
+        mock_proc = mock.MagicMock()
+        mock_proc.cmdline.return_value = ['/usr/bin/geopmbatch', str(client_pid)]
+
+        # The server exits after it is signaled
+        with mock.patch('psutil.Process', return_value=mock_proc) as mock_process, \
+             mock.patch('geopmdpy.pio.stop_batch_server') as mock_stop_batch_server:
+            self._platform_service.stop_batch(client_pid, server_pid)
+        mock_process.assert_called_once_with(server_pid)
+        mock_stop_batch_server.assert_called_once_with(server_pid)
+        self.assertEqual([mock.call.cmdline(), mock.call.wait(timeout)],
+                         mock_proc.mock_calls)
+        self._mock_active_sessions.remove_batch_server.assert_called_once_with(client_pid)
+
+        # The server does not exit after SIGKILL: keep its record
+        mock_proc.reset_mock()
+        mock_proc.wait.side_effect = psutil.TimeoutExpired(timeout)
+        self._mock_active_sessions.remove_batch_server.reset_mock()
+        with mock.patch('psutil.Process', return_value=mock_proc), \
+             mock.patch('geopmdpy.pio.stop_batch_server'), \
+             mock.patch('sys.stderr.write'), \
+             self.assertRaisesRegex(RuntimeError, 'did not exit after SIGKILL'):
+            self._platform_service.stop_batch(client_pid, server_pid)
+        self.assertEqual([mock.call.cmdline(), mock.call.wait(timeout),
+                          mock.call.kill(), mock.call.wait(timeout)],
+                         mock_proc.mock_calls)
+        self._mock_active_sessions.remove_batch_server.assert_not_called()
+
+        # The PID now belongs to another process: do not signal it
+        mock_proc.reset_mock()
+        mock_proc.wait.side_effect = None
+        for cmdline in (['/usr/bin/sleep', str(client_pid)], []):
+            mock_proc.cmdline.return_value = cmdline
+            with mock.patch('psutil.Process', return_value=mock_proc), \
+                 mock.patch('geopmdpy.pio.stop_batch_server') as mock_stop_batch_server:
+                self._platform_service.stop_batch(client_pid, server_pid)
+            mock_stop_batch_server.assert_not_called()
+        mock_proc.kill.assert_not_called()
+
+        # The server already exited
+        with mock.patch('psutil.Process', side_effect=psutil.NoSuchProcess(server_pid)), \
+             mock.patch('geopmdpy.pio.stop_batch_server') as mock_stop_batch_server:
+            self._platform_service.stop_batch(client_pid, server_pid)
+        mock_stop_batch_server.assert_not_called()
+
+    def test_start_batch_server_exits(self):
+        session_data = self.open_mock_session('')
+        client_pid = session_data['client_pid']
+        signal_config = [(0, 0, sig) for sig in session_data['signals']]
+        mock_subp = mock.MagicMock()
+        mock_subp.pid = 1234
+        mock_subp.stdout = StringIO('')
+        mock_subp.returncode = 255
+        with mock.patch('geopmdpy.system_files.resolve_executable', return_value='/usr/bin/geopmbatch'), \
+             mock.patch('subprocess.Popen', return_value=mock_subp), \
+             self.assertRaisesRegex(RuntimeError, 'exited during start up with exit code: 255'):
+            self._platform_service.start_batch(client_pid, signal_config, [])
+        mock_subp.communicate.assert_called_once_with()
+        self._mock_active_sessions.set_batch_server.assert_not_called()
+        self.assertEqual({}, self._platform_service._batch_subp)
+
+        mock_subp.stdin.write.side_effect = BrokenPipeError()
+        mock_subp.communicate.reset_mock()
+        with mock.patch('geopmdpy.system_files.resolve_executable', return_value='/usr/bin/geopmbatch'), \
+             mock.patch('subprocess.Popen', return_value=mock_subp), \
+             self.assertRaisesRegex(RuntimeError, 'exited during start up'):
+            self._platform_service.start_batch(client_pid, signal_config, [])
+        mock_subp.communicate.assert_called_once_with()
+        self._mock_active_sessions.set_batch_server.assert_not_called()
+        self.assertEqual({}, self._platform_service._batch_subp)
 
     def test_read_signal_invalid(self):
         with mock.patch('sys.stderr.write') as mock_stderr, \
@@ -445,25 +619,180 @@ class TestPlatformService(unittest.TestCase):
         mock_pwuid = mock.MagicMock()
         mock_pwuid.pw_name = 'test_user'
         self._mock_write_lock.try_lock.return_value = other_pid
-        err_msg = f'The PID {client_pid} requested write access, but the geopm service already has write mode client with PID or SID of {abs(other_pid)}'
+        err_msg = f'The PID {client_pid} requested to restore controls, but it does not have a write mode session'
         with self.assertRaisesRegex(RuntimeError, err_msg), \
-             mock.patch('geopmdpy.pio.restore_control_dir'), \
+             mock.patch('geopmdpy.pio.restore_control_dir') as mock_restore_control_dir, \
              mock.patch('os.getsid', return_value=client_sid), \
              mock.patch('pwd.getpwuid', return_value=mock_pwuid), \
              mock.patch('psutil.pid_exists', return_value=True):
             self._platform_service.restore_control(client_pid)
+        mock_restore_control_dir.assert_not_called()
+
+    def _hold_write_lock(self, pid):
+        with WriteLock(self._RUN_PATH.name) as lock:
+            lock.try_lock(pid)
+
+    def _get_write_lock(self):
+        with WriteLock(self._RUN_PATH.name) as lock:
+            return lock.try_lock()
+
+    def test_restore_control_no_write_session(self):
+        session_data = self.open_mock_session('')
+        client_pid = session_data['client_pid']
+        err_msg = f'The PID {client_pid} requested to restore controls, but it does not have a write mode session'
+        with self.assertRaisesRegex(RuntimeError, err_msg), \
+             mock.patch('geopmdpy.pio.save_control_dir') as mock_save_control_dir, \
+             mock.patch('geopmdpy.pio.restore_control_dir') as mock_restore_control_dir, \
+             mock.patch('os.getsid', return_value=client_pid):
+            self._platform_service.restore_control(client_pid)
+        mock_save_control_dir.assert_not_called()
+        mock_restore_control_dir.assert_not_called()
+        self.assertIsNone(self._get_write_lock())
+        self.assertIsNone(self._platform_service._write_pid)
 
     def test_restore_control(self):
         session_data = self.open_mock_session('')
         client_pid = session_data['client_pid']
-        self._mock_write_lock.try_lock.return_value = client_pid
-        with mock.patch('geopmdpy.pio.save_control_dir'), \
+        self._hold_write_lock(client_pid)
+        with mock.patch('geopmdpy.pio.save_control_dir') as mock_save_control_dir, \
              mock.patch('os.getsid', return_value=client_pid), \
              mock.patch('geopmdpy.pio.restore_control_dir') as mock_restore_control_dir:
             self._platform_service.restore_control(client_pid)
             save_dir = os.path.join(self._platform_service._RUN_PATH,
                                     self._platform_service._SAVE_DIR)
             mock_restore_control_dir.assert_called_once_with(save_dir)
+            mock_save_control_dir.assert_not_called()
+
+    def test_restore_control_session_leader(self):
+        client_pid = 999
+        client_sid = 333
+        self.open_mock_session('', client_pid)
+        self._hold_write_lock(client_sid)
+        with mock.patch('geopmdpy.pio.restore_control_dir') as mock_restore_control_dir, \
+             mock.patch('os.getsid', return_value=client_sid), \
+             self._mock_process_uids({client_pid: 1000, client_sid: 1000}):
+            self._platform_service.restore_control(client_pid)
+        save_dir = os.path.join(self._platform_service._RUN_PATH,
+                                self._platform_service._SAVE_DIR)
+        mock_restore_control_dir.assert_called_once_with(save_dir)
+
+    def test_write_control_session_leader_other_user(self):
+        client_pid = 999
+        client_sid = 333
+        self.open_mock_session('', client_pid)
+        with mock.patch('geopmdpy.pio.write_control') as mock_write_control, \
+             mock.patch('geopmdpy.pio.save_control_dir') as mock_save_control_dir, \
+             mock.patch('os.getsid', return_value=client_sid), \
+             mock.patch('geopmdpy.service.PlatformService.open_session') as mock_open_session, \
+             self._mock_process_uids({client_pid: 1000, client_sid: 0}):
+            self._platform_service.write_control(client_pid, 'geopm', 0, 0, 1.0)
+        mock_write_control.assert_called_once_with('geopm', 0, 0, 1.0)
+        mock_save_control_dir.assert_called_once()
+        mock_open_session.assert_not_called()
+        self.assertEqual(client_pid, self._get_write_lock())
+        self.assertEqual(client_pid, self._platform_service._write_pid)
+
+    def test_write_control_session_leader_exited(self):
+        client_pid = 999
+        client_sid = 333
+        self.open_mock_session('', client_pid)
+        def mock_process(pid):
+            if pid == client_sid:
+                raise psutil.NoSuchProcess(pid)
+            return mock.MagicMock()
+        with mock.patch('geopmdpy.pio.write_control'), \
+             mock.patch('geopmdpy.pio.save_control_dir'), \
+             mock.patch('os.getsid', return_value=client_sid), \
+             mock.patch('psutil.Process', side_effect=mock_process):
+            self._platform_service.write_control(client_pid, 'geopm', 0, 0, 1.0)
+        self.assertEqual(client_pid, self._get_write_lock())
+
+    def _mock_process_uids(self, pid_uid):
+        def mock_process(pid):
+            result = mock.MagicMock()
+            result.uids.return_value.effective = pid_uid[pid]
+            return result
+        return mock.patch('psutil.Process', side_effect=mock_process)
+
+    def _get_profiler_lock(self):
+        with WriteLock(self._RUN_PATH.name, 'PROFILER_LOCK') as lock:
+            return lock.try_lock()
+
+    def _mock_process_uid(self, uid):
+        mock_process = mock.MagicMock()
+        mock_process.uids.return_value.effective = uid
+        return mock.patch('psutil.Process', return_value=mock_process)
+
+    def test_get_profile_pids_user_scope(self):
+        client_pid = 1234
+        client_uid = 1000
+        profile_name = 'profile_test'
+        self._mock_active_sessions.get_profile_pids.return_value = {11, 12}
+        with mock.patch('geopmdpy.system_files.has_cap_sys_admin', return_value=False), \
+             mock.patch('psutil.pid_exists', return_value=True), \
+             self._mock_process_uid(client_uid):
+            result = self._platform_service.get_profile_pids(client_pid, profile_name)
+        self.assertEqual([11, 12], sorted(result))
+        self._mock_active_sessions.get_profile_pids.assert_called_once_with(profile_name, client_uid)
+        self.assertEqual(client_pid, self._get_profiler_lock())
+
+        self._mock_active_sessions.pop_profile_region_names.return_value = {'b', 'a'}
+        with mock.patch('geopmdpy.system_files.has_cap_sys_admin', return_value=False), \
+             self._mock_process_uid(client_uid):
+            result = self._platform_service.pop_profile_region_names(client_pid, profile_name)
+        self.assertEqual(['a', 'b'], result)
+        self._mock_active_sessions.pop_profile_region_names.assert_called_once_with(profile_name, client_uid)
+        self.assertIsNone(self._get_profiler_lock())
+
+    def test_get_profile_pids_admin(self):
+        client_pid = 1234
+        profile_name = 'profile_test'
+        self._mock_active_sessions.get_profile_pids.return_value = {11}
+        self._mock_active_sessions.pop_profile_region_names.return_value = None
+        with mock.patch('geopmdpy.system_files.has_cap_sys_admin', return_value=True), \
+             mock.patch('psutil.pid_exists', return_value=True):
+            self.assertEqual([11], self._platform_service.get_profile_pids(client_pid, profile_name))
+            self.assertEqual([], self._platform_service.pop_profile_region_names(client_pid, profile_name))
+        self._mock_active_sessions.get_profile_pids.assert_called_once_with(profile_name, None)
+        self._mock_active_sessions.pop_profile_region_names.assert_called_once_with(profile_name, None)
+
+    def test_profiler_lock_held(self):
+        client_pid = 1234
+        holder_pid = 4321
+        with WriteLock(self._RUN_PATH.name, 'PROFILER_LOCK') as lock:
+            lock.try_lock(holder_pid)
+        err_msg = f'already has an application profile controlling client with PID {holder_pid}'
+        with mock.patch('psutil.pid_exists', return_value=True), \
+             self.assertRaisesRegex(RuntimeError, err_msg):
+            self._platform_service.get_profile_pids(client_pid, 'profile_test')
+        self.assertEqual(holder_pid, self._get_profiler_lock())
+
+    def test_profiler_lock_stale(self):
+        client_pid = 1234
+        holder_pid = 4321
+        with WriteLock(self._RUN_PATH.name, 'PROFILER_LOCK') as lock:
+            lock.try_lock(holder_pid)
+        self._mock_active_sessions.get_profile_pids.return_value = None
+        with mock.patch('psutil.pid_exists', side_effect=lambda pid: pid != holder_pid), \
+             mock.patch('geopmdpy.system_files.has_cap_sys_admin', return_value=True), \
+             mock.patch('sys.stderr.write') as mock_stderr:
+            self.assertEqual([], self._platform_service.get_profile_pids(client_pid, 'profile_test'))
+        mock_stderr.assert_called_once_with(f'Warning: <geopm-service>: Releasing application profile lock held by PID {holder_pid}, which is no longer running\n')
+        self.assertEqual(client_pid, self._get_profiler_lock())
+
+    def test_check_client(self):
+        client_pid = 1234
+        with mock.patch('geopmdpy.service.PlatformService._close_session_completely') as mock_close_sess, \
+             mock.patch('psutil.pid_exists', return_value=True):
+            self._mock_active_sessions.get_clients.return_value = []
+            self.assertFalse(self._platform_service.check_client(client_pid))
+            self._mock_active_sessions.get_clients.return_value = [client_pid]
+            self.assertTrue(self._platform_service.check_client(client_pid))
+            mock_close_sess.assert_not_called()
+        with mock.patch('geopmdpy.service.PlatformService._close_session_completely') as mock_close_sess, \
+             mock.patch('psutil.pid_exists', return_value=False):
+            self.assertFalse(self._platform_service.check_client(client_pid))
+            mock_close_sess.assert_called_once_with(client_pid)
 
     def test_get_cache(self):
         topo = mock.MagicMock()
@@ -544,6 +873,17 @@ class TestPlatformService(unittest.TestCase):
             # Should not log info about closed sessions
             info_calls = [call for call in mock_stderr.call_args_list if 'Closed all sessions' in str(call)]
             self.assertFalse(info_calls)
+
+    def test_close_inactive_clients_error(self):
+        # A failure to close one session does not stop the others from closing
+        client_pids = [1234, 5678]
+        self._mock_active_sessions.get_clients.return_value = client_pids
+        with mock.patch.object(self._platform_service, '_is_client_active',
+                               side_effect=[RuntimeError('did not exit after SIGKILL'), False]) as mock_is_active, \
+             mock.patch('sys.stderr.write') as mock_stderr:
+            self._platform_service.close_inactive_clients()
+        self.assertEqual([mock.call(pid) for pid in client_pids], mock_is_active.call_args_list)
+        mock_stderr.assert_called_once_with('Warning: <geopm-service>: When closing session for client PID 1234: did not exit after SIGKILL\n')
 
 if __name__ == '__main__':
     unittest.main()

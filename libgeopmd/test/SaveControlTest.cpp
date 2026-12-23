@@ -6,6 +6,9 @@
 
 #include "geopm/SaveControl.hpp"
 
+#include <sys/stat.h>
+
+#include <cerrno>
 #include <iostream>
 
 #include "gtest/gtest.h"
@@ -128,6 +131,22 @@ TEST_F(SaveControlTest, bad_json)
     GEOPM_EXPECT_THROW_MESSAGE(SaveControlImp::settings(invalid_json),
                                GEOPM_ERROR_INVALID,
                                "unable to parse");
+
+    const std::vector<std::string> bad_type_json {
+        "[{\"domain_idx\": 0, \"domain_type\": 2, \"name\": 7, \"setting\": 1}]",
+        "[{\"domain_idx\": 0, \"domain_type\": \"2\", \"name\": \"TEST::FREQUENCY\", \"setting\": 1}]",
+        "[{\"domain_idx\": 0, \"domain_type\": 99, \"name\": \"TEST::FREQUENCY\", \"setting\": 1}]",
+        "[{\"domain_idx\": -1, \"domain_type\": 2, \"name\": \"TEST::FREQUENCY\", \"setting\": 1}]",
+        "[{\"domain_idx\": 1.5, \"domain_type\": 2, \"name\": \"TEST::FREQUENCY\", \"setting\": 1}]",
+        "[{\"domain_idx\": 1e10, \"domain_type\": 2, \"name\": \"TEST::FREQUENCY\", \"setting\": 1}]",
+        "[{\"domain_idx\": 0, \"domain_type\": 2, \"name\": \"TEST::FREQUENCY\", \"setting\": \"1\"}]",
+        "[{\"domain_idx\": 0, \"domain_type\": 2, \"name\": \"TEST::FREQUENCY\", \"setting\": 1e999}]",
+    };
+    for (const auto &json : bad_type_json) {
+        GEOPM_EXPECT_THROW_MESSAGE(SaveControlImp::settings(json),
+                                   GEOPM_ERROR_INVALID,
+                                   "Invalid settings object JSON, expected a string \"name\"");
+    }
 }
 
 TEST_F(SaveControlTest, make_from_struct)
@@ -181,10 +200,22 @@ TEST_F(SaveControlTest, make_from_io_group)
 
 TEST_F(SaveControlTest, write_file)
 {
+    // Replace an existing file that has broader permissions
+    geopm::write_file(m_tmp_path, "old contents");
+    ASSERT_EQ(0, chmod(m_tmp_path.c_str(), 0644));
     auto save_ctl = SaveControl::make_unique(m_settings);
-    save_ctl->write_json(m_tmp_path);
+    // The mode must not depend on the umask
+    const mode_t old_mask = umask(0477);
+    EXPECT_NO_THROW(save_ctl->write_json(m_tmp_path));
+    umask(old_mask);
     std::string actual_json_string = geopm::read_file(m_tmp_path);
     ASSERT_EQ(m_settings_json, actual_json_string);
+    struct stat stat_struct = {};
+    ASSERT_EQ(0, stat(m_tmp_path.c_str(), &stat_struct));
+    EXPECT_EQ(0600u, stat_struct.st_mode & 0777u);
+
+    GEOPM_EXPECT_THROW_MESSAGE(save_ctl->write_json("no/such/dir/save.json"),
+                               ENOENT, "unable to create a temporary file");
 }
 
 TEST_F(SaveControlTest, from_empty_settings)

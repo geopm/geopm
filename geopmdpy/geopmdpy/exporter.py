@@ -6,9 +6,11 @@
 import sys
 import os
 import re
+import stat
+import threading
 from time import sleep
 from argparse import ArgumentParser
-from . import pio, topo, stats, loop, session, system_files, __version_str__
+from . import pio, topo, stats, loop, session, __version_str__
 
 _STARTUP_SLEEP = 0.005
 
@@ -19,6 +21,8 @@ class PrometheusExporter:
     """
     def __init__(self, stats_collector):
         self._stats_collector = stats_collector
+        # Serializes the sampling loop with metric requests from the HTTP server threads
+        self._lock = threading.Lock()
         self._stats_collector.report_table()
         sleep(_STARTUP_SLEEP) # Take two samples to enable derivative signals
         self._metric_names, self._metric_data = self._stats_collector.report_table()
@@ -39,8 +43,9 @@ class PrometheusExporter:
         """
         _start_http_server(port, certfile, keyfile)
         for _ in loop.TimedLoop(period):
-            pio.read_batch()
-            self._stats_collector.update()
+            with self._lock:
+                pio.read_batch()
+                self._stats_collector.update()
 
     def _refresh(self):
         """Refresh all values in report cache
@@ -55,10 +60,11 @@ class PrometheusExporter:
         been sampled at least once.
 
         """
-        if self._num_fresh == 0:
-            self._refresh()
-        self._num_fresh -= 1
-        return self._metric_data[metric_idx]
+        with self._lock:
+            if self._num_fresh == 0:
+                self._refresh()
+            self._num_fresh -= 1
+            return self._metric_data[metric_idx]
 
 class PrometheusMetricExporter:
     """Prometheus exporter of GEOPM telemetry using the native Prometheus metric
@@ -179,6 +185,35 @@ def default_requests():
         raise RuntimeError('Failed to find any signals to report')
     return requests
 
+def _check_tls_file(path, is_key):
+    """Check that a TLS certificate or private key file may be used
+
+    Symbolic links are followed.  The file must be a regular file.  A
+    key file must be owned by the user running the exporter with no
+    group or other access (e.g. mode 0o600), or be owned by root with
+    at most group read access (e.g. mode 0o640).
+
+    Raises:
+        ValueError: The file may not be used.
+
+    """
+    try:
+        st = os.stat(path)
+    except OSError as ex:
+        raise ValueError(f'Unable to access file "{path}": {ex}') from ex
+    if not stat.S_ISREG(st.st_mode):
+        raise ValueError(f'File "{path}" is not a regular file')
+    if is_key:
+        if st.st_uid == 0:
+            denied_mode = 0o037
+        elif st.st_uid == os.geteuid():
+            denied_mode = 0o077
+        else:
+            raise ValueError(f'Key file "{path}" must be owned by the user running geopmexporter or by root')
+        mode = stat.S_IMODE(st.st_mode)
+        if mode & denied_mode:
+            raise ValueError(f'Key file "{path}" has permissions {oct(mode)} which allow access by other users')
+
 def run(period, port, config_path=None, summary='geopm', certfile=None, keyfile=None, use_insecure_http=False):
     """Run the GEOPM Prometheus exporter
 
@@ -189,10 +224,8 @@ def run(period, port, config_path=None, summary='geopm', certfile=None, keyfile=
     else:
         if certfile is None or keyfile is None:
             raise ValueError('The certfile and keyfile arguments are required unless insecure http is selected')
-        if not system_files.is_secure_path(certfile):
-            raise ValueError(f'File "{certfile}" is not secure')
-        if not system_files.is_secure_path(keyfile):
-            raise ValueError(f'File "{keyfile}" is not secure')
+        _check_tls_file(certfile, is_key=False)
+        _check_tls_file(keyfile, is_key=True)
     if config_path is None:
         requests = default_requests()
     elif config_path == '-':

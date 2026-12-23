@@ -8,7 +8,6 @@ exposed by geopmd."""
 
 import os
 import sys
-import signal
 import pwd
 import shutil
 import psutil
@@ -46,6 +45,7 @@ class PlatformService(object):
         self._SAVE_DIR = 'SAVE_FILES'
         self._PROFILER_LOCK_NAME = 'PROFILER_LOCK'
         self._WATCH_INTERVAL_SEC = 1
+        self._BATCH_STOP_TIMEOUT_SEC = 20
         self._active_sessions = system_files.ActiveSessions(self._RUN_PATH)
         self._access_lists = system_files.AccessLists(system_files.get_config_path())
         self._accessed_signals = set()
@@ -502,11 +502,13 @@ class PlatformService(object):
             GLib.source_remove(self._active_sessions.get_watch_id(client_pid))
             batch_pid = self._active_sessions.get_batch_server(client_pid)
             if batch_pid is not None:
-                ex = self._stop_batch_server(batch_pid)
-                if ex is not None:
-                    sys.stderr.write(f"Warning: <geopm-service> Failed to call pio.stop_batch_server({batch_pid}): {type(ex)} {ex}: sending SIGKILL\n")
-                    if psutil.pid_exists(batch_pid):
-                        os.kill(batch_pid, signal.SIGKILL)
+                try:
+                    self._terminate_batch_server(client_pid, batch_pid)
+                    self._active_sessions.remove_batch_server(client_pid)
+                except Exception:
+                    # Keep watching the client so that closing the session is retried
+                    self._active_sessions.set_watch_id(client_pid, self._watch_client(client_pid))
+                    raise
         try:
             client_pid = int(client_pid)
         except ValueError:
@@ -562,8 +564,9 @@ class PlatformService(object):
 
         A RuntimeError is raised if the client does not have
         permission to read or write any of configured signals or
-        controls or if the client_pid does not have an open session.
-        The server process will not be created if any error occurs.
+        controls, if the client_pid does not have an open session, or
+        if the batch server process exits before it is ready.  The
+        server process will not be created if any error occurs.
 
         Args:
             client_pid (int): Linux PID of the client thread
@@ -618,15 +621,23 @@ class PlatformService(object):
         subp = subprocess.Popen([geopmbatch_exe, str(client_pid)],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 universal_newlines=True, bufsize=0)
+        batch_key = ''
+        try:
+            for sr in signal_config:
+                subp.stdin.write(f'read {sr[2]} {sr[0]} {sr[1]}\n')
+            for cr in control_config:
+                subp.stdin.write(f'write {cr[2]} {cr[0]} {cr[1]}\n')
+            subp.stdin.write('\n')
+            subp.stdin.flush()
+            batch_key = subp.stdout.readline().strip()
+        except BrokenPipeError:
+            pass
+        if batch_key == '':
+            # The batch server exited before reporting its key: reap it
+            subp.communicate()
+            raise RuntimeError(f'Batch server for client PID {client_pid} exited during start up with exit code: {subp.returncode}')
         batch_pid = subp.pid
         self._batch_subp[batch_pid] = subp
-        for sr in signal_config:
-            subp.stdin.write(f'read {sr[2]} {sr[0]} {sr[1]}\n')
-        for cr in control_config:
-            subp.stdin.write(f'write {cr[2]} {cr[0]} {cr[1]}\n')
-        subp.stdin.write('\n')
-        subp.stdin.flush()
-        batch_key = subp.stdout.readline().strip()
         self._active_sessions.set_batch_server(client_pid, batch_pid)
         for (_, _, sn) in signal_config:
             self._accessed_signals.add(sn)
@@ -660,29 +671,48 @@ class PlatformService(object):
         if not self._check_client_active(client_pid, 'StopBatch'):
             return
         actual_server_pid = self._active_sessions.get_batch_server(client_pid)
-        if server_pid != actual_server_pid:
-            sys.stderr.write(f'Warning: <geopm-service>: Client PID: {client_pid} requested to stop batch server PID: {server_pid}, actual batch server PID: {actual_server_pid}\n')
-        else:
-            ex = self._stop_batch_server(server_pid)
-            if ex is not None:
-                sys.stderr.write(f'Warning: <geopm-service>: Client PID: {client_pid} requested to stop batch server PID: {server_pid}: {ex}\n')
+        if actual_server_pid is None or server_pid != actual_server_pid:
+            raise RuntimeError(f'Client PID {client_pid} requested to stop batch server PID {server_pid}, but the batch server PID for the session is {actual_server_pid}')
+        self._terminate_batch_server(client_pid, server_pid)
         self._active_sessions.remove_batch_server(client_pid)
 
-    def _stop_batch_server(self, server_pid):
-        result = None
+    def _terminate_batch_server(self, client_pid, batch_pid):
+        subp = self._batch_subp.get(batch_pid)
+        if subp is None:
+            self._terminate_recovered_batch_server(client_pid, batch_pid)
+            return
         try:
-            self._pio.stop_batch_server(server_pid)
-        except RuntimeError as ex:
-            result = ex
+            self._pio.stop_batch_server(batch_pid)
+            subp.communicate(timeout=self._BATCH_STOP_TIMEOUT_SEC)
+        except (RuntimeError, subprocess.TimeoutExpired) as ex:
+            sys.stderr.write(f"Warning: <geopm-service> Failed to stop batch server {batch_pid}: {type(ex)} {ex}: sending SIGKILL\n")
+            subp.kill()
+            try:
+                subp.communicate(timeout=self._BATCH_STOP_TIMEOUT_SEC)
+            except subprocess.TimeoutExpired as kill_ex:
+                raise RuntimeError(f'Batch server {batch_pid} did not exit after SIGKILL') from kill_ex
+        self._batch_subp.pop(batch_pid, None)
+        if subp.returncode != 0:
+            sys.stderr.write(f'Warning: <geopm-service>: Batch server returned non-zero exit code: "{subp.returncode}".\n')
+
+    def _terminate_recovered_batch_server(self, client_pid, batch_pid):
+        # Started before the service restarted, so it is not a child process
         try:
-            subp = self._batch_subp.pop(server_pid)
-        except KeyError as ex:
-            result = ex
-        else:
-            _, stderr_data = subp.communicate()
-            if subp.returncode != 0:
-                sys.stderr.write(f'Warning: <geopm-service>: Batch server returned non-zero exit code: "{subp.returncode}" stderr: "{stderr_data}".\n')
-        return result
+            proc = psutil.Process(batch_pid)
+            cmdline = proc.cmdline()
+            if cmdline[1:] != [str(client_pid)] or os.path.basename(cmdline[0]) != 'geopmbatch':
+                return  # The PID was reused
+            try:
+                self._pio.stop_batch_server(batch_pid)
+                proc.wait(self._BATCH_STOP_TIMEOUT_SEC)
+            except (RuntimeError, psutil.TimeoutExpired) as ex:
+                sys.stderr.write(f"Warning: <geopm-service> Failed to stop batch server {batch_pid}: {type(ex)} {ex}: sending SIGKILL\n")
+                proc.kill()
+                proc.wait(self._BATCH_STOP_TIMEOUT_SEC)
+        except psutil.NoSuchProcess:
+            pass
+        except psutil.TimeoutExpired as ex:
+            raise RuntimeError(f'Batch server {batch_pid} did not exit after SIGKILL') from ex
 
     def read_signal(self, client_pid, signal_name, domain, domain_idx):
         """Read a signal from a particular domain.
@@ -774,17 +804,21 @@ class PlatformService(object):
 
         For the session associated to the given process, restore the state
         of all controls, which is recorded at the beginning of the session.
+        The session must already be in write mode.
 
         Raises:
             RuntimeError: If client_pid does not have an open session or
-                          if a different client currently has an open
-                          session in write mode
+                          if the session is not in write mode
         """
         if not self._check_client_active(client_pid, 'PlatformRestoreControl'):
             return
-        self._write_mode(client_pid)
-        save_dir = os.path.join(self._RUN_PATH, self._SAVE_DIR)
-        self._pio.restore_control_dir(save_dir)
+        write_pid = self._get_write_pid(client_pid)
+        with system_files.WriteLock(self._RUN_PATH) as lock:
+            lock_pid = lock.try_lock()
+            if lock_pid not in (client_pid, write_pid):
+                raise RuntimeError(f'The PID {client_pid} requested to restore controls, but it does not have a write mode session')
+            save_dir = os.path.join(self._RUN_PATH, self._SAVE_DIR)
+            self._pio.restore_control_dir(save_dir)
 
     def start_profile(self, user, client_pid, profile_name):
         """Begin profiling a user PID
@@ -827,7 +861,8 @@ class PlatformService(object):
         """Get PIDs associated with an application
 
         Called by a profiling thread to find all PIDs associated with
-        a named application.
+        a named application.  Only PIDs owned by the same user as the
+        caller are returned unless the caller has CAP_SYS_ADMIN.
 
         Args:
             profile_name (str): Name of application that PID supports
@@ -839,7 +874,8 @@ class PlatformService(object):
         """
         self._profiler_mode(client_pid)
         result = []
-        pids = self._active_sessions.get_profile_pids(profile_name)
+        pids = self._active_sessions.get_profile_pids(profile_name,
+                                                      self._get_profile_uid(client_pid))
         if pids is not None:
             result = [pid for pid in pids if psutil.pid_exists(pid)]
         return result
@@ -848,7 +884,9 @@ class PlatformService(object):
         """Get region names associated with an application
 
         Called by a profiling thread to find all region names
-        associated with a named application.
+        associated with a named application.  Only region names
+        reported by the same user as the caller are returned unless
+        the caller has CAP_SYS_ADMIN.
 
         Args:
             profile_name (str): Name of application that PID supports
@@ -865,30 +903,48 @@ class PlatformService(object):
             if profiler_pid != client_pid:
                 raise RuntimeError(f'The PID {client_pid} requested profile region names, but the profiling PID is {profiler_pid}')
             lock.unlock(client_pid)
-        region_names = self._active_sessions.pop_profile_region_names(profile_name)
+        region_names = self._active_sessions.pop_profile_region_names(profile_name,
+                                                                      self._get_profile_uid(client_pid))
         if region_names is not None:
             result = list(region_names)
             result.sort()
         return result
 
+    def _get_profile_uid(self, client_pid):
+        # None grants access to the profiles of all users
+        if system_files.has_cap_sys_admin(client_pid):
+            return None
+        return psutil.Process(client_pid).uids().effective
+
     def _profiler_mode(self, client_pid):
         with system_files.WriteLock(self._RUN_PATH, self._PROFILER_LOCK_NAME) as lock:
             lock_pid = lock.try_lock()
+            if lock_pid is not None and lock_pid != client_pid and not psutil.pid_exists(lock_pid):
+                sys.stderr.write(f'Warning: <geopm-service>: Releasing application profile lock held by PID {lock_pid}, which is no longer running\n')
+                lock.unlock(lock_pid)
+                lock_pid = None
             if lock_pid is None:
                 lock.try_lock(client_pid)
             elif lock_pid != client_pid:
                 raise RuntimeError(f'The PID {client_pid} requested control of application profile, but the geopm service already has an application profile controlling client with PID {lock_pid}.  To start a new controller kill {lock_pid} and retry.')
 
-    def _write_mode(self, client_pid):
-        write_pid = client_pid
-        do_open_session = False
-        # If the session leader is an active process then tie the write lock
-        # to the session leader, otherwise the write lock is associated with
-        # the requesting process.
+    def _get_write_pid(self, client_pid):
+        # If the session leader is an active process owned by the same user
+        # then tie the write lock to the session leader, otherwise the write
+        # lock is associated with the requesting process.
         client_sid = os.getsid(client_pid)
-        if client_sid != client_pid and psutil.pid_exists(client_sid):
-            write_pid = client_sid
-            do_open_session = True
+        if client_sid != client_pid:
+            try:
+                if (psutil.Process(client_sid).uids().effective ==
+                        psutil.Process(client_pid).uids().effective):
+                    return client_sid
+            except psutil.NoSuchProcess:
+                pass
+        return client_pid
+
+    def _write_mode(self, client_pid):
+        write_pid = self._get_write_pid(client_pid)
+        do_open_session = write_pid != client_pid
         with system_files.WriteLock(self._RUN_PATH) as lock:
             lock_pid = lock.try_lock()
             if lock_pid is None:
@@ -928,8 +984,10 @@ class PlatformService(object):
         or ends without closing all sessions.
 
         """
-        if (client_pid in self._active_sessions.get_clients() and
-            not psutil.pid_exists(client_pid)):
+        if client_pid not in self._active_sessions.get_clients():
+            # Stop watching a PID without a session
+            return False
+        if not psutil.pid_exists(client_pid):
             self._close_session_completely(client_pid)
             return False
         return True
@@ -937,7 +995,10 @@ class PlatformService(object):
     def close_inactive_clients(self):
         """Close all sessions with inactive clients."""
         for pid in self._active_sessions.get_clients():
-            self._is_client_active(pid)
+            try:
+                self._is_client_active(pid)
+            except Exception as ex:
+                sys.stderr.write(f'Warning: <geopm-service>: When closing session for client PID {pid}: {ex}\n')
 
     def watch_interval(self):
         """Return the PID polling interval, in seconds."""
@@ -1093,12 +1154,10 @@ class GEOPMService(object):
     def PlatformStopProfile(self, region_names, **call_info):
         return self._platform.stop_profile(self._get_pid(**call_info), region_names)
 
-    # TODO: This method should check credentials
     @accepts_additional_arguments
     def PlatformGetProfilePids(self, profile_name, **call_info):
         return self._platform.get_profile_pids(self._get_pid(**call_info), profile_name)
 
-    # TODO: This method should check credentials
     @accepts_additional_arguments
     def PlatformPopProfileRegionNames(self, profile_name, **call_info):
         return self._platform.pop_profile_region_names(self._get_pid(**call_info), profile_name)

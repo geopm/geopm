@@ -28,6 +28,8 @@ class TestTopo(unittest.TestCase):
         for pkg_idx in range(num_pkg):
             self.assertEqual(pkg_cpu_map[pkg_idx], topo.domain_nested('cpu', 'package', pkg_idx))
             self.assertEqual(pkg_cpu_map[pkg_idx], topo.domain_nested(topo.DOMAIN_CPU, topo.DOMAIN_PACKAGE, pkg_idx))
+        with self.assertRaisesRegex(RuntimeError, 'geopm_topo_domain_nested\\(\\) failed'):
+            topo.domain_nested('cpu', 'package', num_pkg)
 
     def test_domain_name_type(self):
         self.assertEqual('cpu', topo.domain_name(topo.DOMAIN_CPU))

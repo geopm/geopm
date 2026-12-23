@@ -7,7 +7,9 @@ import os
 import sys
 import pwd
 import grpc
+import signal
 import subprocess # nosec
+import threading
 from concurrent import futures
 from sdnotify import SystemdNotifier
 from time import sleep
@@ -138,8 +140,7 @@ class GEOPMServiceProxy(geopm_service_pb2_grpc.GEOPMServiceServicer):
         result = geopm_service_pb2.PidList()
         client_id = self._get_client_id(request.session_key, context)
         profile_name = request.profile_name
-        pids = self._platform_service.get_profile_pids(
-            self._get_user(client_id), profile_name)
+        pids = self._platform_service.get_profile_pids(client_id, profile_name)
         for pid in pids:
             result.pids.append(pid)
         return result
@@ -149,8 +150,7 @@ class GEOPMServiceProxy(geopm_service_pb2_grpc.GEOPMServiceServicer):
         profile_name = request.profile_name
         client_id = self._get_client_id(request.session_key, context)
         result = geopm_service_pb2.NameList()
-        names = self._platform_service.pop_profile_region_names(
-            self._get_user(client_id), profile_name)
+        names = self._platform_service.pop_profile_region_names(client_id, profile_name)
         for name in names:
             result.names.append(name)
         return result
@@ -196,6 +196,9 @@ class GEOPMServiceProxy(geopm_service_pb2_grpc.GEOPMServiceServicer):
     def close_inactive_clients(self):
         self._platform_service.close_inactive_clients()
 
+    def close_all_sessions(self):
+        self._platform_service.close_all_sessions()
+
     def watch_interval(self):
         return self._platform_service.watch_interval()
 
@@ -221,11 +224,20 @@ def run():
     os.umask(original_umask)
     server.start()
 
+    stop_event = threading.Event()
+    signal.signal(signal.SIGTERM, lambda signum, frame: stop_event.set())
     proxy_exe = system_files.resolve_executable('geopmd-proxy')
     with subprocess.Popen([proxy_exe]) as proxy:
-        while not os.path.exists(grpc_public_socket_path):
+        while (not stop_event.is_set() and
+               not os.path.exists(grpc_public_socket_path)):
             sleep(0.001)
-        SystemdNotifier().notify('READY=1')
-        while server.wait_for_termination(geopm_proxy.watch_interval()):
+        if not stop_event.is_set():
+            SystemdNotifier().notify('READY=1')
+        while (not stop_event.is_set() and
+               server.wait_for_termination(geopm_proxy.watch_interval())):
             geopm_proxy.close_inactive_clients()
         proxy.terminate()
+    if stop_event.is_set():
+        # Wait for RPC handlers to exit, then close sessions to restore controls
+        server.stop(None).wait()
+        geopm_proxy.close_all_sessions()

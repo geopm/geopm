@@ -13,6 +13,10 @@
 #include <string>
 #include <memory>
 
+#include <stdlib.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include "gtest/gtest.h"
 #include "gmock/gmock.h"
 
@@ -20,6 +24,8 @@
 #include "geopm/IOGroup.hpp"
 #include "geopm/PlatformTopo.hpp"
 #include "geopm/Helper.hpp"
+#include "geopm_plugin.hpp"
+#include "geopm_version.h"
 #include "geopm_test.hpp"
 
 using geopm::PluginFactory;
@@ -140,4 +146,33 @@ TEST_F(IOGroupTest, string_to_behavior)
 
     GEOPM_EXPECT_THROW_MESSAGE(IOGroup::string_to_behavior("invalid"),
                                GEOPM_ERROR_INVALID, "invalid behavior string");
+}
+
+TEST(PluginLoadTest, skips_invalid_entries)
+{
+    // Use a prefix that matches no real plugin
+    const std::string prefix = "libgeopmtestplugin_";
+    const std::string plugin_dir = "PluginLoadTest-" + std::to_string(getpid());
+    ASSERT_EQ(0, mkdir(plugin_dir.c_str(), S_IRWXU));
+    const std::vector<int> so_version = geopm::shared_object_version();
+    const std::string link_path = plugin_dir + "/" + prefix + "link.so." +
+                                  std::to_string(so_version[0]) + "." +
+                                  std::to_string(so_version[1]) + ".0";
+    ASSERT_EQ(0, symlink("/dev/null", link_path.c_str()));
+    const char *orig_env = getenv("GEOPM_PLUGIN_PATH");
+    const std::string orig_plugin_path = orig_env != nullptr ? orig_env : "";
+    // A symbolic link, an empty path segment, and a missing directory
+    const std::string plugin_path = plugin_dir + "::" + plugin_dir + "-missing";
+    ASSERT_EQ(0, setenv("GEOPM_PLUGIN_PATH", plugin_path.c_str(), 1));
+
+    EXPECT_NO_THROW(geopm::plugin_load(prefix));
+
+    if (orig_env != nullptr) {
+        (void)setenv("GEOPM_PLUGIN_PATH", orig_plugin_path.c_str(), 1);
+    }
+    else {
+        (void)unsetenv("GEOPM_PLUGIN_PATH");
+    }
+    (void)unlink(link_path.c_str());
+    (void)rmdir(plugin_dir.c_str());
 }

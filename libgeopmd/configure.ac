@@ -439,7 +439,7 @@ if test "x$enable_systemd" = "x1" ; then
 fi
 
 if test "x$enable_libcap" = "x1" ; then
-    AC_CHECK_LIB([cap], [cap_get_bound], [], [
+    AC_CHECK_LIB([cap], [cap_get_pid], [], [
         echo "missing libcap, to disable configure with --disable-libcap"
         exit -1])
     AC_CHECK_HEADER([sys/capability.h], [], [

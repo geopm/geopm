@@ -7,7 +7,9 @@
 
 #include <climits>
 #include <cmath>
+#include <cstdint>
 #include <fcntl.h>
+#include <fstream>
 #include <string>
 #include <vector>
 #include <unistd.h>
@@ -105,6 +107,30 @@ TEST(HelperTest, has_cap_sys_admin)
     }
 }
 
+TEST(HelperTest, has_cap_sys_admin_effective)
+{
+    // Compare with the effective capability set reported by the kernel
+    std::ifstream status_file("/proc/self/status");
+    std::string line;
+    uint64_t cap_eff = 0;
+    bool is_found = false;
+    while (std::getline(status_file, line)) {
+        if (geopm::string_begins_with(line, "CapEff:")) {
+            cap_eff = std::stoull(line.substr(7), nullptr, 16);
+            is_found = true;
+        }
+    }
+    ASSERT_TRUE(is_found);
+    const uint64_t cap_sys_admin_bit = 1ULL << 21;
+    const bool expected = (cap_eff & cap_sys_admin_bit) != 0;
+    EXPECT_EQ(expected, geopm::has_cap_sys_admin());
+    EXPECT_EQ(expected, geopm::has_cap_sys_admin(getpid()));
+    GEOPM_EXPECT_THROW_MESSAGE(geopm::has_cap_sys_admin(0),
+                               GEOPM_ERROR_INVALID, "invalid pid");
+    GEOPM_EXPECT_THROW_MESSAGE(geopm::has_cap_sys_admin(-1),
+                               GEOPM_ERROR_INVALID, "invalid pid");
+}
+
 TEST(HelperTest, read_symlink_target)
 {
     static const std::string SYMLINK_PATH = "/tmp/HelperTest_read_symlink_target_" +
@@ -187,4 +213,14 @@ TEST(HelperTest, hostname)
     const std::string actual = geopm::hostname();
     EXPECT_FALSE(actual.empty());
     EXPECT_EQ(std::string(expected), actual);
+}
+
+TEST(HelperTest, write_file_error)
+{
+    // Writes to /dev/full fail with ENOSPC when the stream is flushed
+    if (access("/dev/full", W_OK) != 0) {
+        GTEST_SKIP() << "/dev/full is not writable";
+    }
+    GEOPM_EXPECT_THROW_MESSAGE(geopm::write_file("/dev/full", "contents"),
+                               ENOSPC, "could not be written");
 }

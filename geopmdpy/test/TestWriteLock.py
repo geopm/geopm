@@ -111,6 +111,31 @@ class TestWriteLock(unittest.TestCase):
             mock_stderr.assert_has_calls([mock.call(f'Warning: <geopm-service> {lock_path} was discovered with invalid permissions, it will be renamed to {lock_path}-uuid-INVALID\n'),
                                           mock.call(f'Warning: <geopm-service> the wrong permissions were 0o100644\n')])
 
+    def test_enter_failure(self):
+        """A failure while entering the context releases the lock
+
+        Test that an OS error raised while opening or locking the file does
+        not prevent later use of WriteLock in the same process, and that an
+        opened file is closed.
+
+        """
+        with mock.patch('builtins.open', side_effect=OSError(24, 'Too many open files')):
+            with self.assertRaisesRegex(OSError, 'Too many open files'):
+                with WriteLock(self._sess_path):
+                    self.fail('Entered WriteLock context after open() failed')
+        mock_fid = mock.MagicMock()
+        mock_fid.fileno.return_value = -1
+        with mock.patch('builtins.open', return_value=mock_fid), \
+             mock.patch('geopmdpy.system_files.is_secure_file', return_value=True), \
+             mock.patch('fcntl.lockf', side_effect=OSError(37, 'No locks available')):
+            with self.assertRaisesRegex(OSError, 'No locks available'):
+                with WriteLock(self._sess_path):
+                    self.fail('Entered WriteLock context after lockf() failed')
+        mock_fid.close.assert_called_once_with()
+        with WriteLock(self._sess_path) as write_lock:
+            self.assertIsNone(write_lock.try_lock())
+            self.assertEqual(self._orig_pid, write_lock.try_lock(self._orig_pid))
+
 
 if __name__ == '__main__':
     unittest.main()

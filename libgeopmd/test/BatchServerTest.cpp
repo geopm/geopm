@@ -18,6 +18,7 @@
 #include "MockPlatformIO.hpp"
 #include "MockBatchStatus.hpp"
 #include "MockPOSIXSignal.hpp"
+#include "geopm_test.hpp"
 
 using namespace geopm;
 using namespace testing;
@@ -108,12 +109,29 @@ TEST_F(BatchServerTest, write_message)
 
 TEST_F(BatchServerTest, run_batch)
 {
-    EXPECT_CALL(*m_pio, push_signal(_, _, _)).Times(1);
-    EXPECT_CALL(*m_pio, push_control(_, _, _)).Times(1);
+    // Requests are pushed by push_requests() before run_batch() is called
+    EXPECT_CALL(*m_pio, push_signal(_, _, _)).Times(0);
+    EXPECT_CALL(*m_pio, push_control(_, _, _)).Times(0);
     EXPECT_CALL(*m_batch_status, receive_message())
         .WillOnce(Return(BatchStatus::M_MESSAGE_TERMINATE));
 
     m_batch_server->run_batch();
+}
+
+TEST_F(BatchServerTest, run_batch_quit_message_fails)
+{
+    check_push_requests();
+    EXPECT_CALL(*m_batch_status, receive_message())
+        .WillOnce(Return(BatchStatus::M_MESSAGE_READ));
+    EXPECT_CALL(*m_pio, read_batch())
+        .WillOnce(Throw(geopm::Exception("injected read failure", GEOPM_ERROR_RUNTIME,
+                                         __FILE__, __LINE__)));
+    EXPECT_CALL(*m_batch_status, send_message(BatchStatus::M_MESSAGE_QUIT))
+        .WillOnce(Throw(geopm::Exception("injected write failure", EPIPE,
+                                         __FILE__, __LINE__)));
+    // The original error is reported, not the failure to send quit
+    GEOPM_EXPECT_THROW_MESSAGE(m_batch_server->run_batch(), GEOPM_ERROR_RUNTIME,
+                               "injected read failure");
 }
 
 TEST_F(BatchServerTest, event_loop)
@@ -195,4 +213,22 @@ TEST_F(BatchServerTest, main_rejects_oversized_request_name)
 
     std::istringstream write_input("write " + long_name + " 0 0\n");
     EXPECT_THROW(BatchServer::main(m_client_pid, write_input), geopm::Exception);
+}
+
+TEST_F(BatchServerTest, main_rejects_trailing_characters)
+{
+    std::istringstream domain_type_input("read signal_name 0x1 0\n");
+    EXPECT_THROW(BatchServer::main(m_client_pid, domain_type_input), geopm::Exception);
+
+    std::istringstream domain_idx_input("write control_name 0 1abc\n");
+    EXPECT_THROW(BatchServer::main(m_client_pid, domain_idx_input), geopm::Exception);
+}
+
+TEST_F(BatchServerTest, main_rejects_invalid_pid)
+{
+    for (std::string pid : {"12abc", "0", "-1", "99999999999"}) {
+        std::string program = "geopmbatch";
+        char *argv[] = {&program[0], &pid[0], nullptr};
+        EXPECT_EQ(-1, BatchServer::main(2, argv)) << "pid: " << pid;
+    }
 }

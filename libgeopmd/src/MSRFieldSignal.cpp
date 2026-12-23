@@ -23,32 +23,23 @@ namespace geopm
                                    int function,
                                    double scalar)
         : m_raw_msr(std::move(raw_msr))
+        , m_mask(MSR::field_mask(begin_bit, end_bit))
         , m_shift(begin_bit)
         , m_num_bit(end_bit - begin_bit + 1)
-        , m_mask(((1ULL << m_num_bit) - 1) << begin_bit)
         , m_function(function)
         , m_scalar(scalar)
         , m_is_batch_ready(false)
         , m_rollover_gen(std::make_shared<RolloverGenerator>())
     {
-        if (m_num_bit < 64) {
-            m_rollover_gen->set_factor(static_cast<double>(1ULL << m_num_bit));
+        if (m_raw_msr == nullptr) {
+            throw Exception("MSRFieldSignal: Signal pointer for raw_msr cannot be null",
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        else {
-            m_rollover_gen->set_factor(pow(2, m_num_bit));
+        if (m_function < 0 || m_function >= MSR::M_NUM_FUNCTION) {
+            throw Exception("MSRFieldSignal: invalid encoding function",
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        /// @todo: some of these are not logic errors if MSR data
-        /// comes from user input files or if this interface is
-        /// public. Alternatively, checks for these at the json
-        /// parsing step would make these correctly logic errors.
-        GEOPM_DEBUG_ASSERT(m_raw_msr != nullptr,
-                           "Signal pointer for raw_msr cannot be null");
-        GEOPM_DEBUG_ASSERT(m_num_bit < 64, "64-bit fields are not supported");
-        GEOPM_DEBUG_ASSERT(begin_bit <= end_bit,
-                           "begin bit must be <= end bit");
-        GEOPM_DEBUG_ASSERT(m_function >= 0 && 
-                           m_function < MSR::M_NUM_FUNCTION,
-                           "invalid encoding function");
+        m_rollover_gen->set_factor(static_cast<double>(1ULL << m_num_bit));
     }
 
     void MSRFieldSignal::setup_batch(void)
@@ -69,7 +60,7 @@ namespace geopm
         switch (m_function) {
             case MSR::M_FUNCTION_LOG_HALF:
                 // F = S * 2.0 ^ -X
-                result = 1.0 / (1ULL << subfield);
+                result = std::exp2(-static_cast<double>(subfield));
                 break;
             case MSR::M_FUNCTION_7_BIT_FLOAT:
                 // F = S * 2 ^ Y * (1.0 + Z / 4.0)

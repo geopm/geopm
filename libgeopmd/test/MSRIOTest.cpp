@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
+#include <cerrno>
 #include <cstring>
 #include <fcntl.h>
 #include <iterator>
@@ -912,4 +913,103 @@ TEST_F(MSRIOTest, write_batch)
     m_msrio->write_batch(sec_batch_ctx);
     EXPECT_EQ(end_words0, written_words0);
     EXPECT_EQ(end_words1, written_words1);
+}
+
+TEST_F(MSRIOTest, write_batch_error_returns_to_read)
+{
+    uint64_t write_value = 0;
+    memcpy(&write_value, "HARD\0\0\0\0", 8);
+    const int idx = m_msrio->add_write(0, 0xd28);
+    m_msrio->adjust(idx, write_value, 0x00000000FFFFFFFF);
+
+    std::string written;
+    auto read_bytes = [](std::shared_ptr<int> ret, int, void *buf, unsigned nbytes, off_t) {
+        std::string("software").copy((char *)buf, nbytes);
+        *ret = nbytes;
+    };
+    auto fail_write = [](std::shared_ptr<int> ret, int, const void *, unsigned, off_t) {
+        *ret = -EIO;
+    };
+    auto write_bytes = [&written](std::shared_ptr<int> ret, int, const void *buf, unsigned nbytes, off_t) {
+        written = std::string((const char *)buf, nbytes);
+        *ret = nbytes;
+    };
+    EXPECT_CALL(*m_batch_io, submit()).Times(4);
+    EXPECT_CALL(*m_batch_io, prep_read(_, _, _, _, _))
+        .Times(2)
+        .WillRepeatedly(read_bytes);
+    EXPECT_CALL(*m_batch_io, prep_write(_, _, _, _, _))
+        .WillOnce(fail_write)
+        .WillOnce(write_bytes);
+    GEOPM_EXPECT_THROW_MESSAGE(m_msrio->write_batch(), GEOPM_ERROR_MSR_WRITE,
+                               "failed at offset 0xd28");
+    // The next batch reads the MSR again and does not repeat the failed write
+    m_msrio->write_batch();
+    EXPECT_EQ("software", written);
+}
+
+TEST_F(MSRIOTest, batch_errors)
+{
+    GEOPM_EXPECT_THROW_MESSAGE(m_msrio->add_read(-1, 0x10), GEOPM_ERROR_INVALID,
+                               "cpu_idx=-1 out of range");
+    GEOPM_EXPECT_THROW_MESSAGE(m_msrio->add_read(m_num_cpu, 0x10), GEOPM_ERROR_INVALID,
+                               "out of range");
+    GEOPM_EXPECT_THROW_MESSAGE(m_msrio->add_write(m_num_cpu, 0x10), GEOPM_ERROR_INVALID,
+                               "out of range");
+    GEOPM_EXPECT_THROW_MESSAGE(m_msrio->add_read(0, 0x100000010ULL), GEOPM_ERROR_INVALID,
+                               "does not fit in 32 bits");
+    GEOPM_EXPECT_THROW_MESSAGE(m_msrio->add_write(0, 0x100000010ULL), GEOPM_ERROR_INVALID,
+                               "does not fit in 32 bits");
+    GEOPM_EXPECT_THROW_MESSAGE(m_msrio->read_msr(m_num_cpu, 0), GEOPM_ERROR_INVALID,
+                               "out of range");
+
+    auto read_bytes = [](std::shared_ptr<int> ret, int, void *, unsigned nbytes, off_t) {
+        *ret = nbytes;
+    };
+    auto write_bytes = [](std::shared_ptr<int> ret, int, const void *, unsigned nbytes, off_t) {
+        *ret = nbytes;
+    };
+    EXPECT_CALL(*m_batch_io, prep_read(_, _, _, _, _)).WillRepeatedly(read_bytes);
+    EXPECT_CALL(*m_batch_io, prep_write(_, _, _, _, _)).WillRepeatedly(write_bytes);
+    EXPECT_CALL(*m_batch_io, submit()).Times(3);
+
+    // write_batch() does not make sample() valid
+    m_msrio->add_write(0, 0x10);
+    m_msrio->write_batch();
+    GEOPM_EXPECT_THROW_MESSAGE(m_msrio->sample(0), GEOPM_ERROR_INVALID,
+                               "cannot call sample() before read_batch()");
+
+    const int read_idx = m_msrio->add_read(0, 0x10);
+    m_msrio->read_batch();
+    EXPECT_NO_THROW(m_msrio->sample(read_idx));
+    GEOPM_EXPECT_THROW_MESSAGE(m_msrio->sample(read_idx + 1), GEOPM_ERROR_INVALID,
+                               "batch_idx out of range");
+    GEOPM_EXPECT_THROW_MESSAGE(m_msrio->sample(-1), GEOPM_ERROR_INVALID,
+                               "batch_idx out of range");
+}
+
+TEST_F(MSRIOTest, read_batch_contexts_of_different_size)
+{
+    for (int cpu_idx = 0; cpu_idx != m_num_cpu; ++cpu_idx) {
+        EXPECT_CALL(*m_path, msr_path(cpu_idx))
+            .WillOnce(Return(m_files->test_dev_path()[cpu_idx]));
+    }
+    // MSRIOImp creates its own batch IO objects
+    auto msrio = geopm::make_unique<MSRIOImp>(m_num_cpu, m_path, nullptr, nullptr);
+    const int small_idx = msrio->add_read(0, 0x0);
+    const int large_ctx = msrio->create_batch_context();
+    std::vector<int> large_idx;
+    for (int cpu_idx = 0; cpu_idx < m_num_cpu; ++cpu_idx) {
+        large_idx.push_back(msrio->add_read(cpu_idx, 1600, large_ctx));
+    }
+    msrio->read_batch();
+    msrio->read_batch(large_ctx);
+
+    uint64_t expected = 0;
+    memcpy(&expected, "absolute", 8);
+    EXPECT_EQ(expected, msrio->sample(small_idx));
+    memcpy(&expected, "fraction", 8);
+    for (int idx : large_idx) {
+        EXPECT_EQ(expected, msrio->sample(idx, large_ctx));
+    }
 }

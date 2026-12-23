@@ -22,7 +22,9 @@ try:
 except Exception as ex:
     pass
 
+import os
 import sys
+import stat
 import tempfile
 
 _MOCK_SIGNAL_NAMES = [
@@ -109,6 +111,30 @@ class TestPrometheusExporter(TestCase):
         prom_exp._get_metric(1)
         self._mock_collector.report_table.assert_has_calls(2 * [mock.call()])
         self._mock_collector.reset.assert_has_calls([mock.call()])
+
+    def test_collector_lock(self):
+        """The sampling loop and metric requests use the collector under one lock
+
+        """
+        num_calls = 3
+        with mock.patch('geopmdpy.exporter._create_prom_metric', return_value=mock.create_autospec(Gauge)):
+            prom_exp = PrometheusExporter(self._mock_collector)
+        lock_states = []
+        def record_lock_state(*args):
+            lock_states.append(prom_exp._lock.locked())
+            return mock.DEFAULT
+        self._mock_collector.update.side_effect = record_lock_state
+        self._mock_collector.report_table.side_effect = record_lock_state
+        self._mock_collector.reset.side_effect = record_lock_state
+        with mock.patch('geopmdpy.loop.TimedLoop', return_value=range(num_calls)), \
+             mock.patch('geopmdpy.exporter._start_http_server'), \
+             mock.patch('geopmdpy.pio.read_batch', side_effect=record_lock_state):
+            prom_exp.run(0.1, 8000, None, None)
+        for metric_idx in [0, 1, 0]:
+            prom_exp._get_metric(metric_idx)
+        self.assertEqual(2 * num_calls + 2, len(lock_states))
+        self.assertTrue(all(lock_states))
+        self.assertFalse(prom_exp._lock.locked())
 
     def test_default_requests(self):
         expected = [('CPU_CORE_TEMPERATURE', 0, 0),
@@ -267,6 +293,80 @@ class TestExporterCli(TestCase):
                  mock.patch('geopmdpy.exporter.PrometheusMetricExporter', return_value=mock_exporter):
                 exporter.main()
                 mock_exporter.run.assert_called_with(0.1, 8000, certfile.name, keyfile.name)
+
+@skipUnless(_prometheus_enabled, "prometheus_client not installed")
+class TestTLSFileCheck(TestCase):
+    def setUp(self):
+        self._tmp_dir = tempfile.TemporaryDirectory('TestTLSFileCheck')
+        self._key_path = os.path.join(self._tmp_dir.name, 'key.pem')
+        with open(self._key_path, 'w') as fid:
+            fid.write('key')
+        os.chmod(self._key_path, 0o600)
+
+    def tearDown(self):
+        self._tmp_dir.cleanup()
+
+    def _mock_stat(self, mode, uid):
+        mock_stat = mock.MagicMock()
+        mock_stat.st_mode = stat.S_IFREG | mode
+        mock_stat.st_uid = uid
+        return mock.patch('os.stat', return_value=mock_stat)
+
+    def test_key_owner(self):
+        exporter._check_tls_file(self._key_path, is_key=True)
+        denied_modes = [0o640, 0o604, 0o620, 0o644]
+        if os.geteuid() == 0:
+            # The key file is root-owned, so group read is allowed
+            denied_modes.remove(0o640)
+        for mode in denied_modes:
+            os.chmod(self._key_path, mode)
+            with self.assertRaisesRegex(ValueError, f'has permissions {oct(mode)}'):
+                exporter._check_tls_file(self._key_path, is_key=True)
+            # Certificates are public
+            exporter._check_tls_file(self._key_path, is_key=False)
+
+    def test_key_root_owned(self):
+        for euid in (0, 1000):
+            with mock.patch('os.geteuid', return_value=euid):
+                for mode in [0o600, 0o640, 0o400]:
+                    with self._mock_stat(mode, 0):
+                        exporter._check_tls_file(self._key_path, is_key=True)
+                for mode in [0o660, 0o644, 0o641]:
+                    with self._mock_stat(mode, 0), \
+                         self.assertRaisesRegex(ValueError, f'has permissions {oct(mode)}'):
+                        exporter._check_tls_file(self._key_path, is_key=True)
+        with mock.patch('os.geteuid', return_value=1000):
+            with self._mock_stat(0o640, 1000), \
+                 self.assertRaisesRegex(ValueError, 'has permissions 0o640'):
+                exporter._check_tls_file(self._key_path, is_key=True)
+            with self._mock_stat(0o600, 1001), \
+                 self.assertRaisesRegex(ValueError, 'must be owned by the user running geopmexporter or by root'):
+                exporter._check_tls_file(self._key_path, is_key=True)
+
+    def test_link_followed(self):
+        link_path = os.path.join(self._tmp_dir.name, 'key-link.pem')
+        os.symlink(self._key_path, link_path)
+        exporter._check_tls_file(link_path, is_key=True)
+        exporter._check_tls_file(link_path, is_key=False)
+        self.assertTrue(os.path.islink(link_path))
+        self.assertEqual(['key-link.pem', 'key.pem'], sorted(os.listdir(self._tmp_dir.name)))
+
+    def test_invalid_path(self):
+        missing_path = os.path.join(self._tmp_dir.name, 'missing.pem')
+        for is_key in [True, False]:
+            with self.assertRaisesRegex(ValueError, 'is not a regular file'):
+                exporter._check_tls_file(self._tmp_dir.name, is_key)
+            with self.assertRaisesRegex(ValueError, 'Unable to access file'):
+                exporter._check_tls_file(missing_path, is_key)
+        self.assertEqual(['key.pem'], os.listdir(self._tmp_dir.name))
+
+    def test_run_rejects_key(self):
+        os.chmod(self._key_path, 0o644)
+        with tempfile.NamedTemporaryFile() as certfile, \
+             mock.patch('geopmdpy.exporter.default_requests') as mock_requests, \
+             self.assertRaisesRegex(ValueError, 'allow access by other users'):
+            exporter.run(0.1, 8000, certfile=certfile.name, keyfile=self._key_path)
+        mock_requests.assert_not_called()
 
 if __name__ == '__main__':
     main()

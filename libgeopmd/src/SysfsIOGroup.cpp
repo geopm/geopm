@@ -144,7 +144,8 @@ namespace geopm
         , m_sleep_time(0.005)
         , m_pushed_info_signal{}
         , m_pushed_info_control{}
-        , m_control_saver(std::move(control_saver))
+        , m_mock_save_ctl(std::move(control_saver))
+        , m_control_saver(nullptr)
         , m_batch_reader(std::move(batch_reader))
         , m_batch_writer(std::move(batch_writer))
     {
@@ -485,14 +486,21 @@ namespace geopm
             if (!m_batch_reader) {
                 m_batch_reader = IOUring::make_unique(m_pushed_info_signal.size());
             }
-            for (auto &info : m_pushed_info_signal) {
-                if (!info.is_driver_signal) {
-                    continue;
+            try {
+                for (auto &info : m_pushed_info_signal) {
+                    if (!info.is_driver_signal) {
+                        continue;
+                    }
+                    m_batch_reader->prep_read(
+                        info.last_io_return, info.fd.get(), info.buf.data(), info.buf.size(), 0);
                 }
-                m_batch_reader->prep_read(
-                    info.last_io_return, info.fd.get(), info.buf.data(), info.buf.size(), 0);
+                m_batch_reader->submit();
             }
-            m_batch_reader->submit();
+            catch (...) {
+                // Drop the batch IO object so unsubmitted operations are never run
+                m_batch_reader.reset();
+                throw;
+            }
             for (auto &info : m_pushed_info_signal) {
                 if (!info.is_driver_signal) {
                     continue;
@@ -539,20 +547,27 @@ namespace geopm
                 m_batch_writer = IOUring::make_unique(m_pushed_info_control.size());
             }
 
-            for (auto &info : m_pushed_info_control) {
-                if (info.do_write && !std::isnan(info.value)) {
-                    const std::string setting = info.gen(info.value);
-                    if (setting.length() >= info.buf.size()) {
-                        throw geopm::Exception("SysfsIOGroup control value is too long",
-                                               GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+            try {
+                for (auto &info : m_pushed_info_control) {
+                    if (info.do_write && !std::isnan(info.value)) {
+                        const std::string setting = info.gen(info.value);
+                        if (setting.length() >= info.buf.size()) {
+                            throw geopm::Exception("SysfsIOGroup control value is too long",
+                                                   GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+                        }
+                        std::memcpy(info.buf.data(), setting.c_str(), setting.length() + 1);
+                        m_batch_writer->prep_write(
+                            info.last_io_return, info.fd.get(), info.buf.data(),
+                            static_cast<unsigned>(setting.length() + 1), 0);
                     }
-                    std::memcpy(info.buf.data(), setting.c_str(), setting.length() + 1);
-                    m_batch_writer->prep_write(
-                        info.last_io_return, info.fd.get(), info.buf.data(),
-                        static_cast<unsigned>(setting.length() + 1), 0);
                 }
+                m_batch_writer->submit();
             }
-            m_batch_writer->submit();
+            catch (...) {
+                // Drop the batch IO object so unsubmitted operations are never run
+                m_batch_writer.reset();
+                throw;
+            }
             for (auto &info : m_pushed_info_control) {
                 if (info.do_write && !std::isnan(info.value)) {
                     if (*info.last_io_return < 0) {
@@ -649,21 +664,20 @@ namespace geopm
 
     void SysfsIOGroup::save_control(void)
     {
-        auto cnames = control_names();
-        if (!cnames.empty() && m_control_saver == nullptr) {
-            m_control_saver = SaveControl::make_unique(*this);
+        const auto cnames = control_names();
+        if (!cnames.empty()) {
+            m_control_saver = m_mock_save_ctl;
+            if (m_control_saver == nullptr) {
+                m_control_saver = std::make_shared<SaveControlImp>(*this, m_platform_topo);
+            }
             m_unsaved_controls = m_control_saver->unsaved_controls(cnames);
         }
     }
 
     void SysfsIOGroup::save_control(const std::string &save_path)
     {
-        auto cnames = control_names();
-        if (!cnames.empty()) {
-            if (m_control_saver == nullptr) {
-                m_control_saver = SaveControl::make_unique(*this);
-                m_unsaved_controls = m_control_saver->unsaved_controls(cnames);
-            }
+        save_control();
+        if (m_control_saver != nullptr) {
             m_control_saver->write_json(save_path);
         }
     }
@@ -677,12 +691,13 @@ namespace geopm
 
     void SysfsIOGroup::restore_control(const std::string &save_path)
     {
-        auto cnames = control_names();
-        if (!cnames.empty() && m_control_saver == nullptr) {
-            m_control_saver = SaveControl::make_unique(geopm::read_file(save_path));
+        const auto cnames = control_names();
+        if (!cnames.empty()) {
+            m_control_saver = m_mock_save_ctl;
+            if (m_control_saver == nullptr) {
+                m_control_saver = SaveControl::make_unique(geopm::read_file(save_path));
+            }
             m_unsaved_controls = m_control_saver->unsaved_controls(cnames);
-        }
-        if (m_control_saver != nullptr) {
             m_control_saver->restore(*this);
         }
     }

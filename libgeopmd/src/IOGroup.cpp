@@ -183,11 +183,20 @@ namespace geopm
     IOGroupFactory &iogroup_factory(void)
     {
         static IOGroupFactory instance;
-        static bool is_once = true;
         static std::once_flag flag;
-        if (is_once) {
-            is_once = false;
-            std::call_once(flag, plugin_load, IOGroup::M_PLUGIN_PREFIX);
+        // Plugins loaded by plugin_load() register themselves through this
+        // function on the same thread, so skip call_once() while loading.
+        thread_local bool is_loading = false;
+        if (!is_loading) {
+            is_loading = true;
+            try {
+                std::call_once(flag, plugin_load, IOGroup::M_PLUGIN_PREFIX);
+            }
+            catch (...) {
+                is_loading = false;
+                throw;
+            }
+            is_loading = false;
         }
         return instance;
     }

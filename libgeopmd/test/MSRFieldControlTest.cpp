@@ -4,7 +4,9 @@
  */
 
 
+#include <cmath>
 #include <memory>
+#include <vector>
 
 #include "gtest/gtest.h"
 #include "gmock/gmock.h"
@@ -195,7 +197,87 @@ TEST_F(MSRFieldControlTest, errors)
                                                4, 0,
                                                MSR::M_FUNCTION_SCALE, 1.0),
                                GEOPM_ERROR_INVALID, "begin bit must be <= end bit");
+    GEOPM_EXPECT_THROW_MESSAGE(MSRFieldControl(m_msrio, m_cpu, m_offset,
+                                               -1, 4,
+                                               MSR::M_FUNCTION_SCALE, 1.0),
+                               GEOPM_ERROR_INVALID, "bits must be in the range [0, 63]");
+    GEOPM_EXPECT_THROW_MESSAGE(MSRFieldControl(m_msrio, m_cpu, m_offset,
+                                               60, 64,
+                                               MSR::M_FUNCTION_SCALE, 1.0),
+                               GEOPM_ERROR_INVALID, "bits must be in the range [0, 63]");
+    GEOPM_EXPECT_THROW_MESSAGE(MSRFieldControl(m_msrio, m_cpu, m_offset,
+                                               0, 63,
+                                               MSR::M_FUNCTION_SCALE, 1.0),
+                               GEOPM_ERROR_INVALID, "64-bit fields are not supported");
 
+    // invalid scalar
+    for (double scalar : std::vector<double>{0.0, -1.0, NAN, INFINITY, 1e-310}) {
+        GEOPM_EXPECT_THROW_MESSAGE(MSRFieldControl(m_msrio, m_cpu, m_offset,
+                                                   m_begin_bit, m_end_bit,
+                                                   MSR::M_FUNCTION_SCALE, scalar),
+                                   GEOPM_ERROR_INVALID, "scalar must be a positive finite number");
+    }
+}
+
+TEST_F(MSRFieldControlTest, encode_scale_range)
+{
+    set_up_default_expectations();
+    auto ctl = geopm::make_unique<MSRFieldControl>(m_msrio, m_cpu, m_offset,
+                                                   m_begin_bit, m_end_bit,
+                                                   MSR::M_FUNCTION_SCALE, 1.0);
+    // Largest value for an 8-bit field, truncated toward zero
+    EXPECT_CALL(*m_msrio, write_msr(m_cpu, m_offset, 0xFF0000, m_mask));
+    ctl->write(255.9);
+    // Values must not wrap around the field width
+    for (double value : {256.0, 1e30, -1.0, -1e30}) {
+        GEOPM_EXPECT_THROW_MESSAGE(ctl->write(value), GEOPM_ERROR_INVALID,
+                                   "is out of range for the field with 8 bits");
+    }
+    for (double value : {NAN, INFINITY, -INFINITY}) {
+        GEOPM_EXPECT_THROW_MESSAGE(ctl->write(value), GEOPM_ERROR_INVALID,
+                                   "value must be finite");
+    }
+}
+
+TEST_F(MSRFieldControlTest, encode_log_half_range)
+{
+    set_up_default_expectations();
+    auto ctl = geopm::make_unique<MSRFieldControl>(m_msrio, m_cpu, m_offset,
+                                                   m_begin_bit, m_end_bit,
+                                                   MSR::M_FUNCTION_LOG_HALF, 1.0);
+    EXPECT_CALL(*m_msrio, write_msr(m_cpu, m_offset, 0x000000, m_mask));
+    ctl->write(1.0);
+    EXPECT_CALL(*m_msrio, write_msr(m_cpu, m_offset, 0xFF0000, m_mask));
+    ctl->write(std::ldexp(1.0, -255));
+    for (double value : {0.0, -1.0}) {
+        GEOPM_EXPECT_THROW_MESSAGE(ctl->write(value), GEOPM_ERROR_INVALID,
+                                   "input value <= 0 for M_FUNCTION_LOG_HALF");
+    }
+    for (double value : {2.0, std::ldexp(1.0, -256), 1e-320}) {
+        GEOPM_EXPECT_THROW_MESSAGE(ctl->write(value), GEOPM_ERROR_INVALID,
+                                   "is out of range for the field with 8 bits");
+    }
+}
+
+TEST_F(MSRFieldControlTest, encode_7_bit_float_range)
+{
+    set_up_default_expectations();
+    auto ctl = geopm::make_unique<MSRFieldControl>(m_msrio, m_cpu, m_offset,
+                                                   m_begin_bit, m_end_bit,
+                                                   MSR::M_FUNCTION_7_BIT_FLOAT, 1.0);
+    EXPECT_CALL(*m_msrio, write_msr(m_cpu, m_offset, 0x000000, m_mask));
+    ctl->write(1.0);
+    EXPECT_CALL(*m_msrio, write_msr(m_cpu, m_offset, 0x600000, m_mask));
+    ctl->write(1.75);
+    // Largest exponent: Y = 31
+    EXPECT_CALL(*m_msrio, write_msr(m_cpu, m_offset, 0x1F0000, m_mask));
+    ctl->write(std::ldexp(1.0, 31));
+    EXPECT_CALL(*m_msrio, write_msr(m_cpu, m_offset, 0x7F0000, m_mask));
+    ctl->write(std::ldexp(1.75, 31));
+    for (double value : {0.5, 0.99, std::ldexp(1.0, 32), 1e300}) {
+        GEOPM_EXPECT_THROW_MESSAGE(ctl->write(value), GEOPM_ERROR_INVALID,
+                                   "value out of range for M_FUNCTION_7_BIT_FLOAT");
+    }
 }
 
 TEST_F(MSRFieldControlTest, save_restore)

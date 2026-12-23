@@ -401,7 +401,8 @@ class ActiveSessions(object):
         """
         self._RUN_PATH = run_path
         self._LOCK_PATH = os.path.join(self._RUN_PATH, "CONTROL_LOCK")
-        self._M_SHMEM_PREFIX = "geopm-service-batch-buffer-"
+        # File prefixes used by geopmbatch (BatchServer.hpp, BatchStatus.hpp)
+        self._M_SHMEM_PREFIX = "batch-buffer-"
         self._M_DEFAULT_FIFO_PREFIX = "batch-status-"
         self._daemon_uid = os.getuid()
         self._daemon_gid = os.getgid()
@@ -787,7 +788,8 @@ class ActiveSessions(object):
         """Remove the record for the batch server supporting a client session
 
         This method is used to remove the record of a batch server
-        after it is closed.
+        after it is closed.  Any shared memory or FIFO files that the
+        batch server left behind are deleted.
 
         Args:
             client_pid (int): Linux PID that opened the session
@@ -796,14 +798,14 @@ class ActiveSessions(object):
             RuntimeError: Client does not have an open session
 
         """
-        batch_pid = self._sessions[client_pid]['batch_server']
         self._sessions[client_pid].pop('batch_server')
         self._update_session_file(client_pid)
 
-        signal_shmem_key = self._M_SHMEM_PREFIX + str(batch_pid) + "-signal"
-        control_shmem_key = self._M_SHMEM_PREFIX + str(batch_pid) + "-control"
-        read_fifo_key = self._M_DEFAULT_FIFO_PREFIX + str(batch_pid) + "-in"
-        write_fifo_key = self._M_DEFAULT_FIFO_PREFIX + str(batch_pid) + "-out"
+        # The batch server names its files with the client PID
+        signal_shmem_key = self._M_SHMEM_PREFIX + str(client_pid) + "-signal"
+        control_shmem_key = self._M_SHMEM_PREFIX + str(client_pid) + "-control"
+        read_fifo_key = self._M_DEFAULT_FIFO_PREFIX + str(client_pid) + "-in"
+        write_fifo_key = self._M_DEFAULT_FIFO_PREFIX + str(client_pid) + "-out"
         signal_shmem_path = os.path.join(self._RUN_PATH, signal_shmem_key)
         control_shmem_path = os.path.join(self._RUN_PATH, control_shmem_key)
         read_fifo_path = os.path.join(self._RUN_PATH, read_fifo_key)
@@ -831,7 +833,7 @@ class ActiveSessions(object):
         if 'profile_name' in self._sessions[client_pid]:
             raise RuntimeError(f'Client pid {client_pid} has requested profiling twice')
         uid, gid, _ = self._pid_info(client_pid)
-        if len(self._profiles) == 0:
+        if not self._is_uid_profiling(uid):
             size = 64 * os.cpu_count()
             shmem.create_prof('status', size, client_pid, uid, gid)
         if profile_name in self._profiles:
@@ -848,21 +850,22 @@ class ActiveSessions(object):
             profile_name = self._sessions[client_pid].pop('profile_name')
         except KeyError:
             raise RuntimeError(f'Client PID {client_pid} requested to stop profiling, but it had not been started.')
-        # TODO: store region names in file in /run/geopm to enable clean restart
-        if profile_name in self._region_names:
-            self._region_names[profile_name].update(region_names)
-        else:
-            self._region_names[profile_name] = set(region_names)
-        self._profiles[profile_name].remove(client_pid)
         uid = self._sessions[client_pid]['client_uid']
         gid = self._sessions[client_pid]['client_gid']
+        # TODO: store region names in file in /run/geopm to enable clean restart
+        region_key = (uid, profile_name)
+        if region_key in self._region_names:
+            self._region_names[region_key].update(region_names)
+        else:
+            self._region_names[region_key] = set(region_names)
+        self._profiles[profile_name].remove(client_pid)
         try:
             os.unlink(shmem.path_prof('record-log', client_pid, uid, gid))
         except FileNotFoundError:
             pass
         if len(self._profiles[profile_name]) == 0:
             self._profiles.pop(profile_name)
-        if len(self._profiles) == 0:
+        if not self._is_uid_profiling(uid):
             try:
                 os.unlink(shmem.path_prof('status', client_pid, uid, gid))
             except FileNotFoundError:
@@ -870,13 +873,49 @@ class ActiveSessions(object):
         if do_update:
             self._update_session_file(client_pid)
 
-    def get_profile_pids(self, profile_name):
-        return self._profiles.get(profile_name)
+    def _is_uid_profiling(self, uid):
+        return any(self._sessions[pid]['client_uid'] == uid
+                   for pids in self._profiles.values() for pid in pids)
 
-    def pop_profile_region_names(self, profile_name):
-        result = None
-        if profile_name in self._region_names:
-            result = self._region_names.pop(profile_name)
+    def get_profile_pids(self, profile_name, uid=None):
+        """Get the PIDs profiling as part of a named application
+
+        Args:
+            profile_name (str): Name of the application
+
+            uid (int): Only return PIDs owned by this user ID, or all
+                       PIDs if None
+
+        Returns:
+            set(int): PIDs for the application, or None if no PID of any
+                      user has registered the profile name
+
+        """
+        pids = self._profiles.get(profile_name)
+        if pids is not None and uid is not None:
+            pids = {pid for pid in pids if self._sessions[pid]['client_uid'] == uid}
+        return pids
+
+    def pop_profile_region_names(self, profile_name, uid=None):
+        """Remove and return the region names reported for an application
+
+        Args:
+            profile_name (str): Name of the application
+
+            uid (int): Only pop region names reported by this user ID,
+                       or by all users if None
+
+        Returns:
+            set(str): Region names, or None if none were reported
+
+        """
+        keys = [key for key in self._region_names
+                if key[1] == profile_name and (uid is None or key[0] == uid)]
+        if len(keys) == 0:
+            return None
+        result = set()
+        for key in keys:
+            result.update(self._region_names.pop(key))
         return result
 
     def _get_session_path(self, client_pid):
@@ -1012,13 +1051,20 @@ def _get_names():
             controls = control_buffer.split('\n')
         return signals, controls
     else:
-        os.close(pipe_r)
-        signal_buffer = '\n'.join(pio.signal_names())
-        control_buffer = '\n'.join(pio.control_names())
-        buffer = f'{signal_buffer}{marker}{control_buffer}'
-        with os.fdopen(pipe_w, 'w') as pipe_wo:
-            pipe_wo.write(buffer)
-        os._exit(0)
+        exit_code = 1
+        try:
+            os.close(pipe_r)
+            signal_buffer = '\n'.join(pio.signal_names())
+            control_buffer = '\n'.join(pio.control_names())
+            buffer = f'{signal_buffer}{marker}{control_buffer}'
+            with os.fdopen(pipe_w, 'w') as pipe_wo:
+                pipe_wo.write(buffer)
+            exit_code = 0
+        except BaseException as ex:
+            sys.stderr.write(f'Error: <geopm-service>: Failed to read signal and control names: {ex}\n')
+        finally:
+            # Never unwind into the parent's code from the forked child
+            os._exit(exit_code)
 
 
 class AccessLists(object):
@@ -1098,11 +1144,19 @@ class AccessLists(object):
         Raises:
             RuntimeError: The group name is not valid on the system.
 
+            ValueError: The group is not a non-negative integer.
+
         """
         if group is None or group == '':
             path_name = GEOPM_SERVICE_DEFAULT_ACCESS
         else:
-            path_name = str(group)
+            try:
+                gid = int(group)
+            except ValueError:
+                raise ValueError(f'Group ID is not an integer: group = "{group}"')
+            if gid < 0:
+                raise ValueError(f'Group ID is negative: group = "{group}"')
+            path_name = str(gid)
         group_dir = os.path.join(self._CONFIG_PATH, path_name)
         if os.path.isdir(group_dir):
             group = self._validate_group(group)
@@ -1327,29 +1381,35 @@ class WriteLock(object):
 
         """
         self._rpc_lock()
-        old_mask = os.umask(0o077)
         try:
-            trial_count = 0
-            while self._fid is None and trial_count < 2:
-                if os.path.exists(self._LOCK_PATH):
-                    # Rename existing file if it is not secure
-                    is_secure_path(self._LOCK_PATH)
-                self._fid = open(self._LOCK_PATH, 'a+')
-                if not is_secure_file(self._LOCK_PATH, self._fid):
-                    # File is insecure and was renamed, try again
-                    self._fid.close()
-                    self._fid = None
-                trial_count += 1
-        finally:
-            os.umask(old_mask)
-        if self._fid == None:
+            old_mask = os.umask(0o077)
+            try:
+                trial_count = 0
+                while self._fid is None and trial_count < 2:
+                    if os.path.exists(self._LOCK_PATH):
+                        # Rename existing file if it is not secure
+                        is_secure_path(self._LOCK_PATH)
+                    self._fid = open(self._LOCK_PATH, 'a+')
+                    if not is_secure_file(self._LOCK_PATH, self._fid):
+                        # File is insecure and was renamed, try again
+                        self._fid.close()
+                        self._fid = None
+                    trial_count += 1
+            finally:
+                os.umask(old_mask)
+            if self._fid == None:
+                raise RuntimeError('Unable to open write lock securely after two tries')
+            # Advisory lock protects against simultaneous multi-process
+            # modifications to the file, although we expect only one geopmd
+            # process using this class.
+            fcntl.lockf(self._fid, fcntl.LOCK_EX)
+            self._fid.seek(0)
+        except BaseException:
+            if self._fid is not None:
+                self._fid.close()
+                self._fid = None
             self._rpc_unlock()
-            raise RuntimeError('Unable to open write lock securely after two tries')
-        # Advisory lock protects against simultaneous multi-process
-        # modifications to the file, although we expect only one geopmd
-        # process using this class.
-        fcntl.lockf(self._fid, fcntl.LOCK_EX)
-        self._fid.seek(0)
+            raise
         return self
 
     def __exit__(self, type, value, traceback):

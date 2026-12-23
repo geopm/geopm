@@ -12,7 +12,7 @@
 #include <cerrno>
 #include <cstdlib>
 #include <sys/stat.h>
-#ifdef ENABLE_LIBCAP
+#ifdef GEOPM_ENABLE_LIBCAP
 #include <sys/capability.h>
 #else
 #include <linux/capability.h>
@@ -90,7 +90,14 @@ namespace geopm
                             errno ? errno : GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
         output_file.seekp(0, std::ios::beg);
+        errno = 0;
         output_file.write(contents.c_str(), contents.size());
+        output_file.close();
+        if (output_file.fail()) {
+            throw Exception("Helper::" + std::string(__func__) + "(): file \"" + path +
+                            "\" could not be written",
+                            errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        }
     }
 
     std::vector<std::string> string_split(const std::string &str,
@@ -346,59 +353,57 @@ namespace geopm
         return result;
     }
 
-#ifdef ENABLE_LIBCAP
-
-    bool has_cap_sys_admin(void)
-    {
-        int has_cap = cap_get_bound(CAP_SYS_ADMIN);
-        if (has_cap < 0) {
-            throw Exception("geopm::has_cap_sysadmin(): cap_get_bound(3) failed",
-                            GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
-        }
-        return (bool)has_cap;
-    }
-
-    bool has_cap_sys_admin(int pid)
-    {
-        cap_t cap = cap_get_pid(pid);
-        if (cap == nullptr) {
-            throw Exception("geopm::has_cap_sysadmin(): cap_get_pid(3) failed, pid = " + std::to_string(pid),
-                            GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
-        }
-        int has_cap = cap_get_flag(cap, CAP_SYS_ADMIN);
-        int err = cap_free(cap);
-        if (err != 0) {
-            throw Exception("geopm::has_cap_sysadmin(): cap_free(3) failed",
-                            GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
-        }
-        if (has_cap < 0) {
-            throw Exception("geopm::has_cap_sysadmin(): cap_get_flag(3) failed",
-                            GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
-        }
-        return (bool)has_cap;
-    }
-
-#else
-
     bool has_cap_sys_admin(void)
     {
         return has_cap_sys_admin(getpid());
     }
 
+#ifdef GEOPM_ENABLE_LIBCAP
+
     bool has_cap_sys_admin(int pid)
     {
+        if (pid <= 0) {
+            throw Exception("geopm::has_cap_sys_admin(): invalid pid: " + std::to_string(pid),
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
+        cap_t cap = cap_get_pid(pid);
+        if (cap == nullptr) {
+            throw Exception("geopm::has_cap_sysadmin(): cap_get_pid(3) failed, pid = " + std::to_string(pid),
+                            errno ? errno : GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        }
+        cap_flag_value_t flag_value = CAP_CLEAR;
+        const int flag_err = cap_get_flag(cap, CAP_SYS_ADMIN, CAP_EFFECTIVE, &flag_value);
+        const int free_err = cap_free(cap);
+        if (flag_err != 0) {
+            throw Exception("geopm::has_cap_sysadmin(): cap_get_flag(3) failed",
+                            GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        }
+        if (free_err != 0) {
+            throw Exception("geopm::has_cap_sysadmin(): cap_free(3) failed",
+                            GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
+        }
+        return flag_value == CAP_SET;
+    }
+
+#else
+
+    bool has_cap_sys_admin(int pid)
+    {
+        if (pid <= 0) {
+            throw Exception("geopm::has_cap_sys_admin(): invalid pid: " + std::to_string(pid),
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
         struct __user_cap_header_struct header {
             _LINUX_CAPABILITY_VERSION_3,
             pid
         };
-        struct __user_cap_data_struct data[2];
+        struct __user_cap_data_struct data[2] = {};
         const int err = syscall(SYS_capget, &header, &data);
         if (err != 0) {
             throw Exception("geopm::has_cap_sysadmin(): syscall(2) to capget(2) failed",
                             GEOPM_ERROR_RUNTIME, __FILE__, __LINE__);
         }
-        const uint32_t cap_sysadmin = 0x200000;
-        return (data[0].effective & cap_sysadmin) != 0;
+        return (data[0].effective & (1U << CAP_SYS_ADMIN)) != 0;
     }
 
 #endif

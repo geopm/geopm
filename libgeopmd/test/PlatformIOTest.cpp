@@ -539,6 +539,10 @@ TEST_F(PlatformIOTest, adjust)
     m_platio->write_batch();
     GEOPM_EXPECT_THROW_MESSAGE(m_platio->adjust(-1, 0.0), GEOPM_ERROR_INVALID, "control_idx out of range");
     GEOPM_EXPECT_THROW_MESSAGE(m_platio->adjust(10, 0.0), GEOPM_ERROR_INVALID, "control_idx out of range");
+    for (double value : {NAN, INFINITY, -INFINITY}) {
+        GEOPM_EXPECT_THROW_MESSAGE(m_platio->adjust(freq_idx, value), GEOPM_ERROR_INVALID,
+                                   "setting is not a finite number");
+    }
 }
 
 TEST_F(PlatformIOTest, adjust_agg)
@@ -700,6 +704,10 @@ TEST_F(PlatformIOTest, write_control)
                                GEOPM_ERROR_INVALID, "control name \"INVALID\" not found");
     GEOPM_EXPECT_THROW_MESSAGE(m_platio->write_control("MODE", GEOPM_DOMAIN_MEMORY, 0, 4e9),
                                GEOPM_ERROR_INVALID, "domain 4 is not valid for control \"MODE\"");
+    for (double setting : {NAN, INFINITY, -INFINITY}) {
+        GEOPM_EXPECT_THROW_MESSAGE(m_platio->write_control("MODE", GEOPM_DOMAIN_BOARD, 0, setting),
+                                   GEOPM_ERROR_INVALID, "setting is not a finite number");
+    }
 }
 
 TEST_F(PlatformIOTest, write_control_agg)
@@ -830,6 +838,14 @@ TEST_F(PlatformIOTest, is_valid_value)
     {
         uint64_t temp = 0x7ff00ff000000000;  // One of the possible NaN values
         EXPECT_EQ(false, m_platio->is_valid_value(geopm_field_to_signal(temp)));
+    }
+}
+
+TEST_F(PlatformIOTest, stop_batch_server_invalid_pid)
+{
+    for (int server_pid : {0, -1}) {
+        GEOPM_EXPECT_THROW_MESSAGE(m_platio->stop_batch_server(server_pid),
+                                   GEOPM_ERROR_INVALID, "invalid server_pid");
     }
 }
 

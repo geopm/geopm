@@ -520,8 +520,8 @@ namespace geopm
             throw Exception("PlatformIOImp::adjust(): control_idx out of range",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
-        if (std::isnan(setting)) {
-            throw Exception("PlatformIOImp::adjust(): setting is NAN",
+        if (!std::isfinite(setting)) {
+            throw Exception("PlatformIOImp::adjust(): setting is not a finite number",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
         auto &group_idx_pair = m_active_control[control_idx];
@@ -647,6 +647,10 @@ namespace geopm
         }
         if (domain_idx < 0 || domain_idx >= m_platform_topo.num_domain(domain_type)) {
             throw Exception("PlatformIOImp::write_control(): domain_idx is out of range",
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
+        if (!std::isfinite(setting)) {
+            throw Exception("PlatformIOImp::write_control(): setting is not a finite number",
                             GEOPM_ERROR_INVALID, __FILE__, __LINE__);
         }
 
@@ -827,6 +831,11 @@ namespace geopm
 
     void PlatformIOImp::stop_batch_server(int server_pid)
     {
+        if (server_pid <= 0) {
+            throw Exception("PlatformIOImp::stop_batch_server(): invalid server_pid: " +
+                            std::to_string(server_pid),
+                            GEOPM_ERROR_INVALID, __FILE__, __LINE__);
+        }
         try {
             // TODO: Use member m_posix_signal to enable mocking
             auto posix_signal = POSIXSignal::make_unique();

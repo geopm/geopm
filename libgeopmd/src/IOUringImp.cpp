@@ -9,6 +9,7 @@
 #include "geopm/Exception.hpp"
 #include "geopm/Helper.hpp"
 
+#include <cerrno>
 #include <memory>
 #include <liburing.h>
 
@@ -57,8 +58,17 @@ namespace geopm
     void IOUringImp::submit()
     {
         int submitted_operations = 0;
+        int submit_error = 0;
         while (io_uring_sq_ready(&m_ring) > 0) {
-            submitted_operations += io_uring_submit(&m_ring);
+            const int ret = io_uring_submit(&m_ring);
+            if (ret == -EINTR) {
+                continue;
+            }
+            if (ret <= 0) {
+                submit_error = ret < 0 ? -ret : GEOPM_ERROR_RUNTIME;
+                break;
+            }
+            submitted_operations += ret;
         }
         struct io_uring_cqe *cqe = nullptr;
 
@@ -78,6 +88,11 @@ namespace geopm
             io_uring_cqe_seen(&m_ring, cqe);
         }
 
+        if (submit_error != 0) {
+            // Unsubmitted operations stay queued, so keep their destinations
+            throw Exception("IOUringImp::submit(): io_uring_submit() failed",
+                            submit_error, __FILE__, __LINE__);
+        }
         // We're done writing batch operation results, so we don't need to
         // track the destination pointers any more.
         m_result_destinations.clear();

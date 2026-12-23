@@ -100,6 +100,19 @@ TEST_F(MSRFieldSignalTest, read_batch_log_half)
 
 }
 
+TEST_F(MSRFieldSignalTest, read_log_half_wide_field)
+{
+    auto sig = geopm::make_unique<MSRFieldSignal>(m_raw, 0, 7,
+                                                  MSR::M_FUNCTION_LOG_HALF,
+                                                  1.0);
+    EXPECT_CALL(*m_raw, read())
+        .WillOnce(Return(geopm_field_to_signal(0x40)));
+    EXPECT_EQ(std::ldexp(1.0, -64), sig->read());
+    EXPECT_CALL(*m_raw, read())
+        .WillOnce(Return(geopm_field_to_signal(0xFF)));
+    EXPECT_EQ(std::ldexp(1.0, -255), sig->read());
+}
+
 TEST_F(MSRFieldSignalTest, read_7_bit_float)
 {
     double scalar = 3.0;
@@ -234,27 +247,29 @@ TEST_F(MSRFieldSignalTest, setup_batch)
 
 TEST_F(MSRFieldSignalTest, errors)
 {
-    // logic errors in constructor because this class is internal to MSRIOGroup.
-    // @todo: consider whether Signal should be public to help writers of IOGroups
-#ifdef GEOPM_DEBUG
     // cannot construct with null underlying signal
     GEOPM_EXPECT_THROW_MESSAGE(MSRFieldSignal(nullptr, 0, 0,
                                               MSR::M_FUNCTION_SCALE, 1.0),
-                               GEOPM_ERROR_LOGIC, "raw_msr cannot be null");
+                               GEOPM_ERROR_INVALID, "raw_msr cannot be null");
 
     // invalid number of bits
     GEOPM_EXPECT_THROW_MESSAGE(MSRFieldSignal(m_raw, 0, 63,
                                               MSR::M_FUNCTION_SCALE, 1.0),
-                               GEOPM_ERROR_LOGIC, "64-bit fields are not supported");
+                               GEOPM_ERROR_INVALID, "64-bit fields are not supported");
     GEOPM_EXPECT_THROW_MESSAGE(MSRFieldSignal(m_raw, 4, 0,
                                               MSR::M_FUNCTION_SCALE, 1.0),
-                               GEOPM_ERROR_LOGIC, "begin bit must be <= end bit");
+                               GEOPM_ERROR_INVALID, "begin bit must be <= end bit");
+    GEOPM_EXPECT_THROW_MESSAGE(MSRFieldSignal(m_raw, -1, 0,
+                                              MSR::M_FUNCTION_SCALE, 1.0),
+                               GEOPM_ERROR_INVALID, "bits must be in the range [0, 63]");
+    GEOPM_EXPECT_THROW_MESSAGE(MSRFieldSignal(m_raw, 60, 64,
+                                              MSR::M_FUNCTION_SCALE, 1.0),
+                               GEOPM_ERROR_INVALID, "bits must be in the range [0, 63]");
 
     // invalid encode function
     GEOPM_EXPECT_THROW_MESSAGE(MSRFieldSignal(m_raw, 0, 0,
                                               99, 1.0),
-                               GEOPM_ERROR_LOGIC, "invalid encoding function");
-#endif
+                               GEOPM_ERROR_INVALID, "invalid encoding function");
 
     // cannot call sample without batch setup
     auto sig = geopm::make_unique<MSRFieldSignal>(m_raw, m_start, m_end,
